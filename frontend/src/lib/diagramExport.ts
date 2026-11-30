@@ -1,6 +1,8 @@
 // Export helpers for diagram pastes. Excalidraw is imported dynamically so it stays out of
 // the main bundle.
 
+import { saveBlob } from "./saveFile";
+
 type Scene = { elements: any[]; appState: Record<string, unknown> };
 
 function parse(json: string): Scene {
@@ -37,17 +39,6 @@ export async function buildDiagramPayload(json: string): Promise<{ content: stri
   }
 }
 
-function download(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 function safeName(name: string) {
   return (name.trim() || "diagram").replace(/[^\w.-]+/g, "-").slice(0, 80);
 }
@@ -63,7 +54,7 @@ export async function downloadDiagramPng(json: string, name: string, dark: boole
     exportPadding: 24,
     getDimensions: (w: number, h: number) => ({ width: w * 2, height: h * 2, scale: 2 }),
   });
-  download(blob, `${safeName(name)}.png`);
+  await saveBlob(blob, `${safeName(name)}.png`);
 }
 
 export async function downloadDiagramSvg(json: string, name: string, dark: boolean) {
@@ -75,5 +66,5 @@ export async function downloadDiagramSvg(json: string, name: string, dark: boole
     files: null,
     exportPadding: 24,
   });
-  download(new Blob([svg.outerHTML], { type: "image/svg+xml" }), `${safeName(name)}.svg`);
+  await saveBlob(new Blob([svg.outerHTML], { type: "image/svg+xml" }), `${safeName(name)}.svg`);
 }

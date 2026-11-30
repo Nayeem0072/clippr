@@ -51,4 +51,7 @@ npx cap open android        # or: cd android && ./gradlew assembleDebug
 
 - `www/offline.html` is shown when the site can't be reached.
 - The back button goes back through pages and leaves the app when there's no history.
-- File downloads from the page (PNG/SVG diagram export) aren't handled by the WebView yet.
+- Downloads: the WebView ignores `<a download>` links, so the web app saves files through
+  `frontend/src/lib/saveFile.ts`, which hands them to the native `ClipprFiles` plugin
+  (`FileSaverPlugin.java`) when it runs in the app. Android 10+ saves to Downloads/Clippr;
+  older versions open the share sheet. Use `saveBlob` for any new download in the web app.

@@ -99,6 +99,7 @@ This is a monorepo with a Bun workspace (`package.json` at root) containing `bac
 - Capacitor shell whose `server.url` is the deployed site (`capacitor.config.ts`, override with `CLIPPR_URL`), so it needs no CORS or API-URL changes and picks up web deploys automatically. Not a Bun workspace: it uses npm (`mobile/package-lock.json`).
 - `.github/workflows/android.yml` builds the APK on pushes touching `mobile/` (or manually) and uploads it as an artifact. Release signing is optional via `ANDROID_KEYSTORE_*` secrets; see `mobile/README.md`.
 - `MainActivity.java` maps the Android back button to WebView history.
+- **File downloads**: the WebView ignores `<a download>`, so web code must save files with `saveBlob` (`frontend/src/lib/saveFile.ts`). In the app it sends the file (base64) to the native `ClipprFiles` plugin (`FileSaverPlugin.java`, via `Capacitor.nativePromise`); in a browser it's a normal download.
 
 ### Key data model notes
 - Documents have three privacy levels: `public`, `group` (group members only), `private` (owner + explicitly shared users)
