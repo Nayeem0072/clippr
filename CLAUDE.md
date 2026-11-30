@@ -100,6 +100,8 @@ This is a monorepo with a Bun workspace (`package.json` at root) containing `bac
 - `.github/workflows/android.yml` builds the APK on pushes touching `mobile/` (or manually) and uploads it as an artifact. Release signing is optional via `ANDROID_KEYSTORE_*` secrets; see `mobile/README.md`.
 - `MainActivity.java` maps the Android back button to WebView history.
 - **File downloads**: the WebView ignores `<a download>`, so web code must save files with `saveBlob` (`frontend/src/lib/saveFile.ts`). In the app it sends the file (base64) to the native `ClipprFiles` plugin (`FileSaverPlugin.java`, via `Capacitor.nativePromise`); in a browser it's a normal download.
+- **Clipboard**: use `copyText` (`frontend/src/lib/clipboard.ts`), never `navigator.clipboard` directly: in the app it goes to the native `ClipprClipboard` plugin (`ClipboardPlugin.java`), and it rejects on failure so callers can show an error. Both helpers find plugins with `nativePlugin` (`lib/nativeBridge.ts`).
+- **Links**: other sites open in the phone's browser (Capacitor's `launchIntent`). `MainActivity` also catches `target="_blank"` / `window.open` (e.g. diagram element links) via `onCreateWindow`.
 
 ### Key data model notes
 - Documents have three privacy levels: `public`, `group` (group members only), `private` (owner + explicitly shared users)

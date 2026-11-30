@@ -2,19 +2,11 @@
 // (mobile/) the WebView ignores download links, so the file goes to the app's native
 // "ClipprFiles" plugin instead, which writes it to Downloads/Clippr.
 
-type NativeBridge = {
-  PluginHeaders?: { name: string }[];
-  nativePromise?: (plugin: string, method: string, options: unknown) => Promise<unknown>;
-};
+import { nativePlugin } from "./nativeBridge";
 
 const PLUGIN = "ClipprFiles";
 
-/** The Capacitor bridge, if this page runs inside the Android app and it has the plugin. */
-export function nativeFileBridge(win: unknown = globalThis): NativeBridge | null {
-  const cap = (win as { Capacitor?: NativeBridge }).Capacitor;
-  if (!cap?.nativePromise || !cap.PluginHeaders?.some((h) => h.name === PLUGIN)) return null;
-  return cap;
-}
+export const nativeFileBridge = (win: unknown = globalThis) => nativePlugin(PLUGIN, win);
 
 /** Base64 of the blob's bytes, without a data: URL prefix. */
 export async function blobToBase64(blob: Blob): Promise<string> {

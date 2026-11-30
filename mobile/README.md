@@ -55,3 +55,7 @@ npx cap open android        # or: cd android && ./gradlew assembleDebug
   `frontend/src/lib/saveFile.ts`, which hands them to the native `ClipprFiles` plugin
   (`FileSaverPlugin.java`) when it runs in the app. Android 10+ saves to Downloads/Clippr;
   older versions open the share sheet. Use `saveBlob` for any new download in the web app.
+- Copying: `navigator.clipboard` isn't reliable in a WebView, so `copyText`
+  (`frontend/src/lib/clipboard.ts`) uses the native `ClipprClipboard` plugin in the app.
+- Links to other sites open in the phone's browser, including `target="_blank"` links and
+  `window.open` (diagram element links); Clippr links stay in the app.
