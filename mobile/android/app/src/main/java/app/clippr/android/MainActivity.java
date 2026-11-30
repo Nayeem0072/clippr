@@ -5,6 +5,7 @@ import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Message;
+import android.view.View;
 import android.webkit.WebSettings;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
@@ -39,6 +40,8 @@ public class MainActivity extends BridgeActivity {
         WebSettings settings = getBridge().getWebView().getSettings();
         settings.setSupportZoom(false); // no pinch/double-tap zoom: it's an app, not a web page
         settings.setBuiltInZoomControls(false);
+        // No stretch/glow at the ends of a scroll: it stretched the whole page, fixed nav included.
+        getBridge().getWebView().setOverScrollMode(View.OVER_SCROLL_NEVER);
 
         injectShellScript();
         handleNewWindows();

@@ -36,6 +36,6 @@ await png(
 const splash = (bg) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2732 2732">
   <rect width="2732" height="2732" fill="${bg}"/>
   <g transform="translate(1166 1166) scale(12.5)">${favicon.replace(/<\?xml[^>]*>/, "").replace(/<svg[^>]*>/, "").replace("</svg>", "")}</g></svg>`;
-await sharp(Buffer.from(splash("#0d1117"))).png().toFile(`${root}assets/splash.png`);
-await sharp(Buffer.from(splash("#0d1117"))).png().toFile(`${root}assets/splash-dark.png`);
+await sharp(Buffer.from(splash("#1C1C22"))).png().toFile(`${root}assets/splash.png`);
+await sharp(Buffer.from(splash("#1C1C22"))).png().toFile(`${root}assets/splash-dark.png`);
 console.log("Wrote assets/*.png");

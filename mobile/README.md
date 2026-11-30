@@ -44,7 +44,7 @@ npx cap sync android        # CLIPPR_URL=http://10.0.2.2:5173 npx cap sync andro
 npx cap open android        # or: cd android && ./gradlew assembleDebug
 ```
 
-`npm run icons` regenerates the launcher icons and splash screens from
+`npm run icons` regenerates the launcher icons and splash screen images from
 `frontend/public/favicon.svg`.
 
 ## Notes
@@ -52,7 +52,9 @@ npx cap open android        # or: cd android && ./gradlew assembleDebug
 - `android/app/src/main/assets/clippr-shell.js` runs in every page of the site and makes it
   behave like an app, whatever frontend version is deployed: native downloads and clipboard,
   no tap flash or text selection on buttons, and status/navigation bars that take the colour
-  of the page in every theme. Pinch zoom is off.
+  of the page in every theme. Pinch zoom and overscroll stretch are off.
+- It also hides the splash screen once the page has rendered, sends logged-out users to the
+  login screen instead of the marketing page, and adds pull-to-refresh.
 
 - `www/offline.html` is shown when the site can't be reached.
 - The back button goes back through pages and leaves the app when there's no history.
