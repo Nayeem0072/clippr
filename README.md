@@ -44,6 +44,7 @@ One place for the bits your team keeps sharing. Paste code, configs, notes and d
 backend/     Hono API (src/app.ts), routes, migrations, OG image rendering
 frontend/    React app (src/pages, src/components)
 api/         Vercel function entry, wraps backend/src/app.ts
+mobile/      Android app (Capacitor), built by GitHub Actions; see mobile/README.md
 e2e/         Playwright end-to-end tests
 ```
 

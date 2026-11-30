@@ -95,6 +95,11 @@ This is a monorepo with a Bun workspace (`package.json` at root) containing `bac
 
 - **Colour themes**: `lib/themes.ts` lists the palettes (id, name, dark/light `mode`, picker swatch). `<html>` carries `data-theme="<id>"` (palette) and `data-mode="dark|light"` (its base); `main.tsx` sets both before first render from `localStorage["clippr-theme"]`. In `index.css`, `:root` is Dark, `:root[data-mode="light"]` is the light base, and each other palette overrides colour tokens in `:root[data-theme="<id>"]`. `--color-blue` is the **accent** in every palette (not necessarily blue) — use it (or `--gradient-brand`) instead of hard-coded hex. Code that only cares about light vs dark (Shiki stripping, Excalidraw, CodeEditor, export) reads `mode` from `useTheme()`. The picker is `components/layout/ThemePicker.tsx`. A palette marked `hidden: true` in `THEMES` (currently Forest, Plum, Rose, Peach) keeps its CSS but is left out of the picker (`PICKER_THEMES`); `resolveTheme` turns a saved hidden id into Dark or Light by its mode.
 
+### Android app (`mobile/`)
+- Capacitor shell whose `server.url` is the deployed site (`capacitor.config.ts`, override with `CLIPPR_URL`), so it needs no CORS or API-URL changes and picks up web deploys automatically. Not a Bun workspace: it uses npm (`mobile/package-lock.json`).
+- `.github/workflows/android.yml` builds the APK on pushes touching `mobile/` (or manually) and uploads it as an artifact. Release signing is optional via `ANDROID_KEYSTORE_*` secrets; see `mobile/README.md`.
+- `MainActivity.java` maps the Android back button to WebView history.
+
 ### Key data model notes
 - Documents have three privacy levels: `public`, `group` (group members only), `private` (owner + explicitly shared users)
 - Groups have `public`/`private` visibility. Members have roles: `owner`, `admin`, `member`
