@@ -63,6 +63,7 @@ public class FileSaverPlugin extends Plugin {
             }
             call.resolve(result);
         } catch (Exception e) {
+            toast("Couldn't save " + filename);
             call.reject("Couldn't save the file", e);
         }
     }

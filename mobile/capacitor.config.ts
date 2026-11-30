@@ -20,7 +20,7 @@ const config: CapacitorConfig = {
     SystemBars: { insetsHandling: "native" },
   },
   android: {
-    backgroundColor: "#0d1117",
+    backgroundColor: "#1C1C22",
   },
 };
 

@@ -49,6 +49,11 @@ npx cap open android        # or: cd android && ./gradlew assembleDebug
 
 ## Notes
 
+- `android/app/src/main/assets/clippr-shell.js` runs in every page of the site and makes it
+  behave like an app, whatever frontend version is deployed: native downloads and clipboard,
+  no tap flash or text selection on buttons, and status/navigation bars that take the colour
+  of the page in every theme. Pinch zoom is off.
+
 - `www/offline.html` is shown when the site can't be reached.
 - The back button goes back through pages and leaves the app when there's no history.
 - Downloads: the WebView ignores `<a download>` links, so the web app saves files through

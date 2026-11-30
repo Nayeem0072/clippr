@@ -5,6 +5,15 @@ import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Message;
+import android.webkit.WebSettings;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+import com.getcapacitor.Logger;
+import com.getcapacitor.WebViewListener;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Collections;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -15,13 +24,23 @@ import com.getcapacitor.BridgeWebChromeClient;
 
 public class MainActivity extends BridgeActivity {
 
+    private static final int APP_BG = 0xFF1C1C22; // --color-bg of the default Dark theme
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         // Plugins must be registered before the bridge starts.
         registerPlugin(FileSaverPlugin.class);
         registerPlugin(ClipboardPlugin.class);
+        registerPlugin(ShellPlugin.class);
         super.onCreate(savedInstanceState);
 
+        // Start with the dark theme's colours until the page reports its own.
+        ShellPlugin.apply(getWindow(), APP_BG, APP_BG);
+        WebSettings settings = getBridge().getWebView().getSettings();
+        settings.setSupportZoom(false); // no pinch/double-tap zoom: it's an app, not a web page
+        settings.setBuiltInZoomControls(false);
+
+        injectShellScript();
         handleNewWindows();
 
         // Android's back button/gesture walks back through the app's pages
@@ -37,6 +56,43 @@ public class MainActivity extends BridgeActivity {
                     getOnBackPressedDispatcher().onBackPressed();
                     setEnabled(true);
                 }
+            }
+        });
+    }
+
+    /**
+     * Runs assets/clippr-shell.js at the start of every Clippr page: native downloads and
+     * clipboard, app-like touch styles, and bar colours that follow the page.
+     */
+    private void injectShellScript() {
+        String script;
+        try (InputStream in = getAssets().open("clippr-shell.js")) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+            script = out.toString("UTF-8");
+        } catch (IOException e) {
+            Logger.error("Couldn't read clippr-shell.js", e);
+            return;
+        }
+
+        WebView webView = getBridge().getWebView();
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            String origin = Uri.parse(getBridge().getAppUrl()).buildUpon().path(null).fragment(null).clearQuery().build().toString();
+            try {
+                WebViewCompat.addDocumentStartJavaScript(webView, script, Collections.singleton(origin));
+            } catch (IllegalArgumentException e) {
+                Logger.warn("Document-start script rejected; injecting after load instead");
+            }
+        }
+        // Also run it when each page finishes loading: the first page is already loading by now,
+        // so it may have missed the document-start script, and old WebViews don't support one.
+        // The script guards against running twice.
+        final String fallback = script;
+        getBridge().addWebViewListener(new WebViewListener() {
+            @Override
+            public void onPageLoaded(WebView view) {
+                view.evaluateJavascript(fallback, null);
             }
         });
     }
