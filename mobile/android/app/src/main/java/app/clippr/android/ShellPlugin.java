@@ -1,7 +1,9 @@
 package app.clippr.android;
 
+import android.app.Activity;
 import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.ColorDrawable;
+import android.view.View;
 import android.view.Window;
 import androidx.core.graphics.ColorUtils;
 import androidx.core.view.WindowInsetsControllerCompat;
@@ -14,56 +16,73 @@ import com.getcapacitor.annotation.CapacitorPlugin;
  * Colours the status and navigation bar areas to match the page (clippr-shell.js sends the
  * colours at the top and bottom of the screen), so the app doesn't sit between grey bars.
  *
- * The window background is set ONCE (install) and afterwards only its colours change.
- * Replacing the window background makes the DecorView reset its padding, which is what keeps
- * the page clear of the system bars, so the whole page jumped by a bar's height for a frame
- * every time the colour changed.
+ * The page is kept clear of the system bars by padding on the DecorView, so the bars sit over
+ * that padding. We paint it with our own drawables in the DecorView's overlay:
+ * - not the window background: the splash screen replaces that when it hides, and replacing
+ *   it ourselves resets the DecorView padding, which made the page jump by a bar's height;
+ * - changing a colour only redraws, it never relayouts.
  */
 @CapacitorPlugin(name = "ClipprShell")
 public class ShellPlugin extends Plugin {
 
-    private static GradientDrawable background;
-    private static int lastTop, lastBottom;
-    private static Boolean lightTop, lightBottom;
+    private static ColorDrawable top, bottom, left, right;
 
-    /** Call once from MainActivity.onCreate. */
-    static void install(Window window, int color) {
-        lastTop = lastBottom = color;
-        // Top third one colour, bottom third the other; the middle is hidden by the WebView.
-        background = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { color, color, color, color });
-        window.setBackgroundDrawable(background);
-        window.getDecorView().requestApplyInsets(); // restore the bar padding the new background reset
-        setIconContrast(window, color, color);
+    /** Call once from MainActivity.onCreate, after super.onCreate. */
+    static void install(Activity activity, int color) {
+        View decor = activity.getWindow().getDecorView();
+        top = new ColorDrawable(color);
+        bottom = new ColorDrawable(color);
+        left = new ColorDrawable(color); // side bars in landscape take the bottom colour
+        right = new ColorDrawable(color);
+        decor.getOverlay().add(top);
+        decor.getOverlay().add(bottom);
+        decor.getOverlay().add(left);
+        decor.getOverlay().add(right);
+        // Padding changes (bars, keyboard, rotation) cause a layout pass; follow them.
+        decor.getViewTreeObserver().addOnGlobalLayoutListener(() -> fitToPadding(decor));
+        fitToPadding(decor);
+        setIconContrast(activity.getWindow(), color, color);
+    }
+
+    private static void fitToPadding(View decor) {
+        int w = decor.getWidth(), h = decor.getHeight();
+        top.setBounds(0, 0, w, decor.getPaddingTop());
+        bottom.setBounds(0, h - decor.getPaddingBottom(), w, h);
+        left.setBounds(0, 0, decor.getPaddingLeft(), h);
+        right.setBounds(w - decor.getPaddingRight(), 0, w, h);
     }
 
     @PluginMethod
     public void setBarColors(PluginCall call) {
-        int top, bottom;
+        int t, b;
         try {
-            top = Color.parseColor(call.getString("top", "#1C1C22"));
-            bottom = Color.parseColor(call.getString("bottom", "#1C1C22"));
+            t = Color.parseColor(call.getString("top", "#1C1C22"));
+            b = Color.parseColor(call.getString("bottom", "#1C1C22"));
         } catch (IllegalArgumentException e) {
             call.reject("Bad colour", e);
             return;
         }
         getActivity().runOnUiThread(() -> {
-            if (background != null && (top != lastTop || bottom != lastBottom)) {
-                lastTop = top;
-                lastBottom = bottom;
-                background.setColors(new int[] { top, top, bottom, bottom }); // redraw only, no layout
+            if (top != null) {
+                if (top.getColor() != t) top.setColor(t);
+                if (bottom.getColor() != b) {
+                    bottom.setColor(b);
+                    left.setColor(b);
+                    right.setColor(b);
+                }
             }
-            setIconContrast(getActivity().getWindow(), top, bottom);
+            setIconContrast(getActivity().getWindow(), t, b);
             call.resolve();
         });
     }
 
-    /** Dark icons on light bars and vice versa; only touches the window when it changes. */
-    private static void setIconContrast(Window window, int top, int bottom) {
-        boolean lt = ColorUtils.calculateLuminance(top) > 0.5;
-        boolean lb = ColorUtils.calculateLuminance(bottom) > 0.5;
-        if (Boolean.valueOf(lt).equals(lightTop) && Boolean.valueOf(lb).equals(lightBottom)) return;
-        lightTop = lt;
-        lightBottom = lb;
+    /**
+     * Dark icons on light bars and vice versa. Re-applied on every report (cheap, no layout)
+     * because the splash screen and the SystemBars plugin can reset it.
+     */
+    private static void setIconContrast(Window window, int t, int b) {
+        boolean lt = ColorUtils.calculateLuminance(t) > 0.5;
+        boolean lb = ColorUtils.calculateLuminance(b) > 0.5;
         WindowInsetsControllerCompat bars = new WindowInsetsControllerCompat(window, window.getDecorView());
         bars.setAppearanceLightStatusBars(lt);
         bars.setAppearanceLightNavigationBars(lb);

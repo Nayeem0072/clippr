@@ -118,7 +118,7 @@
     var top = colorAt(w, 1), bottom = colorAt(w, window.innerHeight - 1);
     if (!top || !bottom) return;
     var key = top + bottom, now = Date.now();
-    if (key === last && now - lastSent < 5000) return;
+    if (key === last && now - lastSent < 1500) return; // re-send now and then: Android can reset the icons
     last = key; lastSent = now;
     native("ClipprShell", "setBarColors", { top: top, bottom: bottom }).catch(function () {});
   }
@@ -133,7 +133,9 @@
     var ready = !root || document.querySelector(".app-main, .topnav-layout, .mobile-topbar");
     if (!ready) return;
     clearInterval(splashTimer);
-    native("SplashScreen", "hide", { fadeOutDuration: 250 }).catch(function () {});
+    native("SplashScreen", "hide", { fadeOutDuration: 250 })
+      .catch(function () {})
+      .then(function () { setTimeout(function () { last = ""; syncBars(); }, 400); }); // after the fade
   }, 50);
 
   // 6. Pull down to refresh, when the page is scrolled to the top.

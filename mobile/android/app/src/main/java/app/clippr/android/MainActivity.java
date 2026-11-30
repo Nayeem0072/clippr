@@ -36,7 +36,7 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
 
         // Start with the dark theme's colours until the page reports its own.
-        ShellPlugin.install(getWindow(), APP_BG);
+        ShellPlugin.install(this, APP_BG);
         WebSettings settings = getBridge().getWebView().getSettings();
         settings.setSupportZoom(false); // no pinch/double-tap zoom: it's an app, not a web page
         settings.setBuiltInZoomControls(false);
