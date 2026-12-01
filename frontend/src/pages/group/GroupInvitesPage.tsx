@@ -7,6 +7,7 @@ import { Button } from "../../components/ui/Button";
 import { PageLoader } from "../../components/ui/Spinner";
 import { useToast } from "../../components/ui/Toast";
 import { formatDate, formatRelative } from "../../lib/utils";
+import { copyText } from "../../lib/clipboard";
 
 export default function GroupInvitesPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -97,8 +98,13 @@ export default function GroupInvitesPage() {
     onError: (e: any) => toast(e.message, "error"),
   });
 
-  const copyLink = (code: string) => {
-    navigator.clipboard.writeText(`${window.location.origin}/join/${code}`);
+  const copyLink = async (code: string) => {
+    try {
+      await copyText(`${window.location.origin}/join/${code}`);
+    } catch {
+      toast("Couldn't copy to the clipboard", "error");
+      return;
+    }
     setCopied(code);
     setTimeout(() => setCopied(null), 2000);
   };

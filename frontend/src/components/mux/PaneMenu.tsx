@@ -13,6 +13,7 @@ import { FolderIcon, MoveToCollectionModal } from "../collection";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 import { useToast } from "../ui/Toast";
+import { copyText } from "../../lib/clipboard";
 
 const MENU_W = 220;
 
@@ -160,7 +161,7 @@ export function PaneMenu({ doc, isOwner, editing, onDeleted }: PaneMenuProps) {
 
   const copy = async (text: string, done: string) => {
     try {
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
       toast(done, "success");
     } catch {
       toast("Couldn't copy to the clipboard", "error");

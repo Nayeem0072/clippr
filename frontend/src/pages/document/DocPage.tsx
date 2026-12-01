@@ -19,6 +19,7 @@ import { isMarkdownDoc } from "../../lib/markdown";
 import { ChecklistView } from "../../components/checklist/ChecklistView";
 import { useTheme } from "../../hooks/useTheme";
 import { FolderIcon, MoveToCollectionModal } from "../../components/collection";
+import { copyText } from "../../lib/clipboard";
 
 export default function DocPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -96,14 +97,24 @@ const [sendOpen, setSendOpen] = useState(false);
 
   const { doc } = data!;
 
-  const copyUrl = () => {
-    navigator.clipboard.writeText(window.location.href);
+  const copyUrl = async () => {
+    try {
+      await copyText(window.location.href);
+    } catch {
+      toast("Couldn't copy to the clipboard", "error");
+      return;
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const copyContent = () => {
-    navigator.clipboard.writeText(doc?.content ?? "");
+  const copyContent = async () => {
+    try {
+      await copyText(doc?.content ?? "");
+    } catch {
+      toast("Couldn't copy to the clipboard", "error");
+      return;
+    }
     setCopiedContent(true);
     setTimeout(() => setCopiedContent(false), 2000);
   };
