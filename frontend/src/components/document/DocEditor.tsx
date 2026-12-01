@@ -37,6 +37,8 @@ interface DocEditorProps {
   /** When given (new pastes), shows a collection picker next to privacy. */
   collectionId?: number | null;
   onCollectionChange?: (id: number | null) => void;
+  /** False for group members editing someone else's paste: only the owner changes who can see it. */
+  canChangePrivacy?: boolean;
 }
 
 const DiagramIcon = () => (
@@ -75,7 +77,7 @@ export function DocEditor({
   title, content, language, privacy, groupId, userGroups, showSetDefault, onSetDefault, onChange,
   mode = "code", onModeChange, diagram = null, onDiagramChange, diagramRef,
   checklist = "", onChecklistChange, markdown = "", onMarkdownChange,
-  collectionId, onCollectionChange,
+  collectionId, onCollectionChange, canChangePrivacy = true,
 }: DocEditorProps) {
   const isDiagram = mode === "diagram";
   const isChecklist = mode === "checklist";
@@ -166,6 +168,7 @@ export function DocEditor({
             />
           </div>
         )}
+        {canChangePrivacy && (
         <div className="w-36">
           <Select
             value={privacy}
@@ -173,7 +176,8 @@ export function DocEditor({
             onChange={(e) => onChange("privacy", e.target.value)}
           />
         </div>
-        {privacy === "group" && (
+        )}
+        {canChangePrivacy && privacy === "group" && (
           <div className="w-44">
             <Select
               value={groupId?.toString() ?? ""}

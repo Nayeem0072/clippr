@@ -25,10 +25,10 @@ export async function canViewDoc(doc: Document, userId: number | null): Promise<
 }
 
 /**
- * Who may tick checklist items without editing: the owner, and members of the paste's group
- * when it's a group paste. Editing stays owner-only.
+ * Who may edit a paste's title and content: the owner, and members of the paste's group when
+ * it's a group paste. Changing privacy/group, filing and deleting stay owner-only.
  */
-export async function canCheckDoc(doc: Document, userId: number | null): Promise<boolean> {
+export async function canEditDoc(doc: Document, userId: number | null): Promise<boolean> {
   if (!userId) return false;
   if (doc.owner_id === userId) return true;
   if (doc.privacy === "group" && doc.group_id) {
@@ -40,4 +40,9 @@ export async function canCheckDoc(doc: Document, userId: number | null): Promise
     return !!member;
   }
   return false;
+}
+
+/** Who may tick checklist items: the same people who may edit the paste. */
+export function canCheckDoc(doc: Document, userId: number | null): Promise<boolean> {
+  return canEditDoc(doc, userId);
 }

@@ -233,14 +233,16 @@ const [sendOpen, setSendOpen] = useState(false);
           </Button>
         )}
 
+        {doc.can_edit && (
+          <Link to={`/docs/${slug}/edit`}>
+            <Button variant="ghost" size="sm">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M8 1.5l2.5 2.5-6.5 6.5H1.5V8L8 1.5z" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+              Edit
+            </Button>
+          </Link>
+        )}
         {isOwner && (
           <>
-            <Link to={`/docs/${slug}/edit`}>
-              <Button variant="ghost" size="sm">
-                <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M8 1.5l2.5 2.5-6.5 6.5H1.5V8L8 1.5z" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
-                Edit
-              </Button>
-            </Link>
             <Button variant="ghost" size="sm" onClick={() => setMoveOpen(true)}>
               <FolderIcon size={12} />
               {doc.collection ? "Move" : "Add to collection"}
