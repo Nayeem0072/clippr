@@ -4,7 +4,7 @@ import { requireAuth } from "../middleware/auth.js";
 import { optionalAuth } from "../middleware/optionalAuth.js";
 import { generateSlug } from "../lib/slug.js";
 import { highlightCode } from "../lib/highlight.js";
-import { canCheckDoc, canViewDoc } from "../lib/docAccess.js";
+import { canCheckDoc, canEditDoc, canViewDoc } from "../lib/docAccess.js";
 import { canFileInCollection, canViewCollection, getCollection, stillFits } from "../lib/collections.js";
 import { isDiagram, sanitizePreviewSvg, validateDiagram } from "../lib/diagram.js";
 import { isChecklist, parseChecklist, serializeChecklist, validateChecklist } from "../lib/checklist.js";
@@ -132,7 +132,8 @@ app.get("/:slug", optionalAuth, async (c) => {
     "SELECT handle, display_name FROM users WHERE id = ?"
   ).get(doc.owner_id);
 
-  const can_check = isChecklist(doc.language) && (await canCheckDoc(doc, me?.id ?? null));
+  const can_edit = await canEditDoc(doc, me?.id ?? null);
+  const can_check = isChecklist(doc.language) && can_edit;
 
   // Only people who can open the collection learn which one the paste is in.
   let collection: { id: number; name: string; group_id: number | null } | null = null;
@@ -141,7 +142,7 @@ app.get("/:slug", optionalAuth, async (c) => {
     collection = { id: col.id, name: col.name, group_id: col.group_id };
   }
   const { collection_id: _cid, ...rest } = publicDoc(doc);
-  return c.json({ doc: { ...rest, collection_id: collection ? collection.id : null, owner, can_check, collection } });
+  return c.json({ doc: { ...rest, collection_id: collection ? collection.id : null, owner, can_edit, can_check, collection } });
 });
 
 // PATCH /api/documents/:slug
@@ -151,10 +152,23 @@ app.patch("/:slug", requireAuth, async (c) => {
 
   const doc = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(slug);
   if (!doc) return c.json({ error: "Not found" }, 404);
-  if (doc.owner_id !== me.id) return c.json({ error: "Forbidden" }, 403);
+  if (!(await canEditDoc(doc, me.id))) return c.json({ error: "Forbidden" }, 403);
 
   const body = await c.req.json();
-  const { title, content, language, privacy, group_id, expected_updated_at, preview_svg } = body ?? {};
+  const { title, content, language, expected_updated_at, preview_svg } = body ?? {};
+  let { privacy, group_id } = body ?? {};
+
+  // Group members may edit the title and content, but only the owner decides who can see it.
+  // The edit page sends the current privacy/group back unchanged, so only reject real changes.
+  if (doc.owner_id !== me.id) {
+    const privacyChanged = privacy !== undefined && privacy !== doc.privacy;
+    const groupChanged = group_id !== undefined && group_id !== doc.group_id;
+    if (privacyChanged || groupChanged) {
+      return c.json({ error: "Only the owner can change who can see this paste" }, 403);
+    }
+    privacy = undefined;
+    group_id = undefined;
+  }
 
   // Optimistic concurrency: long-lived editors (e.g. the Mux panel) send the updated_at
   // they loaded, so an edit made elsewhere in the meantime isn't silently overwritten.

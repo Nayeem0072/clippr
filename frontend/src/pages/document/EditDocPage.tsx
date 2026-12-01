@@ -42,6 +42,8 @@ export default function EditDocPage() {
   const isDiagram = isDiagramDoc(data?.doc.language);
   const isChecklist = isChecklistDoc(data?.doc.language);
   const isMarkdown = isMarkdownDoc(data?.doc.language);
+  // Group members may edit a group paste's title and content; privacy stays with the owner.
+  const isOwner = !!data && data.doc.owner_id === user?.id;
   const diagramRef = useRef<DiagramCanvasHandle>(null);
 
   useEffect(() => {
@@ -59,11 +61,13 @@ export default function EditDocPage() {
 
   const update = useMutation({
     mutationFn: async () => {
-      const common = {
-        title: form.title,
-        privacy: form.privacy as any,
-        group_id: form.privacy === "group" ? form.groupId ?? undefined : undefined,
-      };
+      const common = isOwner
+        ? {
+            title: form.title,
+            privacy: form.privacy as any,
+            group_id: form.privacy === "group" ? form.groupId ?? undefined : undefined,
+          }
+        : { title: form.title };
       if (isDiagram) {
         // A diagram stays a diagram: send the live scene, never a language change.
         const json = diagramRef.current?.getJSON() ?? form.content;
@@ -97,7 +101,7 @@ export default function EditDocPage() {
   }, [update.isPending]);
 
   if (isLoading) return <PageLoader />;
-  if (!data || data.doc.owner_id !== user?.id) {
+  if (!data || !data.doc.can_edit) {
     navigate(`/docs/${slug}`);
     return null;
   }
@@ -122,6 +126,7 @@ export default function EditDocPage() {
           onChecklistChange={(v) => setForm((prev) => ({ ...prev, content: v }))}
           diagram={isDiagram ? data.doc.content : null}
           diagramRef={diagramRef}
+          canChangePrivacy={isOwner}
         />
       </div>
     </div>

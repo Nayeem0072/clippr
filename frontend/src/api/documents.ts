@@ -12,6 +12,8 @@ export interface Document {
   owner_id: number;
   created_at: number;
   updated_at: number;
+  /** The viewer may edit the title and content (owner, or group member on a group paste). */
+  can_edit?: boolean;
   /** Checklist pastes: the viewer may tick items (owner, or group member on a group paste). */
   can_check?: boolean;
   /** The collection it's filed in, when the viewer can see that collection. */

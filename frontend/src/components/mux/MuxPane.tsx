@@ -32,7 +32,7 @@ interface MuxPaneProps {
   onDirtyChange: (paneId: string, dirty: boolean) => void;
 }
 
-/** One pane of the Mux panel: views a paste, and lets its owner edit the content. */
+/** One pane of the Mux panel: views a paste, and lets its owner (or a group member on a group paste) edit the content. */
 export function MuxPane({ paneId, slug, focused, onFocus, onSplit, canSplit, onClose, onAddHere, onDirtyChange }: MuxPaneProps) {
   const { user } = useAuth();
   const qc = useQueryClient();
@@ -56,6 +56,7 @@ export function MuxPane({ paneId, slug, focused, onFocus, onSplit, canSplit, onC
   const isChecklist = isChecklistDoc(doc?.language);
   const diagramRef = useRef<DiagramCanvasHandle>(null);
   const isOwner = !!doc && !!user && doc.owner_id === user.id;
+  const canEdit = !!doc && !!user && !!doc.can_edit;
   const editing = draft !== null;
   const dirty = editing && base !== null && draft !== base.content;
 
@@ -183,10 +184,10 @@ export function MuxPane({ paneId, slug, focused, onFocus, onSplit, canSplit, onC
             </span>
           )}
           {doc && <Badge>{doc.language}</Badge>}
-          {doc && !isOwner && <span className="mux-pane-meta">read-only</span>}
+          {doc && !canEdit && <span className="mux-pane-meta">read-only</span>}
         </div>
         <div className="mux-pane-actions">
-          {doc && isOwner && !editing && (
+          {doc && canEdit && !editing && (
             <Button size="sm" variant="ghost" onClick={startEdit}>Edit</Button>
           )}
           {editing && (

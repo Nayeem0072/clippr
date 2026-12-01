@@ -332,6 +332,78 @@ describe("group pastes: only group-privacy pastes belong to a group", () => {
   });
 });
 
+describe("group pastes: members can edit title and content", () => {
+  async function groupPaste(prefix: string) {
+    const slug = `${prefix}-${uid}`;
+    expect((await call("POST", "/api/groups", { slug, name: "Edit Group" }, alice.token)).status).toBe(201);
+    const inv = await call("POST", `/api/groups/${slug}/invites`, {}, alice.token);
+    expect((await call("POST", `/api/groups/join/${inv.data.code}`, undefined, bob.token)).status).toBe(200);
+    const g = await call("GET", `/api/groups/${slug}`, undefined, alice.token);
+    const groupId = g.data.group.id as number;
+    const doc = await call("POST", "/api/documents", { title: "Shared", content: "v1", privacy: "group", group_id: groupId }, alice.token);
+    expect(doc.status).toBe(201);
+    return { groupId, slug: doc.data.slug as string };
+  }
+
+  it("a group member can edit title and content, and GET says can_edit", async () => {
+    const { slug } = await groupPaste("ge-ok");
+    expect((await call("GET", `/api/documents/${slug}`, undefined, bob.token)).data.doc.can_edit).toBe(true);
+    expect((await call("GET", `/api/documents/${slug}`, undefined, alice.token)).data.doc.can_edit).toBe(true);
+    const r = await call("PATCH", `/api/documents/${slug}`, { title: "Bob's edit", content: "v2" }, bob.token);
+    expect(r.status).toBe(200);
+    expect(r.data.doc.title).toBe("Bob's edit");
+    expect(r.data.doc.content).toBe("v2");
+    expect(r.data.doc.owner_id).toBe(alice.user.id);
+  });
+
+  it("a member may resend the unchanged privacy/group (as the edit page does)", async () => {
+    const { slug, groupId } = await groupPaste("ge-same");
+    const r = await call("PATCH", `/api/documents/${slug}`, { content: "v3", privacy: "group", group_id: groupId }, bob.token);
+    expect(r.status).toBe(200);
+    expect(r.data.doc.privacy).toBe("group");
+    expect(r.data.doc.group_id).toBe(groupId);
+  });
+
+  it("a member can't change privacy or group, delete, or file the paste", async () => {
+    const { slug } = await groupPaste("ge-deny");
+    expect((await call("PATCH", `/api/documents/${slug}`, { privacy: "public" }, bob.token)).status).toBe(403);
+    expect((await call("PATCH", `/api/documents/${slug}`, { content: "x", privacy: "private" }, bob.token)).status).toBe(403);
+    expect((await call("DELETE", `/api/documents/${slug}`, undefined, bob.token)).status).toBe(403);
+    expect((await call("PUT", `/api/documents/${slug}/collection`, { collection_id: null }, bob.token)).status).toBe(403);
+    const after = await call("GET", `/api/documents/${slug}`, undefined, alice.token);
+    expect(after.data.doc.privacy).toBe("group");
+    expect(after.data.doc.content).toBe("v1");
+  });
+
+  it("member edits still honour expected_updated_at (409 on conflict)", async () => {
+    const { slug } = await groupPaste("ge-409");
+    const r = await call("PATCH", `/api/documents/${slug}`, { content: "v2", expected_updated_at: 1 }, bob.token);
+    expect(r.status).toBe(409);
+  });
+
+  it("non-members, public and private pastes stay owner-only", async () => {
+    const { slug } = await groupPaste("ge-out");
+    const frank = await signup("frank-ge");
+    expect((await call("PATCH", `/api/documents/${slug}`, { content: "x" }, frank.token)).status).toBe(403);
+    expect((await call("PATCH", `/api/documents/${slug}`, { content: "x" })).status).toBe(401);
+
+    const pub = await call("POST", "/api/documents", { content: "pub" }, alice.token);
+    expect((await call("GET", `/api/documents/${pub.data.slug}`, undefined, bob.token)).data.doc.can_edit).toBe(false);
+    expect((await call("GET", `/api/documents/${pub.data.slug}`)).data.doc.can_edit).toBe(false);
+    expect((await call("PATCH", `/api/documents/${pub.data.slug}`, { content: "x" }, bob.token)).status).toBe(403);
+
+    const priv = await call("POST", "/api/documents", { content: "priv", privacy: "private" }, alice.token);
+    expect((await call("PATCH", `/api/documents/${priv.data.slug}`, { content: "x" }, bob.token)).status).toBe(403);
+  });
+
+  it("a member who leaves the group loses edit access", async () => {
+    const { slug } = await groupPaste("ge-left");
+    const groupSlug = `ge-left-${uid}`;
+    expect((await call("POST", `/api/groups/${groupSlug}/leave`, undefined, bob.token)).status).toBe(200);
+    expect((await call("PATCH", `/api/documents/${slug}`, { content: "x" }, bob.token)).status).toBe(403);
+  });
+});
+
 describe("sends + saved", () => {
   it("sends a paste, shows it in the inbox, and saves it", async () => {
     const { data } = await call("POST", "/api/documents", { content: "share me" }, alice.token);
@@ -648,8 +720,8 @@ describe("checklist pastes", () => {
     const tick = await call("POST", `/api/documents/${data.slug}/check`, { index: 2, checked: true, text: "call mum" }, bob.token);
     expect(tick.status).toBe(200);
     expect(tick.data.doc.content.endsWith("- [x] call mum")).toBe(true);
-    // Members can tick but not edit.
-    expect((await call("PATCH", `/api/documents/${data.slug}`, { content: "- [ ] mine" }, bob.token)).status).toBe(403);
+    // Members can edit a group checklist too.
+    expect((await call("PATCH", `/api/documents/${data.slug}`, { content: "- [ ] mine" }, bob.token)).status).toBe(200);
 
     const frank = await signup("frank");
     expect((await call("POST", `/api/documents/${data.slug}/check`, { index: 0, checked: true, text: `buy ${word}` }, frank.token)).status).toBe(403);
