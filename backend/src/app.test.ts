@@ -7,6 +7,7 @@
  */
 import { describe, it, expect, beforeAll } from "bun:test";
 import { app } from "./app.js";
+import { db } from "./db/client.js";
 
 type Json = Record<string, any>;
 
@@ -401,6 +402,88 @@ describe("group pastes: members can edit title and content", () => {
     const groupSlug = `ge-left-${uid}`;
     expect((await call("POST", `/api/groups/${groupSlug}/leave`, undefined, bob.token)).status).toBe(200);
     expect((await call("PATCH", `/api/documents/${slug}`, { content: "x" }, bob.token)).status).toBe(403);
+  });
+});
+
+describe("documents: live refresh + editors", () => {
+  async function groupPaste(prefix: string) {
+    const slug = `${prefix}-${uid}`;
+    expect((await call("POST", "/api/groups", { slug, name: "Live Group" }, alice.token)).status).toBe(201);
+    const inv = await call("POST", `/api/groups/${slug}/invites`, {}, alice.token);
+    expect((await call("POST", `/api/groups/join/${inv.data.code}`, undefined, bob.token)).status).toBe(200);
+    const g = await call("GET", `/api/groups/${slug}`, undefined, alice.token);
+    const doc = await call("POST", "/api/documents", { content: "v1", privacy: "group", group_id: g.data.group.id }, alice.token);
+    expect(doc.status).toBe(201);
+    const got = await call("GET", `/api/documents/${doc.data.slug}`, undefined, alice.token);
+    return { slug: doc.data.slug as string, updatedAt: got.data.doc.updated_at as number };
+  }
+  const latest = (slug: string, since: number, token?: string) =>
+    call("GET", `/api/documents/${slug}/latest?since=${since}`, undefined, token);
+
+  it("reports no change when updated_at matches, and the new paste after an edit", async () => {
+    const { slug, updatedAt } = await groupPaste("live-chg");
+    const same = await latest(slug, updatedAt, alice.token);
+    expect(same.status).toBe(200);
+    expect(same.data.changed).toBe(false);
+    expect(same.data.doc).toBeUndefined();
+    expect(same.data.editors).toEqual([]);
+
+    // Saved in the same second as the version Alice holds: still reported as a change.
+    expect((await call("PATCH", `/api/documents/${slug}`, { content: "v2" }, bob.token)).status).toBe(200);
+    const changed = await latest(slug, updatedAt, alice.token);
+    expect(changed.data.changed).toBe(true);
+    expect(changed.data.doc.content).toBe("v2");
+    expect(changed.data.doc.can_edit).toBe(true);
+    expect(changed.data.doc.owner.handle).toBe(handle("alice"));
+  });
+
+  it("never counts a view", async () => {
+    const pub = await call("POST", "/api/documents", { content: "public live" }, alice.token);
+    const first = await call("GET", `/api/documents/${pub.data.slug}`);
+    const views = (await latest(pub.data.slug, 0)).data.doc.view_count as number;
+    expect(views).toBe(first.data.doc.view_count + 1); // the GET counted one view
+    await latest(pub.data.slug, first.data.doc.updated_at);
+    const after = await latest(pub.data.slug, 0);
+    expect(after.data.doc.view_count).toBe(views);
+  });
+
+  it("checks access: 403 for non-members, 404 once deleted", async () => {
+    const { slug, updatedAt } = await groupPaste("live-acl");
+    const frank = await signup("frank-live");
+    expect((await latest(slug, updatedAt, frank.token)).status).toBe(403);
+    expect((await latest(slug, updatedAt)).status).toBe(403);
+    expect((await call("DELETE", `/api/documents/${slug}`, undefined, alice.token)).status).toBe(200);
+    expect((await latest(slug, updatedAt, alice.token)).status).toBe(404);
+  });
+
+  it("lists who is editing (not the caller) until they stop", async () => {
+    const { slug, updatedAt } = await groupPaste("live-ed");
+    expect((await call("POST", `/api/documents/${slug}/editing`, undefined, bob.token)).status).toBe(200);
+    const seen = await latest(slug, updatedAt, alice.token);
+    expect(seen.data.editors.map((e: Json) => e.handle)).toEqual([handle("bob")]);
+    expect((await latest(slug, updatedAt, bob.token)).data.editors).toEqual([]);
+
+    expect((await call("DELETE", `/api/documents/${slug}/editing`, undefined, bob.token)).status).toBe(200);
+    expect((await latest(slug, updatedAt, alice.token)).data.editors).toEqual([]);
+  });
+
+  it("drops editors whose heartbeat is older than the window", async () => {
+    const { slug, updatedAt } = await groupPaste("live-old");
+    await call("POST", `/api/documents/${slug}/editing`, undefined, bob.token);
+    await db
+      .prepare("UPDATE document_editors SET last_seen = last_seen - 60 WHERE doc_id = (SELECT id FROM documents WHERE slug = ?)")
+      .run(slug);
+    expect((await latest(slug, updatedAt, alice.token)).data.editors).toEqual([]);
+  });
+
+  it("only people who can edit may send a heartbeat", async () => {
+    const { slug } = await groupPaste("live-hb");
+    const frank = await signup("frank-hb");
+    expect((await call("POST", `/api/documents/${slug}/editing`, undefined, frank.token)).status).toBe(403);
+    expect((await call("POST", `/api/documents/${slug}/editing`)).status).toBe(401);
+    const pub = await call("POST", "/api/documents", { content: "not yours" }, alice.token);
+    expect((await call("POST", `/api/documents/${pub.data.slug}/editing`, undefined, bob.token)).status).toBe(403);
+    expect((await call("POST", "/api/documents/no-such-paste/editing", undefined, bob.token)).status).toBe(404);
   });
 });
 

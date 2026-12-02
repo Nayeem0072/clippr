@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { docsApi, type Document } from "../../api/documents";
+import { useLiveDoc } from "../../hooks/useLiveDoc";
+import { useEditingHeartbeat } from "../../hooks/useEditingHeartbeat";
+import { EditorsBadge } from "../document/EditorsBadge";
 import { ApiError } from "../../api/client";
 import { useAuth } from "../../hooks/useAuth";
 import { DocViewer } from "../document/DocViewer";
@@ -59,6 +62,11 @@ export function MuxPane({ paneId, slug, focused, onFocus, onSplit, canSplit, onC
   const canEdit = !!doc && !!user && !!doc.can_edit;
   const editing = draft !== null;
   const dirty = editing && base !== null && draft !== base.content;
+
+  // Keep the view fresh while not editing (while editing, the draft wins and a stale save gets
+  // a 409); always show who else is editing, and announce ourselves while we are.
+  const otherEditors = useLiveDoc(slug, doc?.updated_at, { enabled: !!doc, apply: !editing });
+  useEditingHeartbeat(slug, editing);
 
   useEffect(() => {
     onDirtyChange(paneId, dirty);
@@ -185,6 +193,7 @@ export function MuxPane({ paneId, slug, focused, onFocus, onSplit, canSplit, onC
           )}
           {doc && <Badge>{doc.language}</Badge>}
           {doc && !canEdit && <span className="mux-pane-meta">read-only</span>}
+          <EditorsBadge editors={otherEditors} also={editing} />
         </div>
         <div className="mux-pane-actions">
           {doc && canEdit && !editing && (

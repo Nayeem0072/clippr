@@ -24,6 +24,35 @@ function pasteKind(language: string): "diagram" | "checklist" | "code" {
 
 const app = new Hono<{ Variables: Vars }>();
 
+/** The GET response for a paste the viewer may see: owner, what they may do, and its collection. */
+async function docResponse(doc: Document, meId: number | null) {
+  const owner = await db.query<{ handle: string; display_name: string | null }, [number]>(
+    "SELECT handle, display_name FROM users WHERE id = ?"
+  ).get(doc.owner_id);
+
+  const can_edit = await canEditDoc(doc, meId);
+  const can_check = isChecklist(doc.language) && can_edit;
+
+  // Only people who can open the collection learn which one the paste is in.
+  let collection: { id: number; name: string; group_id: number | null } | null = null;
+  const col = doc.collection_id ? await getCollection(doc.collection_id) : null;
+  if (col && (await canViewCollection(col, meId))) {
+    collection = { id: col.id, name: col.name, group_id: col.group_id };
+  }
+  const { collection_id: _cid, ...rest } = publicDoc(doc);
+  return { doc: { ...rest, collection_id: collection ? collection.id : null, owner, can_edit, can_check, collection } };
+}
+
+/**
+ * `updated_at` doubles as the paste's version (409 checks, /latest polling). It has 1-second
+ * resolution, so every write moves it forward at least one second; two saves in the same second
+ * would otherwise look like no change.
+ */
+const NEXT_VERSION = "MAX(unixepoch(), updated_at + 1)";
+
+/** A heartbeat older than this (seconds) no longer counts as "editing". */
+export const EDITING_WINDOW_S = 20;
+
 // POST /api/documents
 app.post("/", requireAuth, async (c) => {
   const me = c.var.user!;
@@ -127,22 +156,59 @@ app.get("/:slug", optionalAuth, async (c) => {
     await db.prepare("INSERT INTO document_views (doc_id) VALUES (?)").run(doc.id);
   }
 
-  // Attach owner info
-  const owner = await db.query<{ handle: string; display_name: string | null }, [number]>(
-    "SELECT handle, display_name FROM users WHERE id = ?"
-  ).get(doc.owner_id);
+  return c.json(await docResponse(doc, me?.id ?? null));
+});
 
-  const can_edit = await canEditDoc(doc, me?.id ?? null);
-  const can_check = isChecklist(doc.language) && can_edit;
+// GET /api/documents/:slug/latest?since=<updated_at> — cheap poll for open views. Returns the
+// paste only if it changed since `since`, plus who is editing it right now (not the caller).
+// Never counts a view, unlike GET /:slug, so pages can poll it.
+app.get("/:slug/latest", optionalAuth, async (c) => {
+  const { slug } = c.req.param();
+  const me = c.var.user;
+  const doc = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(slug);
+  if (!doc) return c.json({ error: "Not found" }, 404);
+  if (!(await canViewDoc(doc, me?.id ?? null))) return c.json({ error: "Forbidden" }, 403);
 
-  // Only people who can open the collection learn which one the paste is in.
-  let collection: { id: number; name: string; group_id: number | null } | null = null;
-  const col = doc.collection_id ? await getCollection(doc.collection_id) : null;
-  if (col && (await canViewCollection(col, me?.id ?? null))) {
-    collection = { id: col.id, name: col.name, group_id: col.group_id };
-  }
-  const { collection_id: _cid, ...rest } = publicDoc(doc);
-  return c.json({ doc: { ...rest, collection_id: collection ? collection.id : null, owner, can_edit, can_check, collection } });
+  const editors = await db
+    .query<{ handle: string; display_name: string | null }, [number, number, number]>(
+      `SELECT u.handle, u.display_name FROM document_editors e JOIN users u ON u.id = e.user_id
+        WHERE e.doc_id = ? AND e.user_id != ? AND e.last_seen >= unixepoch() - ?
+        ORDER BY e.last_seen DESC`
+    )
+    .all(doc.id, me?.id ?? 0, EDITING_WINDOW_S);
+
+  const since = Number(c.req.query("since"));
+  if (Number.isFinite(since) && since === doc.updated_at) return c.json({ changed: false, editors });
+  return c.json({ changed: true, ...(await docResponse(doc, me?.id ?? null)), editors });
+});
+
+// POST /api/documents/:slug/editing — heartbeat from an open editor ("I'm editing this").
+app.post("/:slug/editing", requireAuth, async (c) => {
+  const me = c.var.user!;
+  const { slug } = c.req.param();
+  const doc = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(slug);
+  if (!doc) return c.json({ error: "Not found" }, 404);
+  if (!(await canEditDoc(doc, me.id))) return c.json({ error: "Forbidden" }, 403);
+
+  await db
+    .prepare(
+      `INSERT INTO document_editors (doc_id, user_id, last_seen) VALUES (?, ?, unixepoch())
+       ON CONFLICT (doc_id, user_id) DO UPDATE SET last_seen = unixepoch()`
+    )
+    .run(doc.id, me.id);
+  // Editors that closed without saying so: keep the table small.
+  await db.prepare("DELETE FROM document_editors WHERE doc_id = ? AND last_seen < unixepoch() - 3600").run(doc.id);
+  return c.json({ ok: true });
+});
+
+// DELETE /api/documents/:slug/editing — the editor closed (saved, cancelled, or left the page).
+app.delete("/:slug/editing", requireAuth, async (c) => {
+  const me = c.var.user!;
+  const { slug } = c.req.param();
+  await db
+    .prepare("DELETE FROM document_editors WHERE user_id = ? AND doc_id = (SELECT id FROM documents WHERE slug = ?)")
+    .run(me.id, slug);
+  return c.json({ ok: true });
 });
 
 // PATCH /api/documents/:slug
@@ -255,7 +321,7 @@ app.patch("/:slug", requireAuth, async (c) => {
   }
 
   if (updates.length === 0) return c.json({ error: "Nothing to update" }, 400);
-  updates.push("updated_at = unixepoch()");
+  updates.push(`updated_at = ${NEXT_VERSION}`);
 
   await db.prepare(`UPDATE documents SET ${updates.join(", ")} WHERE slug = ?`).run(...values, slug);
 
@@ -289,7 +355,7 @@ app.post("/:slug/check", requireAuth, async (c) => {
   if (items[index].checked !== checked) {
     items[index] = { ...items[index], checked };
     await db
-      .prepare("UPDATE documents SET content = ?, updated_at = unixepoch() WHERE id = ?")
+      .prepare(`UPDATE documents SET content = ?, updated_at = ${NEXT_VERSION} WHERE id = ?`)
       .run(serializeChecklist(items), doc.id);
   }
 
