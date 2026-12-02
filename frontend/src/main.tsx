@@ -17,8 +17,10 @@ import { THEME_STORAGE_KEY, resolveTheme, setThemeAttributes } from "./lib/theme
 (window as unknown as { EXCALIDRAW_ASSET_PATH: string }).EXCALIDRAW_ASSET_PATH = "/excalidraw/";
 import { BrowserRouter } from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { Analytics } from "@vercel/analytics/react";
 import App from "./App";
 import { queryClient } from "./lib/queryClient";
+import { analyticsBeforeSend } from "./lib/analytics";
 import "./index.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
@@ -28,5 +30,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
         <App />
       </BrowserRouter>
     </QueryClientProvider>
+    {/* Page views go to Vercel Web Analytics (only on Vercel deploys; a no-op in dev). */}
+    <Analytics beforeSend={analyticsBeforeSend} />
   </React.StrictMode>
 );
