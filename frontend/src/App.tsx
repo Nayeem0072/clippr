@@ -26,6 +26,7 @@ import MuxPage from "./pages/mux/MuxPage";
 import CollectionsPage from "./pages/collections/CollectionsPage";
 import CollectionPage from "./pages/collections/CollectionPage";
 import NotFoundPage from "./pages/errors/NotFoundPage";
+import OAuthConsentPage from "./pages/oauth/OAuthConsentPage";
 
 function HomeRedirect() {
   const { isLoggedIn, isLoading } = useAuth();
@@ -65,6 +66,7 @@ export default function App() {
         <Route path="/mux"    element={<ProtectedRoute><MuxPage /></ProtectedRoute>} />
         <Route path="/collections" element={<ProtectedRoute><CollectionsPage /></ProtectedRoute>} />
         <Route path="/collections/:id" element={<ProtectedRoute><CollectionPage /></ProtectedRoute>} />
+        <Route path="/oauth/authorize" element={<ProtectedRoute><OAuthConsentPage /></ProtectedRoute>} />
 
         {/* Handle routes last — must be after /groups, /docs, etc. */}
         <Route path="/:handle" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />

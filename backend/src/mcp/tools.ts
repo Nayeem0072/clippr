@@ -1,0 +1,372 @@
+import { db } from "../db/client.js";
+import { canEditDoc, canViewDoc } from "../lib/docAccess.js";
+import {
+  canViewCollection,
+  getCollection,
+  listCollectionDocs,
+  listVisibleCollections,
+  type VisibleCollection,
+} from "../lib/collections.js";
+import { createDocument, updateDocument } from "../lib/documentWrites.js";
+import { searchDocs } from "../lib/searchDocs.js";
+import { ensureVault, saveMemory, updateMemory, VAULT_COLLECTION_NAME } from "../lib/memory.js";
+import { pasteUrl, siteUrl } from "../lib/siteUrl.js";
+import type { AuthUser, Collection, Document } from "../types/index.js";
+
+/**
+ * The tools clippr exposes to Claude over MCP. Each one runs as the token's user and goes
+ * through the same access rules as the REST API (lib/documentWrites.ts, lib/docAccess.ts, …).
+ */
+
+export type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean };
+type Args = Record<string, unknown>;
+
+export type Tool = {
+  name: string;
+  title: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  annotations?: Record<string, boolean>;
+  run: (user: AuthUser, args: Args) => Promise<ToolResult>;
+};
+
+export class ToolError extends Error {}
+
+const text = (t: string): ToolResult => ({ content: [{ type: "text", text: t }] });
+const fail = (t: string): never => { throw new ToolError(t); };
+const date = (ts: number) => new Date(ts * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+
+function str(args: Args, key: string, opts: { required?: boolean } = {}): string | undefined {
+  const v = args[key];
+  if (v === undefined || v === null) return opts.required ? fail(`${key} is required`) : undefined;
+  if (typeof v !== "string") return fail(`${key} must be a string`);
+  if (opts.required && !v.trim()) fail(`${key} is required`);
+  return v;
+}
+
+function num(args: Args, key: string): number | undefined {
+  const v = args[key];
+  if (v === undefined || v === null) return undefined;
+  const n = typeof v === "string" ? Number(v) : v;
+  if (typeof n !== "number" || !Number.isFinite(n)) return fail(`${key} must be a number`);
+  return n;
+}
+
+/** Accept a bare slug or a full paste URL (…/docs/<slug>). */
+function slugOf(args: Args): string {
+  const raw = str(args, "slug", { required: true })!.trim();
+  const m = raw.match(/\/docs\/([A-Za-z0-9_-]+)/);
+  const slug = m ? m[1] : raw;
+  if (!/^[A-Za-z0-9_-]+$/.test(slug)) fail("slug is not a valid paste slug or URL");
+  return slug;
+}
+
+/** Find a collection the user can see, by id or (case-insensitive) name. "memory" = the vault. */
+async function resolveCollection(user: AuthUser, ref: unknown): Promise<Collection> {
+  if (typeof ref === "number" || (typeof ref === "string" && /^\d+$/.test(ref.trim()))) {
+    const col = await getCollection(Number(ref));
+    if (!col || !(await canViewCollection(col, user.id))) fail(`Collection ${ref} not found`);
+    return col!;
+  }
+  if (typeof ref !== "string" || !ref.trim()) return fail("collection must be a name or id");
+  const name = ref.trim();
+  if (name.toLowerCase() === VAULT_COLLECTION_NAME) return (await ensureVault(user)).collection;
+  const matches = (await listVisibleCollections(user.id)).filter((c) => c.name.toLowerCase() === name.toLowerCase());
+  if (matches.length === 0) return fail(`No collection named "${name}". Use list_collections to see them.`);
+  if (matches.length > 1) {
+    return fail(
+      `Several collections are named "${name}": ${matches.map((c) => `${c.id}${c.group_name ? ` (group ${c.group_name})` : " (personal)"}`).join(", ")}. Pass the id instead.`
+    );
+  }
+  return (await getCollection(matches[0].id))!;
+}
+
+async function loadDoc(slug: string): Promise<Document> {
+  const doc = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(slug);
+  return doc ?? fail(`Paste ${slug} not found`);
+}
+
+function collectionLabel(c: VisibleCollection) {
+  return `${c.name} (id ${c.id}, ${c.group_name ? `group: ${c.group_name}` : "personal"}, ${c.doc_count} paste${c.doc_count === 1 ? "" : "s"})`;
+}
+
+const TAGS_SCHEMA = { type: "array", items: { type: "string" }, description: "Short keywords, e.g. [\"auth\", \"bugfix\"]." };
+const TOPIC_SCHEMA = {
+  type: "string",
+  description: "Folder-like topic for the index. Use / to nest, e.g. \"projects/clippr\" or \"learning/rust\". Reuse topics already in the index.",
+};
+
+export const TOOLS: Tool[] = [
+  {
+    name: "memory_index",
+    title: "Read memory index",
+    description:
+      "Read the directory of your memory vault: every saved memory note grouped by topic, with links, dates, summaries and tags. Call this first when starting a substantive task to find relevant past work, then read_paste the notes that matter.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true },
+    async run(user) {
+      const vault = await ensureVault(user);
+      return text(
+        `Memory collection: "${vault.collection.name}" (id ${vault.collection.id}) — ${siteUrl()}/collections/${vault.collection.id}\n` +
+          `Index paste: ${pasteUrl(vault.indexDoc.slug)}\n\n${vault.indexDoc.content}`
+      );
+    },
+  },
+  {
+    name: "save_memory",
+    title: "Save a memory note",
+    description:
+      "Save a new Markdown note to the user's private memory vault (the \"memory\" collection in clippr) and add it to the memory index. Use after meaningful work: what was done, decisions and why, key file paths/commands, open questions and next steps. Write it so a future session can pick up from it. Never include secrets (passwords, API keys, tokens). If a note on the same subject already exists, use update_memory instead.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "Short, specific title, e.g. \"clippr: MCP memory vault design\"." },
+        content: { type: "string", description: "The note, in Markdown." },
+        topic: TOPIC_SCHEMA,
+        tags: TAGS_SCHEMA,
+        summary: { type: "string", description: "One line (≤300 chars) shown in the index." },
+      },
+      required: ["title", "content", "topic"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    async run(user, args) {
+      const r = await saveMemory(user, args);
+      if (!r.ok) fail(r.error);
+      const { doc } = r as Extract<typeof r, { ok: true }>;
+      return text(`Saved memory "${doc.title}" (slug ${doc.slug}): ${pasteUrl(doc.slug)}\nThe memory index was updated.`);
+    },
+  },
+  {
+    name: "update_memory",
+    title: "Update a memory note",
+    description:
+      "Update an existing note in the memory vault: replace its content, or append to it (e.g. a dated \"## Update 2026-12-02\" section), and/or change its title, topic, tags or summary. The index is rebuilt afterwards.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        slug: { type: "string", description: "The note's slug or URL." },
+        content: { type: "string", description: "New full Markdown content (replaces the note)." },
+        append: { type: "string", description: "Markdown to add at the end of the note. Don't combine with content." },
+        title: { type: "string" },
+        topic: TOPIC_SCHEMA,
+        tags: TAGS_SCHEMA,
+        summary: { type: "string" },
+      },
+      required: ["slug"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    async run(user, args) {
+      const r = await updateMemory(user, slugOf(args), args);
+      if (!r.ok) fail(r.error);
+      const { doc } = r as Extract<typeof r, { ok: true }>;
+      return text(`Updated memory "${doc.title}": ${pasteUrl(doc.slug)}`);
+    },
+  },
+  {
+    name: "search",
+    title: "Search pastes",
+    description:
+      "Full-text search across every clippr paste the user can see (their own, their groups', shared with them, and public ones). Narrow it with collection (name or id; \"memory\" = the memory vault), mine, or language. Returns slugs, titles and excerpts; use read_paste for the full text.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Words to look for (prefix-matched, stemmed)." },
+        collection: { type: ["string", "number"], description: "Collection name or id to search in." },
+        mine: { type: "boolean", description: "Only the user's own pastes." },
+        language: { type: "string", description: "e.g. markdown, typescript, checklist, diagram." },
+        limit: { type: "number", description: "1–50, default 10." },
+        page: { type: "number", description: "Page number, default 1." },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    async run(user, args) {
+      const q = str(args, "query", { required: true })!.trim();
+      if (q.length < 2) fail("query must be at least 2 characters");
+      const collection = args.collection !== undefined && args.collection !== null ? await resolveCollection(user, args.collection) : null;
+      const r = await searchDocs({
+        q,
+        userId: user.id,
+        collectionId: collection?.id,
+        mine: args.mine === true,
+        lang: str(args, "language"),
+        limit: num(args, "limit") ?? 10,
+        page: num(args, "page") ?? 1,
+      });
+      if (r.results.length === 0) return text(`No pastes match "${q}"${collection ? ` in "${collection.name}"` : ""}.`);
+      const lines = r.results.map((d, i) => {
+        const excerpt = (d.excerpt ?? "").replace(/<\/?mark>/g, "**").replace(/\s+/g, " ").trim();
+        return `${(r.page - 1) * r.limit + i + 1}. ${d.title} — slug ${d.slug} · ${d.language} · ${d.privacy} · by @${d.owner_handle} · updated ${date(d.updated_at)}\n   ${pasteUrl(d.slug)}\n   ${excerpt}`;
+      });
+      return text(`${r.total} result${r.total === 1 ? "" : "s"}${r.has_more ? ` (showing page ${r.page})` : ""}:\n\n${lines.join("\n\n")}`);
+    },
+  },
+  {
+    name: "read_paste",
+    title: "Read a paste",
+    description: "Read a paste's full content and details by slug or URL (any paste the user can see).",
+    inputSchema: {
+      type: "object",
+      properties: { slug: { type: "string", description: "Paste slug or URL." } },
+      required: ["slug"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    async run(user, args) {
+      const doc = await loadDoc(slugOf(args));
+      if (!(await canViewDoc(doc, user.id))) fail(`Paste ${doc.slug} not found`);
+      const owner = await db.query<{ handle: string }, [number]>("SELECT handle FROM users WHERE id = ?").get(doc.owner_id);
+      const col = doc.collection_id ? await getCollection(doc.collection_id) : null;
+      const colName = col && (await canViewCollection(col, user.id)) ? `${col.name} (id ${col.id})` : "none";
+      const header = [
+        `Title: ${doc.title}`,
+        `Slug: ${doc.slug} · ${pasteUrl(doc.slug)}`,
+        `Language: ${doc.language} · Privacy: ${doc.privacy} · Owner: @${owner?.handle ?? "?"}`,
+        `Collection: ${colName}`,
+        `Updated: ${date(doc.updated_at)} (updated_at=${doc.updated_at}) · Can edit: ${(await canEditDoc(doc, user.id)) ? "yes" : "no"}`,
+      ].join("\n");
+      return text(`${header}\n\n---\n\n${doc.content}`);
+    },
+  },
+  {
+    name: "list_collections",
+    title: "List collections",
+    description: "List every collection (folder of pastes) the user can see: personal ones and their groups'.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true },
+    async run(user) {
+      const cols = await listVisibleCollections(user.id);
+      if (cols.length === 0) return text("No collections yet.");
+      return text(cols.map((c) => `- ${collectionLabel(c)}`).join("\n"));
+    },
+  },
+  {
+    name: "list_collection",
+    title: "List a collection's pastes",
+    description: "List the pastes in one collection (by name or id; \"memory\" = the memory vault), most recently updated first.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        collection: { type: ["string", "number"], description: "Collection name or id." },
+        limit: { type: "number", description: "Max pastes to list, default 50." },
+      },
+      required: ["collection"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    async run(user, args) {
+      const col = await resolveCollection(user, args.collection);
+      const limit = Math.max(1, Math.min(num(args, "limit") ?? 50, 200));
+      const docs = await listCollectionDocs(col.id, user.id);
+      if (docs.length === 0) return text(`"${col.name}" (id ${col.id}) is empty.`);
+      const lines = docs
+        .slice(0, limit)
+        .map((d) => `- ${d.title} — slug ${d.slug} · ${d.language} · ${d.privacy} · by @${d.owner_handle} · updated ${date(d.updated_at)}`);
+      const more = docs.length > limit ? `\n…and ${docs.length - limit} more.` : "";
+      return text(`"${col.name}" (id ${col.id}), ${docs.length} paste${docs.length === 1 ? "" : "s"}:\n${lines.join("\n")}${more}`);
+    },
+  },
+  {
+    name: "list_recent_pastes",
+    title: "List my recent pastes",
+    description: "List the user's own most recently updated pastes.",
+    inputSchema: {
+      type: "object",
+      properties: { limit: { type: "number", description: "1–100, default 20." } },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    async run(user, args) {
+      const limit = Math.max(1, Math.min(num(args, "limit") ?? 20, 100));
+      const docs = await db
+        .query<{ slug: string; title: string; language: string; privacy: string; updated_at: number }, [number, number]>(
+          "SELECT slug, title, language, privacy, updated_at FROM documents WHERE owner_id = ? ORDER BY updated_at DESC, id DESC LIMIT ?"
+        )
+        .all(user.id, limit);
+      if (docs.length === 0) return text("No pastes yet.");
+      return text(docs.map((d) => `- ${d.title} — slug ${d.slug} · ${d.language} · ${d.privacy} · updated ${date(d.updated_at)}`).join("\n"));
+    },
+  },
+  {
+    name: "publish_paste",
+    title: "Publish a paste",
+    description:
+      "Create a new paste in clippr and return its link. Public by default — only do this when the user asks to publish or share something. Use privacy \"private\" for a private paste or \"group\" (with group) to share with a group. Markdown by default; pass a language (e.g. typescript, python, json) for code.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string" },
+        content: { type: "string" },
+        language: { type: "string", description: "Default \"markdown\". Code languages get syntax highlighting." },
+        privacy: { type: "string", enum: ["public", "private", "group"], description: "Default \"public\"." },
+        group: { type: ["string", "number"], description: "Group slug or id, required when privacy is \"group\"." },
+        collection: { type: ["string", "number"], description: "Optional collection (name or id) to file it in." },
+      },
+      required: ["title", "content"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    async run(user, args) {
+      const privacy = str(args, "privacy") ?? "public";
+      let groupId: number | null = null;
+      if (privacy === "group") {
+        const g = args.group;
+        if (g === undefined || g === null || g === "") fail("group is required when privacy is \"group\"");
+        const row = await db
+          .query<{ id: number }, [string, string]>("SELECT id FROM groups WHERE slug = ? OR CAST(id AS TEXT) = ?")
+          .get(String(g), String(g));
+        if (!row) fail(`Group ${g} not found`);
+        groupId = row!.id;
+      }
+      const collection = args.collection !== undefined && args.collection !== null ? await resolveCollection(user, args.collection) : null;
+      const r = await createDocument(user, {
+        title: str(args, "title", { required: true })!.trim(),
+        content: str(args, "content", { required: true }),
+        language: str(args, "language") || "markdown",
+        privacy,
+        group_id: groupId,
+        collection_id: collection?.id ?? null,
+      });
+      if (!r.ok) fail(r.error);
+      const { doc } = r as Extract<typeof r, { ok: true }>;
+      return text(`Published "${doc.title}" (${doc.privacy}): ${pasteUrl(doc.slug)}`);
+    },
+  },
+  {
+    name: "update_paste",
+    title: "Edit a paste",
+    description:
+      "Change the title and/or content of a paste the user may edit (their own, or a group paste of a group they're in). Pass expected_updated_at from read_paste to avoid overwriting someone else's newer edit.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        slug: { type: "string", description: "Paste slug or URL." },
+        title: { type: "string" },
+        content: { type: "string" },
+        expected_updated_at: { type: "number", description: "The updated_at value read_paste showed." },
+      },
+      required: ["slug"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    async run(user, args) {
+      const slug = slugOf(args);
+      const doc = await loadDoc(slug);
+      if (!(await canViewDoc(doc, user.id))) fail(`Paste ${slug} not found`);
+      const title = str(args, "title");
+      const content = str(args, "content");
+      if (title === undefined && content === undefined) fail("Pass a title and/or content");
+      const r = await updateDocument(user, slug, { title, content, expected_updated_at: num(args, "expected_updated_at") });
+      if (!r.ok) {
+        if (r.status === 409) fail("This paste was changed since you read it. Call read_paste again and re-apply your edit.");
+        if (r.status === 403) fail("You can't edit this paste.");
+        fail(r.error);
+      }
+      const { doc: updated } = r as Extract<typeof r, { ok: true }>;
+      return text(`Updated "${updated.title}" (updated_at=${updated.updated_at}): ${pasteUrl(updated.slug)}`);
+    },
+  },
+];

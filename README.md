@@ -27,6 +27,11 @@ One place for the bits your team keeps sharing. Paste code, configs, notes and d
 - Public or private groups with owner, admin and member roles
 - Invite links, and join requests for private groups
 
+**Claude memory vault (MCP)**
+- Connect Claude (Claude Code, claude.ai, Claude Desktop, mobile) to clippr over [MCP](https://modelcontextprotocol.io). Claude saves notes about your work as private Markdown pastes in a **memory** collection and keeps a **Memory Index** paste that lists them grouped by topic
+- Claude can also search and read every paste and collection you can see, edit pastes you can edit, and publish a paste when you ask
+- See [Use clippr as Claude's memory](#use-clippr-as-claudes-memory) below
+
 **Everywhere**
 - Twelve colour themes (six dark, six light), picked from the palette icon in the menu
 - Works on phones: a bottom navigation bar with a More menu, and a touch-friendly drawing toolbar
@@ -77,6 +82,33 @@ Start the API and the frontend in two terminals:
 bun run dev:backend    # API on http://localhost:3001 (runs migrations first)
 bun run dev:frontend   # app on http://localhost:5173, proxies /api to the backend
 ```
+
+## Use clippr as Claude's memory
+
+clippr runs an MCP server at `/api/mcp`. Open **Settings → Connect Claude** for copy-ready values.
+
+**claude.ai, Claude Desktop, mobile**: in Claude, go to Settings → Connectors → *Add custom connector* and enter `https://<your-clippr>/api/mcp`. Claude opens clippr to sign in and asks you to allow access (OAuth).
+
+**Claude Code**: create a token in Settings, then
+
+```bash
+claude mcp add --transport http clippr https://<your-clippr>/api/mcp --header "Authorization: Bearer clp_..."
+```
+
+(or leave out `--header` and run `/mcp` in Claude Code to sign in with OAuth).
+
+The server tells Claude to read the memory index at the start of a task and save a note after meaningful work. To make that more reliable, paste the instructions shown in Settings into your `CLAUDE.md` or a claude.ai project's instructions.
+
+| Tool | What it does |
+|---|---|
+| `memory_index` | Reads the Memory Index (creates the `memory` collection on first use) |
+| `save_memory` / `update_memory` | Adds a private Markdown note with a topic (`projects/clippr` nests), tags and a summary, or replaces/appends to one; the index is rebuilt |
+| `search` | Full-text search, optionally in one collection (`"memory"`), only your pastes, or one language |
+| `read_paste`, `list_collections`, `list_collection`, `list_recent_pastes` | Read pastes and browse collections |
+| `publish_paste` | Creates a paste (public by default, or private / group) and returns the link |
+| `update_paste` | Edits a paste you may edit, with conflict detection |
+
+Revoke tokens and connected apps in Settings at any time.
 
 ## Testing
 

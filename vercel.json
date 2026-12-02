@@ -34,6 +34,7 @@
       "destination": "/api/og/meta/invite/:code"
     },
     { "source": "/api/:path*", "destination": "/api" },
+    { "source": "/.well-known/:path*", "destination": "/api" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }

@@ -55,6 +55,8 @@ describe("runMigrations", () => {
       "008_collections.sql",
     "009_detach_non_group_pastes.sql",
       "010_document_editors.sql",
+      "011_memory_vault.sql",
+      "012_oauth.sql",
     ]);
     expect(await runMigrations(db, false)).toEqual([]);
   });

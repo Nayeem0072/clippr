@@ -1,0 +1,309 @@
+import { describe, it, expect, beforeAll } from "bun:test";
+import { call, rpc, signupWithToken, slugFrom, tool, uid } from "../test/helpers.js";
+import { renderIndex } from "../lib/memory.js";
+
+let alice: Awaited<ReturnType<typeof signupWithToken>>;
+let bob: Awaited<ReturnType<typeof signupWithToken>>;
+
+beforeAll(async () => {
+  alice = await signupWithToken("alice");
+  bob = await signupWithToken("bob");
+});
+
+describe("MCP transport", () => {
+  it("requires an API token and points clients at OAuth discovery", async () => {
+    const r = await rpc(undefined, "tools/list");
+    expect(r.status).toBe(401);
+    expect(r.res.headers.get("www-authenticate")).toContain('resource_metadata="http://test.local/.well-known/oauth-protected-resource"');
+  });
+
+  it("rejects a browser session (JWT) — tokens only", async () => {
+    expect((await rpc(alice.token, "tools/list")).status).toBe(401);
+  });
+
+  it("initializes with instructions and negotiates the protocol version", async () => {
+    const r = await rpc(alice.pat, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } });
+    expect(r.status).toBe(200);
+    expect(r.data.result.protocolVersion).toBe("2025-06-18");
+    expect(r.data.result.serverInfo.name).toBe("clippr");
+    expect(r.data.result.capabilities.tools).toBeDefined();
+    expect(r.data.result.instructions).toContain("save_memory");
+
+    const odd = await rpc(alice.pat, "initialize", { protocolVersion: "1999-01-01" });
+    expect(odd.data.result.protocolVersion).toBe("2025-11-25");
+  });
+
+  it("accepts notifications with 202 and answers ping", async () => {
+    const n = await call("POST", "/api/mcp", { jsonrpc: "2.0", method: "notifications/initialized" }, alice.pat);
+    expect(n.status).toBe(202);
+    expect((await rpc(alice.pat, "ping")).data.result).toEqual({});
+  });
+
+  it("handles batches, unknown methods and parse errors", async () => {
+    const b = await call("POST", "/api/mcp", [
+      { jsonrpc: "2.0", id: 1, method: "ping" },
+      { jsonrpc: "2.0", method: "notifications/initialized" },
+      { jsonrpc: "2.0", id: 2, method: "nope" },
+    ], alice.pat);
+    expect(b.data).toHaveLength(2);
+    expect(b.data[1].error.code).toBe(-32601);
+
+    const bad = await call("POST", "/api/mcp", "{not json", alice.pat);
+    expect(bad.status).toBe(400);
+    expect(bad.data.error.code).toBe(-32700);
+  });
+
+  it("GET is not supported (stateless server)", async () => {
+    expect((await call("GET", "/api/mcp", undefined, alice.pat)).status).toBe(405);
+  });
+
+  it("lists the tools with input schemas", async () => {
+    const r = await rpc(alice.pat, "tools/list");
+    const names = r.data.result.tools.map((t: any) => t.name);
+    for (const n of ["memory_index", "save_memory", "update_memory", "search", "read_paste", "list_collections", "list_collection", "publish_paste", "update_paste"]) {
+      expect(names).toContain(n);
+    }
+    for (const t of r.data.result.tools) expect(t.inputSchema.type).toBe("object");
+  });
+
+  it("unknown tools are a JSON-RPC error", async () => {
+    const r = await rpc(alice.pat, "tools/call", { name: "nope", arguments: {} });
+    expect(r.data.error.code).toBe(-32602);
+  });
+
+  it("allows any origin (bearer-only endpoint)", async () => {
+    const r = await call("OPTIONS", "/api/mcp", undefined, undefined, { origin: "https://claude.ai", "access-control-request-method": "POST" });
+    expect(r.res.headers.get("access-control-allow-origin")).toBe("*");
+  });
+});
+
+describe("memory vault", () => {
+  it("creates the memory collection and index on first use", async () => {
+    const { text } = await tool(alice.pat, "memory_index");
+    expect(text).toContain('Memory collection: "memory"');
+    expect(text).toContain("No memories yet");
+
+    const cols = await call("GET", "/api/collections", undefined, alice.token);
+    const memory = cols.data.collections.filter((c: any) => c.name === "memory");
+    expect(memory).toHaveLength(1);
+
+    // Calling again doesn't make another one.
+    await tool(alice.pat, "memory_index");
+    const again = await call("GET", "/api/collections", undefined, alice.token);
+    expect(again.data.collections.filter((c: any) => c.name === "memory")).toHaveLength(1);
+  });
+
+  it("saves private Markdown notes and groups them by topic in the index", async () => {
+    const word = `vaultword${uid()}`;
+    const a = await tool(alice.pat, "save_memory", {
+      title: "MCP design",
+      content: `# MCP\n\nDecided on stateless JSON. ${word}`,
+      topic: "projects/clippr",
+      tags: ["MCP", "#design"],
+      summary: "Stateless MCP over JSON",
+    });
+    expect(a.isError).toBe(false);
+    const slugA = slugFrom(a.text);
+    await tool(alice.pat, "save_memory", { title: "Rust lifetimes", content: "notes", topic: "learning" });
+    await tool(alice.pat, "save_memory", { title: "Misc", content: "no topic given", topic: "" });
+
+    const doc = await call("GET", `/api/documents/${slugA}`, undefined, alice.token);
+    expect(doc.data.doc).toMatchObject({ privacy: "private", language: "markdown", title: "MCP design" });
+    expect(doc.data.doc.collection.name).toBe("memory");
+    // Private: other people can't open it.
+    expect((await call("GET", `/api/documents/${slugA}`, undefined, bob.token)).status).toBe(403);
+
+    const { text: index } = await tool(alice.pat, "memory_index");
+    expect(index).toContain("## learning");
+    expect(index).toContain("## projects");
+    expect(index).toContain("### clippr");
+    expect(index).toContain(`[MCP design](/docs/${slugA}) — Stateless MCP over JSON · \`#mcp\` \`#design\``);
+    expect(index.indexOf("## learning")).toBeLessThan(index.indexOf("## projects"));
+    expect(index.indexOf("## projects")).toBeLessThan(index.indexOf("## Uncategorized"));
+
+    // Search scoped to the memory collection finds it; bob's search doesn't.
+    const s = await tool(alice.pat, "search", { query: word, collection: "memory" });
+    expect(s.text).toContain(slugA);
+    expect((await tool(bob.pat, "search", { query: word })).text).toContain("No pastes match");
+  });
+
+  it("rejects bad input", async () => {
+    expect((await tool(alice.pat, "save_memory", { title: "", content: "x", topic: "t" })).isError).toBe(true);
+    expect((await tool(alice.pat, "save_memory", { title: "t", content: "  ", topic: "t" })).isError).toBe(true);
+  });
+
+  it("updates and appends to a memory and re-indexes", async () => {
+    const saved = await tool(alice.pat, "save_memory", { title: "Plan", content: "step 1", topic: "plans" });
+    const slug = slugFrom(saved.text);
+
+    const up = await tool(alice.pat, "update_memory", { slug, append: "## Update\nstep 2", topic: "plans/q4", tags: ["roadmap"] });
+    expect(up.isError).toBe(false);
+    const doc = await call("GET", `/api/documents/${slug}`, undefined, alice.token);
+    expect(doc.data.doc.content).toBe("step 1\n\n## Update\nstep 2");
+
+    const { text: index } = await tool(alice.pat, "memory_index");
+    expect(index).toContain("### q4");
+    expect(index).toContain("`#roadmap`");
+
+    // Title only, by URL.
+    const byUrl = await tool(alice.pat, "update_memory", { slug: `https://clippr.example/docs/${slug}`, title: "Plan v2" });
+    expect(byUrl.isError).toBe(false);
+    expect((await tool(alice.pat, "memory_index")).text).toContain("[Plan v2]");
+
+    expect((await tool(alice.pat, "update_memory", { slug, content: "a", append: "b" })).isError).toBe(true);
+    expect((await tool(alice.pat, "update_memory", { slug })).isError).toBe(true);
+  });
+
+  it("only updates the user's own memory notes", async () => {
+    const saved = await tool(alice.pat, "save_memory", { title: "Secret", content: "alice only", topic: "x" });
+    const slug = slugFrom(saved.text);
+    const r = await tool(bob.pat, "update_memory", { slug, content: "hijacked" });
+    expect(r.isError).toBe(true);
+    expect((await call("GET", `/api/documents/${slug}`, undefined, alice.token)).data.doc.content).toBe("alice only");
+
+    // A normal paste isn't a memory, and the index can't be edited through update_memory.
+    const pub = await tool(alice.pat, "publish_paste", { title: "Not memory", content: "hi" });
+    expect((await tool(alice.pat, "update_memory", { slug: slugFrom(pub.text), content: "x" })).isError).toBe(true);
+    const idx = await tool(alice.pat, "memory_index");
+    const indexSlug = idx.text.match(/Index paste: \S+\/docs\/(\w+)/)![1];
+    expect((await tool(alice.pat, "update_memory", { slug: indexSlug, content: "x" })).isError).toBe(true);
+  });
+
+  it("each user gets their own vault", async () => {
+    const { text } = await tool(bob.pat, "memory_index");
+    expect(text).toContain("No memories yet");
+    expect(text).not.toContain("MCP design");
+  });
+
+  it("reuses an existing personal collection named memory", async () => {
+    const carol = await signupWithToken("carol");
+    const col = await call("POST", "/api/collections", { name: "Memory" }, carol.token);
+    const pre = await call("POST", "/api/documents", { title: "Old note", content: "x", privacy: "private", collection_id: col.data.collection.id }, carol.token);
+    const { text } = await tool(carol.pat, "memory_index");
+    expect(text).toContain(`(id ${col.data.collection.id})`);
+    expect(text).toContain(`[Old note](/docs/${pre.data.slug})`);
+  });
+});
+
+describe("renderIndex", () => {
+  it("renders an empty vault", () => {
+    expect(renderIndex([])).toContain("_No memories yet._");
+  });
+
+  it("escapes link text", () => {
+    const md = renderIndex([{ id: 1, slug: "abc", title: "a [b] c", created_at: 0, updated_at: 0, topic: null, tags: [], summary: null }]);
+    expect(md).toContain("[a \\[b\\] c](/docs/abc)");
+  });
+});
+
+describe("paste tools", () => {
+  it("publishes a public Markdown paste by default", async () => {
+    const r = await tool(alice.pat, "publish_paste", { title: "Release notes", content: "# v1" });
+    expect(r.text).toContain("(public)");
+    const slug = slugFrom(r.text);
+    const anon = await call("GET", `/api/documents/${slug}`);
+    expect(anon.status).toBe(200);
+    expect(anon.data.doc.language).toBe("markdown");
+  });
+
+  it("publishes privately, into a collection, or to a group the user is in", async () => {
+    const priv = await tool(alice.pat, "publish_paste", { title: "p", content: "x", privacy: "private", language: "typescript" });
+    expect((await call("GET", `/api/documents/${slugFrom(priv.text)}`)).status).toBe(403);
+
+    const col = await call("POST", "/api/collections", { name: `snips-${uid()}` }, alice.token);
+    const filed = await tool(alice.pat, "publish_paste", { title: "f", content: "x", collection: col.data.collection.name });
+    const doc = await call("GET", `/api/documents/${slugFrom(filed.text)}`, undefined, alice.token);
+    expect(doc.data.doc.collection_id).toBe(col.data.collection.id);
+
+    const slug = `team-${uid()}`;
+    expect((await call("POST", "/api/groups", { name: "Team", slug }, alice.token)).status).toBe(201);
+    const grp = await tool(alice.pat, "publish_paste", { title: "g", content: "x", privacy: "group", group: slug });
+    expect(grp.isError).toBe(false);
+    expect((await tool(bob.pat, "publish_paste", { title: "g", content: "x", privacy: "group", group: slug })).isError).toBe(true);
+    expect((await tool(alice.pat, "publish_paste", { title: "g", content: "x", privacy: "group" })).isError).toBe(true);
+  });
+
+  it("reads pastes the user can see, not others' private ones", async () => {
+    const priv = await call("POST", "/api/documents", { title: "Alice private", content: "hidden", privacy: "private" }, alice.token);
+    const mine = await tool(alice.pat, "read_paste", { slug: priv.data.slug });
+    expect(mine.text).toContain("Title: Alice private");
+    expect(mine.text).toContain("hidden");
+    expect(mine.text).toMatch(/updated_at=\d+/);
+
+    const theirs = await tool(bob.pat, "read_paste", { slug: priv.data.slug });
+    expect(theirs.isError).toBe(true);
+    expect(theirs.text).not.toContain("hidden");
+    expect((await tool(bob.pat, "read_paste", { slug: "does-not-exist" })).isError).toBe(true);
+  });
+
+  it("read_paste doesn't count a view", async () => {
+    const pub = await call("POST", "/api/documents", { title: "v", content: "x" }, alice.token);
+    await tool(bob.pat, "read_paste", { slug: pub.data.slug });
+    const doc = await call("GET", `/api/documents/${pub.data.slug}`, undefined, alice.token);
+    expect(doc.data.doc.view_count).toBe(0); // the GET returns the count from before its own view
+  });
+
+  it("updates pastes the user may edit, with conflict detection", async () => {
+    const pub = await call("POST", "/api/documents", { title: "Doc", content: "v1", privacy: "private" }, alice.token);
+    const slug = pub.data.slug;
+    const read = await tool(alice.pat, "read_paste", { slug });
+    const version = Number(read.text.match(/updated_at=(\d+)/)![1]);
+
+    const ok = await tool(alice.pat, "update_paste", { slug, content: "v2", expected_updated_at: version });
+    expect(ok.isError).toBe(false);
+    const stale = await tool(alice.pat, "update_paste", { slug, content: "v3", expected_updated_at: version });
+    expect(stale.isError).toBe(true);
+    expect(stale.text).toContain("changed since you read it");
+    expect((await call("GET", `/api/documents/${slug}`, undefined, alice.token)).data.doc.content).toBe("v2");
+
+    expect((await tool(bob.pat, "update_paste", { slug, content: "nope" })).isError).toBe(true);
+    const pubDoc = await call("POST", "/api/documents", { title: "Public", content: "orig" }, alice.token);
+    const denied = await tool(bob.pat, "update_paste", { slug: pubDoc.data.slug, content: "nope" });
+    expect(denied.text).toContain("can't edit");
+    expect((await tool(alice.pat, "update_paste", { slug })).isError).toBe(true);
+  });
+
+  it("lists collections and a collection's pastes", async () => {
+    const name = `Recipes ${uid()}`;
+    const col = await call("POST", "/api/collections", { name }, alice.token);
+    await call("POST", "/api/documents", { title: "Pancakes", content: "flour", collection_id: col.data.collection.id }, alice.token);
+
+    const list = await tool(alice.pat, "list_collections");
+    expect(list.text).toContain(`${name} (id ${col.data.collection.id}, personal, 1 paste)`);
+    expect((await tool(bob.pat, "list_collections")).text).not.toContain(name);
+
+    const items = await tool(alice.pat, "list_collection", { collection: name.toLowerCase() });
+    expect(items.text).toContain("Pancakes");
+    expect((await tool(bob.pat, "list_collection", { collection: col.data.collection.id })).isError).toBe(true);
+    expect((await tool(alice.pat, "list_collection", { collection: "no such thing" })).isError).toBe(true);
+  });
+
+  it("search filters by mine and language", async () => {
+    const word = `zebra${uid()}`;
+    await call("POST", "/api/documents", { title: "a", content: `${word} one`, language: "python" }, alice.token);
+    await call("POST", "/api/documents", { title: "b", content: `${word} two` }, bob.token);
+    expect((await tool(alice.pat, "search", { query: word })).text).toContain("2 results");
+    expect((await tool(alice.pat, "search", { query: word, mine: true })).text).toContain("1 result:");
+    expect((await tool(alice.pat, "search", { query: word, language: "python" })).text).toContain("1 result:");
+    expect((await tool(alice.pat, "search", { query: "a" })).isError).toBe(true);
+  });
+
+  it("lists recent pastes", async () => {
+    const r = await tool(alice.pat, "list_recent_pastes", { limit: 3 });
+    expect(r.text.split("\n")).toHaveLength(3);
+  });
+});
+
+describe("REST search filters", () => {
+  it("collection_id needs a collection the caller can see", async () => {
+    const col = await call("POST", "/api/collections", { name: "c" }, alice.token);
+    const word = `kiwi${uid()}`;
+    await call("POST", "/api/documents", { title: "in", content: word, collection_id: col.data.collection.id }, alice.token);
+    await call("POST", "/api/documents", { title: "out", content: word }, alice.token);
+    const r = await call("GET", `/api/search?q=${word}&collection_id=${col.data.collection.id}`, undefined, alice.token);
+    expect(r.data.total).toBe(1);
+    expect(r.data.results[0].title).toBe("in");
+    expect((await call("GET", `/api/search?q=${word}&collection_id=${col.data.collection.id}`, undefined, bob.token)).status).toBe(404);
+    expect((await call("GET", `/api/search?q=${word}&mine=1`, undefined, bob.token)).data.total).toBe(0);
+  });
+});

@@ -60,4 +60,6 @@ export type OrgMember = GroupMember;
 // Hono context variable types
 export type Variables = {
   user: AuthUser;
+  /** How the caller authenticated: browser session (JWT) or API token (`clp_…`). */
+  authVia?: "session" | "token";
 };

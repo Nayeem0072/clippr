@@ -5,6 +5,7 @@ import {
   canManageCollection,
   canViewCollection,
   getCollection,
+  listCollectionDocs,
   validateCollectionName,
 } from "../lib/collections.js";
 import type { Variables } from "../types/index.js";
@@ -93,30 +94,7 @@ app.get("/:id", requireAuth, async (c) => {
   // 404 (not 403) so other people's collections don't reveal that they exist.
   if (!col || !(await canViewCollection(col, me.id))) return c.json({ error: "Not found" }, 404);
 
-  const documents = await db
-    .query<
-      {
-        slug: string; title: string; language: string; privacy: string; group_id: number | null;
-        view_count: number; created_at: number; updated_at: number; owner_id: number;
-        owner_handle: string; owner_display: string | null;
-      },
-      [number, number, number, number]
-    >(
-      `SELECT d.slug, d.title, d.language, d.privacy, d.group_id, d.view_count, d.created_at, d.updated_at,
-              d.owner_id, u.handle AS owner_handle, u.display_name AS owner_display
-       FROM documents d JOIN users u ON u.id = d.owner_id
-       WHERE d.collection_id = ?
-         AND (
-           d.owner_id = ? OR d.privacy = 'public'
-           OR (d.privacy = 'group' AND EXISTS (
-                 SELECT 1 FROM group_members gm WHERE gm.group_id = d.group_id AND gm.user_id = ?))
-           OR (d.privacy = 'private' AND EXISTS (
-                 SELECT 1 FROM document_shares ds WHERE ds.doc_id = d.id AND ds.user_id = ?))
-         )
-       ORDER BY d.updated_at DESC`
-    )
-    .all(col.id, me.id, me.id, me.id);
-
+  const documents = await listCollectionDocs(col.id, me.id);
   return c.json({ collection: await loadRow(col.id, me.id), documents });
 });
 
