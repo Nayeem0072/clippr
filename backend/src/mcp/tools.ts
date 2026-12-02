@@ -9,7 +9,19 @@ import {
 } from "../lib/collections.js";
 import { createDocument, updateDocument } from "../lib/documentWrites.js";
 import { searchDocs } from "../lib/searchDocs.js";
-import { ensureVault, saveMemory, updateMemory, VAULT_COLLECTION_NAME } from "../lib/memory.js";
+import {
+  ensureVault,
+  listMemories,
+  matchTopics,
+  renderIndex,
+  renderOverview,
+  saveMemory,
+  topicsOf,
+  UNCATEGORIZED,
+  updateMemory,
+  VAULT_COLLECTION_NAME,
+  type TopicAdjusted,
+} from "../lib/memory.js";
 import { pasteUrl, siteUrl } from "../lib/siteUrl.js";
 import type { AuthUser, Collection, Document } from "../types/index.js";
 
@@ -96,20 +108,53 @@ const TOPIC_SCHEMA = {
   description: "Folder-like topic for the index. Use / to nest, e.g. \"projects/clippr\" or \"learning/rust\". Reuse topics already in the index.",
 };
 
+/** Above this many notes, memory_index without a topic returns an overview instead of the whole index. */
+export const FULL_INDEX_MAX = 30;
+
+const adjustedNote = (a: TopicAdjusted | undefined) =>
+  a ? `Filed under the existing topic "${a.to}" (you sent "${a.from}").\n` : "";
+
 export const TOOLS: Tool[] = [
   {
     name: "memory_index",
     title: "Read memory index",
     description:
-      "Read the directory of your memory vault: every saved memory note grouped by topic, with links, dates, summaries and tags. Call this first when starting a substantive task to find relevant past work, then read_paste the notes that matter.",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      "Read the directory of your memory vault: saved memory notes grouped by topic, with links, dates, summaries and tags. Call it first when starting a substantive task. " +
+      `A small vault (up to ${FULL_INDEX_MAX} notes) comes back in full; a larger one comes back as an overview of topics with note counts. ` +
+      "Then call it with `topic` (e.g. the project you're working on, \"projects/clippr\" or just \"clippr\") to list that topic's notes, and read_paste the ones that matter. " +
+      "Topic matching ignores case, \"-\", \"_\" and spaces.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        topic: { type: "string", description: "Only list notes under this topic (and its sub-topics), e.g. \"projects/clippr\" or \"clippr\"." },
+      },
+      additionalProperties: false,
+    },
     annotations: { readOnlyHint: true },
-    async run(user) {
+    async run(user, args) {
       const vault = await ensureVault(user);
-      return text(
+      const header =
         `Memory collection: "${vault.collection.name}" (id ${vault.collection.id}) — ${siteUrl()}/collections/${vault.collection.id}\n` +
-          `Index paste: ${pasteUrl(vault.indexDoc.slug)}\n\n${vault.indexDoc.content}`
-      );
+        `Index paste: ${pasteUrl(vault.indexDoc.slug)}\n\n`;
+      const query = str(args, "topic")?.trim();
+
+      if (!query) {
+        const items = await listMemories(user, vault);
+        return text(header + (items.length <= FULL_INDEX_MAX ? vault.indexDoc.content : renderOverview(items)));
+      }
+
+      const items = await listMemories(user, vault);
+      const uncategorized = query.toLowerCase() === UNCATEGORIZED.toLowerCase();
+      const topics = uncategorized ? [] : matchTopics(query, topicsOf(items));
+      const notes = uncategorized ? items.filter((i) => !i.topic) : items.filter((i) => i.topic && topics.includes(i.topic));
+      if (notes.length === 0) {
+        return text(`${header}No topic matches "${query}".\n\n${renderOverview(items)}`);
+      }
+      // Several unrelated topics (e.g. "email" in projects/ and work/): name the roots that matched.
+      const roots = topics.filter((t) => !topics.some((o) => o !== t && t.toLowerCase().startsWith(`${o.toLowerCase()}/`)));
+      const intro = roots.length > 1 ? `"${query}" matches several topics: ${roots.join(", ")}.\n\n` : "";
+      const title = uncategorized ? UNCATEGORIZED : roots.length === 1 ? `Memory: ${roots[0]}` : `Memory: ${query}`;
+      return text(header + intro + renderIndex(notes, undefined, { title }));
     },
   },
   {
@@ -133,8 +178,10 @@ export const TOOLS: Tool[] = [
     async run(user, args) {
       const r = await saveMemory(user, args);
       if (!r.ok) fail(r.error);
-      const { doc } = r as Extract<typeof r, { ok: true }>;
-      return text(`Saved memory "${doc.title}" (slug ${doc.slug}): ${pasteUrl(doc.slug)}\nThe memory index was updated.`);
+      const { doc, topicAdjusted } = r as Extract<typeof r, { ok: true }>;
+      return text(
+        `Saved memory "${doc.title}" (slug ${doc.slug}): ${pasteUrl(doc.slug)}\n${adjustedNote(topicAdjusted)}The memory index was updated.`
+      );
     },
   },
   {
@@ -160,8 +207,8 @@ export const TOOLS: Tool[] = [
     async run(user, args) {
       const r = await updateMemory(user, slugOf(args), args);
       if (!r.ok) fail(r.error);
-      const { doc } = r as Extract<typeof r, { ok: true }>;
-      return text(`Updated memory "${doc.title}": ${pasteUrl(doc.slug)}`);
+      const { doc, topicAdjusted } = r as Extract<typeof r, { ok: true }>;
+      return text(`Updated memory "${doc.title}": ${pasteUrl(doc.slug)}${topicAdjusted ? `\n${adjustedNote(topicAdjusted).trim()}` : ""}`);
     },
   },
   {

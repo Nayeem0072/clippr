@@ -32,6 +32,63 @@ export function normalizeTopic(topic: unknown): string | null {
   return t ? t.slice(0, MAX_TOPIC) : null;
 }
 
+/** A topic's matching key: per `/` segment, lowercase with `-`, `_`, `.` and spaces removed ("Projects/E-Mail" → "projects/email"). */
+export function topicKey(topic: string): string {
+  return topic
+    .split("/")
+    .map((s) => s.toLowerCase().replace(/[-_.\s]+/g, ""))
+    .join("/");
+}
+
+const isUnder = (key: string, base: string) => key === base || key.startsWith(`${base}/`);
+
+/**
+ * The topics (with their sub-topics) a query refers to, ignoring case, `-`, `_`, `.` and spaces.
+ * First a match from the root ("projects/email" → "projects/e-mail" and "projects/e-mail/api");
+ * failing that, a match on any run of segments ("email" → "projects/e-mail", "work/email").
+ */
+export function matchTopics(query: string, topics: string[]): string[] {
+  const q = topicKey(normalizeTopic(query) ?? "");
+  if (!q) return [];
+  const keyed = topics.map((t) => [t, topicKey(t)] as const);
+  const direct = keyed.filter(([, k]) => isUnder(k, q));
+  if (direct.length) return direct.map(([t]) => t);
+
+  const qs = q.split("/");
+  const bases = new Set<string>();
+  for (const [, k] of keyed) {
+    const ks = k.split("/");
+    for (let end = qs.length; end <= ks.length; end++) {
+      if (ks.slice(end - qs.length, end).join("/") === q) bases.add(ks.slice(0, end).join("/"));
+    }
+  }
+  return keyed.filter(([, k]) => [...bases].some((b) => isUnder(k, b))).map(([t]) => t);
+}
+
+/**
+ * Spell a new topic like the existing ones it matches, so "projects/email/api" is filed under an
+ * existing "projects/e-mail" as "projects/e-mail/api". Only matches from the root count: a
+ * different parent ("work/email") stays a separate topic.
+ */
+export function canonicalTopic(topic: string, existing: string[]): string {
+  const spelled = new Map<string, string[]>(); // prefix key → existing spelling
+  for (const t of [...existing].sort()) {
+    const parts = t.split("/");
+    for (let i = 1; i <= parts.length; i++) {
+      const key = topicKey(parts.slice(0, i).join("/"));
+      if (!spelled.has(key)) spelled.set(key, parts.slice(0, i));
+    }
+  }
+  const parts = topic.split("/");
+  let out = parts;
+  for (let i = 1; i <= parts.length; i++) {
+    const hit = spelled.get(topicKey(parts.slice(0, i).join("/")));
+    if (!hit) break;
+    out = [...hit, ...parts.slice(i)];
+  }
+  return out.join("/");
+}
+
 export function normalizeTags(tags: unknown): string[] {
   if (!Array.isArray(tags)) return [];
   const out: string[] = [];
@@ -142,30 +199,45 @@ export async function listMemories(user: AuthUser, vault: Vault): Promise<Memory
 const day = (ts: number) => new Date(ts * 1000).toISOString().slice(0, 10);
 const escapeLinkText = (s: string) => s.replace(/([\[\]\\])/g, "\\$1");
 
-/** The Markdown of the index paste: notes grouped (and nested) by topic, newest first. */
-export function renderIndex(items: MemoryListItem[], now = Math.floor(Date.now() / 1000)): string {
-  const lines = [`# ${INDEX_TITLE}`, ""];
-  if (items.length === 0) {
-    lines.push("_No memories yet._", "");
-    return lines.join("\n");
-  }
-  lines.push(`_${items.length} note${items.length === 1 ? "" : "s"} · updated ${day(now)} · maintained automatically; edits here are overwritten._`, "");
+export const UNCATEGORIZED = "Uncategorized";
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-  const UNCATEGORIZED = "Uncategorized";
+/** Notes grouped by topic (no topic = Uncategorized), topics sorted A–Z with Uncategorized last. */
+function groupByTopic(items: MemoryListItem[]): [string, MemoryListItem[]][] {
   const groups = new Map<string, MemoryListItem[]>();
   for (const it of items) {
     const key = it.topic ?? UNCATEGORIZED;
     groups.set(key, [...(groups.get(key) ?? []), it]);
   }
-  const topics = [...groups.keys()].sort((a, b) => {
+  return [...groups.entries()].sort(([a], [b]) => {
     if (a === UNCATEGORIZED) return 1;
     if (b === UNCATEGORIZED) return -1;
     return a.localeCompare(b, undefined, { sensitivity: "base" });
   });
+}
+
+/**
+ * The Markdown of the index paste: notes grouped (and nested) by topic, newest first.
+ * With `title`, it renders a part of the index (a topic) for the memory_index tool instead.
+ */
+export function renderIndex(items: MemoryListItem[], now = Math.floor(Date.now() / 1000), opts: { title?: string } = {}): string {
+  const lines = [`# ${opts.title ?? INDEX_TITLE}`, ""];
+  if (items.length === 0) {
+    lines.push("_No memories yet._", "");
+    return lines.join("\n");
+  }
+  lines.push(
+    opts.title
+      ? `_${plural(items.length, "note")}_`
+      : `_${plural(items.length, "note")} · updated ${day(now)} · maintained automatically; edits here are overwritten._`,
+    ""
+  );
+
+  const groups = groupByTopic(items);
 
   // Emit a heading for each path segment the previous topic didn't share.
   let prev: string[] = [];
-  for (const topic of topics) {
+  for (const [topic, notes] of groups) {
     const parts = topic === UNCATEGORIZED ? [UNCATEGORIZED] : topic.split("/");
     let shared = 0;
     while (shared < prev.length && shared < parts.length && prev[shared].toLowerCase() === parts[shared].toLowerCase()) shared++;
@@ -174,7 +246,7 @@ export function renderIndex(items: MemoryListItem[], now = Math.floor(Date.now()
       lines.push(`${"#".repeat(Math.min(2 + i, 6))} ${parts[i]}`, "");
     }
     prev = parts;
-    for (const it of groups.get(topic)!) {
+    for (const it of notes) {
       let line = `- ${day(it.created_at)} · [${escapeLinkText(it.title)}](/docs/${it.slug})`;
       if (it.summary) line += ` — ${it.summary}`;
       if (it.tags.length) line += ` · ${it.tags.map((t) => `\`#${t}\``).join(" ")}`;
@@ -184,6 +256,27 @@ export function renderIndex(items: MemoryListItem[], now = Math.floor(Date.now()
   }
   return lines.join("\n");
 }
+
+/** A short list of topics with note counts, for memory_index on a large vault. */
+export function renderOverview(items: MemoryListItem[]): string {
+  const groups = groupByTopic(items);
+  const lines = [
+    `# ${INDEX_TITLE} (overview)`,
+    "",
+    `_${plural(items.length, "note")} in ${plural(groups.length, "topic")}. Call memory_index with \`topic\` set to one of these to list its notes. ` +
+      `Case, "-", "_" and spaces are ignored, and the last part alone works ("clippr" finds "projects/clippr")._`,
+    "",
+  ];
+  for (const [topic, notes] of groups) {
+    const latest = Math.max(...notes.map((n) => n.updated_at));
+    lines.push(`- ${topic} — ${plural(notes.length, "note")} · latest ${day(latest)}`);
+  }
+  lines.push("");
+  return lines.join("\n");
+}
+
+/** Distinct topics in a list of notes. */
+export const topicsOf = (items: MemoryListItem[]) => [...new Set(items.flatMap((i) => (i.topic ? [i.topic] : [])))];
 
 export async function rebuildIndex(user: AuthUser, vault: Vault): Promise<Document> {
   const content = renderIndex(await listMemories(user, vault));
@@ -202,10 +295,23 @@ async function upsertEntry(docId: number, userId: number, meta: CleanMeta) {
     .run(docId, userId, meta.topic, JSON.stringify(meta.tags), meta.summary);
 }
 
+export type TopicAdjusted = { from: string; to: string };
+
+/** Respell meta.topic like an existing topic it matches (ignoring the note itself). */
+async function canonicalizeMeta(user: AuthUser, vault: Vault, meta: CleanMeta, docId: number): Promise<TopicAdjusted | undefined> {
+  if (!meta.topic) return undefined;
+  const existing = topicsOf((await listMemories(user, vault)).filter((m) => m.id !== docId));
+  const to = canonicalTopic(meta.topic, existing);
+  if (to === meta.topic) return undefined;
+  const from = meta.topic;
+  meta.topic = to;
+  return { from, to };
+}
+
 export async function saveMemory(
   user: AuthUser,
   input: { title?: unknown; content?: unknown } & MemoryMeta
-): Promise<{ ok: true; doc: Document; vault: Vault } | Err> {
+): Promise<{ ok: true; doc: Document; vault: Vault; topicAdjusted?: TopicAdjusted } | Err> {
   const title = typeof input.title === "string" ? input.title.trim() : "";
   if (!title) return { ok: false, status: 400, error: "title is required" };
   if (title.length > MAX_TITLE) return { ok: false, status: 400, error: `title must be at most ${MAX_TITLE} characters` };
@@ -220,16 +326,18 @@ export async function saveMemory(
     collection_id: vault.collection.id,
   });
   if (!r.ok) return r;
-  await upsertEntry(r.doc.id, user.id, cleanMeta(input));
+  const meta = cleanMeta(input);
+  const topicAdjusted = await canonicalizeMeta(user, vault, meta, r.doc.id);
+  await upsertEntry(r.doc.id, user.id, meta);
   const indexDoc = await rebuildIndex(user, vault);
-  return { ok: true, doc: r.doc, vault: { ...vault, indexDoc } };
+  return { ok: true, doc: r.doc, vault: { ...vault, indexDoc }, topicAdjusted };
 }
 
 export async function updateMemory(
   user: AuthUser,
   slug: string,
   input: { title?: unknown; content?: unknown; append?: unknown; expected_updated_at?: unknown } & MemoryMeta
-): Promise<{ ok: true; doc: Document } | Err> {
+): Promise<{ ok: true; doc: Document; topicAdjusted?: TopicAdjusted } | Err> {
   const vault = await ensureVault(user);
   const doc = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(slug);
   if (!doc || doc.owner_id !== user.id) return { ok: false, status: 404, error: "Memory not found" };
@@ -266,6 +374,7 @@ export async function updateMemory(
     if (!r.ok) return r;
     updated = r.doc;
   }
+  let topicAdjusted: TopicAdjusted | undefined;
   if (metaChanged) {
     const current = await db
       .query<{ topic: string | null; tags: string; summary: string | null }, [number]>(
@@ -274,16 +383,14 @@ export async function updateMemory(
       .get(doc.id);
     let currentTags: unknown = [];
     try { currentTags = JSON.parse(current?.tags ?? "[]"); } catch { /* ignore */ }
-    await upsertEntry(
-      doc.id,
-      user.id,
-      cleanMeta({
-        topic: input.topic !== undefined ? input.topic : current?.topic,
-        tags: input.tags !== undefined ? input.tags : currentTags,
-        summary: input.summary !== undefined ? input.summary : current?.summary,
-      })
-    );
+    const meta = cleanMeta({
+      topic: input.topic !== undefined ? input.topic : current?.topic,
+      tags: input.tags !== undefined ? input.tags : currentTags,
+      summary: input.summary !== undefined ? input.summary : current?.summary,
+    });
+    if (input.topic !== undefined) topicAdjusted = await canonicalizeMeta(user, vault, meta, doc.id);
+    await upsertEntry(doc.id, user.id, meta);
   }
   await rebuildIndex(user, vault);
-  return { ok: true, doc: updated };
+  return { ok: true, doc: updated, topicAdjusted };
 }

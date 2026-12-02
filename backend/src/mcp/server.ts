@@ -20,8 +20,8 @@ const SUPPORTED_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-0
 export const INSTRUCTIONS = `clippr is the user's pastebin and long-term memory vault.
 
 Memory:
-- At the start of a substantive task, call memory_index to see what was saved before, and read_paste the notes that look relevant.
-- After finishing meaningful work (a feature, a fix, research, a decision, a plan, something the user taught you), call save_memory with a concise Markdown note a future session could pick up from: what was done, why, key files/commands/links, and open questions or next steps. Pick a topic (use / to nest, e.g. "projects/clippr") and reuse topics already in the index.
+- At the start of a substantive task, call memory_index. A small vault comes back in full; a large one comes back as a list of topics. Then call memory_index with the topic for the work at hand (e.g. the project: "projects/<repo>" or just "<repo>"; matching ignores case, "-", "_" and spaces) and read_paste the notes that look relevant.
+- After finishing meaningful work (a feature, a fix, research, a decision, a plan, something the user taught you), call save_memory with a concise Markdown note a future session could pick up from: what was done, why, key files/commands/links, and open questions or next steps. Pick a topic (use / to nest): for project work use "projects/<repo or folder name>", and reuse topics already in the vault. A topic that matches an existing one apart from case or punctuation is filed under the existing spelling.
 - If a note on the same subject already exists, prefer update_memory (e.g. append a dated "## Update" section) over a new note.
 - Don't save trivial exchanges, and never save secrets (passwords, API keys, tokens, private keys).
 - Memory notes are always private.
