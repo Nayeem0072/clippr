@@ -6,6 +6,7 @@ import { useAuth } from "../../hooks/useAuth";
 import { Input } from "../../components/ui/Input";
 import { Button } from "../../components/ui/Button";
 import { useToast } from "../../components/ui/Toast";
+import { ConnectClaudeCard } from "../../components/settings/ConnectClaudeCard";
 
 export default function SettingsPage() {
   const { user, logoutAsync } = useAuth();
@@ -91,6 +92,8 @@ export default function SettingsPage() {
           </div>
         </div>
       </div>
+
+      <ConnectClaudeCard />
 
       {/* Editor preferences */}
       <div className="pp-card" style={{ padding: 24 }}>
