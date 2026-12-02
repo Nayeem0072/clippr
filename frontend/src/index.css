@@ -1656,3 +1656,8 @@
 @media (max-width: 768px) {
   .pane-menu-item { min-height: 40px; }
 }
+
+/* "@bob is editing" badge: a gently pulsing dot. */
+@keyframes editors-badge-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+.editors-badge-dot { animation: editors-badge-pulse 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .editors-badge-dot { animation: none; } }

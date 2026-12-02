@@ -20,6 +20,8 @@ import { ChecklistView } from "../../components/checklist/ChecklistView";
 import { useTheme } from "../../hooks/useTheme";
 import { FolderIcon, MoveToCollectionModal } from "../../components/collection";
 import { copyText } from "../../lib/clipboard";
+import { useLiveDoc } from "../../hooks/useLiveDoc";
+import { EditorsBadge } from "../../components/document/EditorsBadge";
 
 export default function DocPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -39,6 +41,8 @@ const [sendOpen, setSendOpen] = useState(false);
     queryKey: ["doc", slug],
     queryFn: () => docsApi.get(slug!),
   });
+  // Pick up edits made elsewhere (and see who's editing) without reloading.
+  const editors = useLiveDoc(slug, data?.doc.updated_at, { enabled: !!data });
 
   const deleteDoc = useMutation({
     mutationFn: () => docsApi.delete(slug!),
@@ -170,6 +174,7 @@ const [sendOpen, setSendOpen] = useState(false);
                 </Link>
               </>
             )}
+            <EditorsBadge editors={editors} />
           </div>
         </div>
 

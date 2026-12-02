@@ -13,6 +13,10 @@ import { isMarkdownDoc } from "../../lib/markdown";
 import { Button } from "../../components/ui/Button";
 import { PageLoader } from "../../components/ui/Spinner";
 import { useToast } from "../../components/ui/Toast";
+import { ApiError } from "../../api/client";
+import { useLiveDoc } from "../../hooks/useLiveDoc";
+import { useEditingHeartbeat } from "../../hooks/useEditingHeartbeat";
+import { EditorsBadge } from "../../components/document/EditorsBadge";
 
 export default function EditDocPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -46,6 +50,12 @@ export default function EditDocPage() {
   const isOwner = !!data && data.doc.owner_id === user?.id;
   const diagramRef = useRef<DiagramCanvasHandle>(null);
 
+  // Tell others we're editing, and show who else is. Don't apply their saves here (it would
+  // reset the form); the save below sends the version we loaded and gets a 409 if it's stale.
+  const canEdit = !!data?.doc.can_edit;
+  useEditingHeartbeat(slug, canEdit);
+  const otherEditors = useLiveDoc(slug, data?.doc.updated_at, { enabled: canEdit, apply: false });
+
   useEffect(() => {
     if (data?.doc) {
       const d = data.doc;
@@ -61,13 +71,16 @@ export default function EditDocPage() {
 
   const update = useMutation({
     mutationFn: async () => {
-      const common = isOwner
-        ? {
-            title: form.title,
-            privacy: form.privacy as any,
-            group_id: form.privacy === "group" ? form.groupId ?? undefined : undefined,
-          }
-        : { title: form.title };
+      const common = {
+        title: form.title,
+        expected_updated_at: data!.doc.updated_at,
+        ...(isOwner
+          ? {
+              privacy: form.privacy as any,
+              group_id: form.privacy === "group" ? form.groupId ?? undefined : undefined,
+            }
+          : {}),
+      };
       if (isDiagram) {
         // A diagram stays a diagram: send the live scene, never a language change.
         const json = diagramRef.current?.getJSON() ?? form.content;
@@ -86,7 +99,13 @@ export default function EditDocPage() {
       navigate(`/docs/${slug}`);
       toast("Saved", "success");
     },
-    onError: (e: any) => toast(e.message, "error"),
+    onError: (e: any) =>
+      toast(
+        e instanceof ApiError && e.status === 409
+          ? "Someone else saved this paste. Copy your changes, then reload."
+          : e.message,
+        "error"
+      ),
   });
 
   useEffect(() => {
@@ -108,7 +127,10 @@ export default function EditDocPage() {
 
   return (
     <div>
-      <StickyEditorHeader title={isDiagram ? "Edit Diagram" : isChecklist ? "Edit Checklist" : isMarkdown ? "Edit Markdown" : "Edit Paste"}>
+      <StickyEditorHeader
+        title={isDiagram ? "Edit Diagram" : isChecklist ? "Edit Checklist" : isMarkdown ? "Edit Markdown" : "Edit Paste"}
+        subtitle={otherEditors.length > 0 ? <EditorsBadge editors={otherEditors} also /> : undefined}
+      >
         <Button variant="ghost" onClick={() => navigate(`/docs/${slug}`)}>Cancel</Button>
         <Button onClick={() => update.mutate()} loading={update.isPending}>Save Changes</Button>
       </StickyEditorHeader>

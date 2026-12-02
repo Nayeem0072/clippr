@@ -36,6 +36,13 @@ export interface ShareTarget {
   display_name: string | null;
 }
 
+export interface DocEditor {
+  handle: string;
+  display_name: string | null;
+}
+
+type DocWithOwner = Document & { owner: { handle: string; display_name: string | null } };
+
 export const docsApi = {
   create: (data: {
     title?: string;
@@ -70,6 +77,23 @@ export const docsApi = {
       method: "PATCH",
       body: JSON.stringify(data),
     }),
+
+  /**
+   * Cheap poll for open views: the paste only if it changed since `since` (its updated_at), plus
+   * who else is editing it. Unlike `get`, it never counts a view.
+   */
+  latest: (slug: string, since: number) =>
+    apiFetch<{ changed: boolean; doc?: DocWithOwner; editors: DocEditor[] }>(
+      `/api/documents/${slug}/latest?since=${since}`
+    ),
+
+  /** Heartbeat from an open editor: "I'm editing this paste". */
+  startEditing: (slug: string) =>
+    apiFetch<{ ok: true }>(`/api/documents/${slug}/editing`, { method: "POST" }),
+
+  /** The editor closed. `keepalive` lets it go through while the page is unloading. */
+  stopEditing: (slug: string) =>
+    apiFetch<{ ok: true }>(`/api/documents/${slug}/editing`, { method: "DELETE", keepalive: true }),
 
   /** Tick or untick one checklist item. 409 if that item changed elsewhere. */
   check: (slug: string, data: { index: number; checked: boolean; text: string }) =>
