@@ -101,8 +101,8 @@ The server tells Claude to read the memory index at the start of a task and save
 
 | Tool | What it does |
 |---|---|
-| `memory_index` | Reads the Memory Index (creates the `memory` collection on first use) |
-| `save_memory` / `update_memory` | Adds a private Markdown note with a topic (`projects/clippr` nests), tags and a summary, or replaces/appends to one; the index is rebuilt |
+| `memory_index` | Reads the Memory Index (creates the `memory` collection on first use). Up to 30 notes it returns everything; above that, a list of topics with counts. Pass `topic` (`"projects/clippr"` or just `"clippr"`; case, `-`, `_` and spaces are ignored) for one topic's notes |
+| `save_memory` / `update_memory` | Adds a private Markdown note with a topic (`projects/clippr` nests), tags and a summary, or replaces/appends to one; the index is rebuilt. A topic that matches an existing one apart from case/punctuation (`projects/email` vs `projects/e-mail`) is filed under the existing spelling |
 | `search` | Full-text search, optionally in one collection (`"memory"`), only your pastes, or one language |
 | `read_paste`, `list_collections`, `list_collection`, `list_recent_pastes` | Read pastes and browse collections |
 | `publish_paste` | Creates a paste (public by default, or private / group) and returns the link |

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll } from "bun:test";
 import { call, rpc, signupWithToken, slugFrom, tool, uid } from "../test/helpers.js";
-import { renderIndex } from "../lib/memory.js";
+import { canonicalTopic, matchTopics, renderIndex, renderOverview, topicKey, type MemoryListItem } from "../lib/memory.js";
+import { FULL_INDEX_MAX } from "./tools.js";
 
 let alice: Awaited<ReturnType<typeof signupWithToken>>;
 let bob: Awaited<ReturnType<typeof signupWithToken>>;
@@ -193,6 +194,144 @@ describe("renderIndex", () => {
   it("escapes link text", () => {
     const md = renderIndex([{ id: 1, slug: "abc", title: "a [b] c", created_at: 0, updated_at: 0, topic: null, tags: [], summary: null }]);
     expect(md).toContain("[a \\[b\\] c](/docs/abc)");
+  });
+});
+
+describe("memory topics", () => {
+  it("lists one topic, matching loosely, without other projects", async () => {
+    const dana = await signupWithToken("dana");
+    const a = await tool(dana.pat, "save_memory", { title: "SMTP retries", content: "x", topic: "projects/e-mail" });
+    await tool(dana.pat, "save_memory", { title: "Templates", content: "x", topic: "projects/e-mail/templates" });
+    await tool(dana.pat, "save_memory", { title: "Clippr note", content: "x", topic: "projects/clippr" });
+
+    for (const q of ["email", "E_Mail", "projects/email", "PROJECTS/e-mail"]) {
+      const { text, isError } = await tool(dana.pat, "memory_index", { topic: q });
+      expect(isError).toBe(false);
+      expect(text).toContain("# Memory: projects/e-mail");
+      expect(text).toContain(`[SMTP retries](/docs/${slugFrom(a.text)})`);
+      expect(text).toContain("[Templates]");
+      expect(text).not.toContain("Clippr note");
+    }
+    // A sub-topic alone.
+    const sub = await tool(dana.pat, "memory_index", { topic: "templates" });
+    expect(sub.text).toContain("[Templates]");
+    expect(sub.text).not.toContain("SMTP retries");
+  });
+
+  it("names every topic when a query matches several", async () => {
+    const erin = await signupWithToken("erin");
+    await tool(erin.pat, "save_memory", { title: "Work mail", content: "x", topic: "work/email" });
+    await tool(erin.pat, "save_memory", { title: "Side mail", content: "x", topic: "projects/e-mail" });
+    const { text } = await tool(erin.pat, "memory_index", { topic: "email" });
+    expect(text).toContain("matches several topics: projects/e-mail, work/email");
+    expect(text).toContain("[Work mail]");
+    expect(text).toContain("[Side mail]");
+  });
+
+  it("returns the overview when no topic matches", async () => {
+    const fay = await signupWithToken("fay");
+    await tool(fay.pat, "save_memory", { title: "Rust", content: "x", topic: "learning/rust" });
+    const { text, isError } = await tool(fay.pat, "memory_index", { topic: "golang" });
+    expect(isError).toBe(false);
+    expect(text).toContain('No topic matches "golang"');
+    expect(text).toContain("- learning/rust — 1 note");
+    // Uncategorized notes can be listed by name.
+    await tool(fay.pat, "save_memory", { title: "Loose", content: "x", topic: " " });
+    const unc = await tool(fay.pat, "memory_index", { topic: "uncategorized" });
+    expect(unc.text).toContain("[Loose]");
+    expect(unc.text).not.toContain("[Rust]");
+  });
+
+  it("returns the full index for a small vault and an overview for a large one", async () => {
+    const gus = await signupWithToken("gus");
+    for (let i = 0; i < FULL_INDEX_MAX; i++) {
+      await tool(gus.pat, "save_memory", { title: `Note ${i}`, content: "x", topic: i % 2 ? "projects/a" : "projects/b" });
+    }
+    const small = await tool(gus.pat, "memory_index");
+    expect(small.text).toContain("# Memory Index\n");
+    expect(small.text).toContain("[Note 0]");
+
+    await tool(gus.pat, "save_memory", { title: "One more", content: "x", topic: "learning" });
+    const big = await tool(gus.pat, "memory_index");
+    expect(big.text).toContain("# Memory Index (overview)");
+    expect(big.text).toContain(`${FULL_INDEX_MAX + 1} notes in 3 topics`);
+    expect(big.text).toContain("- projects/a — 15 notes");
+    expect(big.text).not.toContain("[Note 0]");
+    // The index paste itself still lists everything.
+    const slug = big.text.match(/Index paste: \S+\/docs\/(\w+)/)![1];
+    expect((await call("GET", `/api/documents/${slug}`, undefined, gus.token)).data.doc.content).toContain("[Note 0]");
+  });
+
+  it("files new notes under the existing spelling of a topic", async () => {
+    const hal = await signupWithToken("hal");
+    await tool(hal.pat, "save_memory", { title: "First", content: "x", topic: "projects/e-mail" });
+
+    const second = await tool(hal.pat, "save_memory", { title: "Second", content: "x", topic: "Projects/Email/api" });
+    expect(second.text).toContain('Filed under the existing topic "projects/e-mail/api" (you sent "Projects/Email/api")');
+    // A different parent isn't merged.
+    const other = await tool(hal.pat, "save_memory", { title: "Other", content: "x", topic: "work/email" });
+    expect(other.text).not.toContain("Filed under");
+
+    const third = await tool(hal.pat, "save_memory", { title: "Third", content: "x", topic: "misc" });
+    const moved = await tool(hal.pat, "update_memory", { slug: slugFrom(third.text), topic: "projects/EMAIL" });
+    expect(moved.text).toContain('Filed under the existing topic "projects/e-mail"');
+
+    const { text } = await tool(hal.pat, "memory_index", { topic: "projects/e-mail" });
+    for (const t of ["[First]", "[Second]", "[Third]"]) expect(text).toContain(t);
+    expect(text).not.toContain("[Other]");
+
+    // Re-spelling a note's own (only) topic isn't undone by matching itself.
+    const solo = await tool(hal.pat, "save_memory", { title: "Solo", content: "x", topic: "Readme" });
+    const re = await tool(hal.pat, "update_memory", { slug: slugFrom(solo.text), topic: "readme" });
+    expect(re.text).not.toContain("Filed under");
+    expect((await tool(hal.pat, "memory_index", { topic: "readme" })).text).toContain("# Memory: readme");
+  });
+
+  it("never shows another user's topics", async () => {
+    const ivy = await signupWithToken("ivy");
+    await tool(ivy.pat, "save_memory", { title: "Ivy secret", content: "x", topic: "projects/e-mail" });
+    const jon = await signupWithToken("jon");
+    const { text } = await tool(jon.pat, "memory_index", { topic: "email" });
+    expect(text).toContain('No topic matches "email"');
+    expect(text).not.toContain("Ivy secret");
+    const saved = await tool(jon.pat, "save_memory", { title: "Jon", content: "x", topic: "projects/email" });
+    expect(saved.text).not.toContain("Filed under");
+  });
+});
+
+describe("topic helpers", () => {
+  const item = (topic: string | null, updated_at = 0): MemoryListItem =>
+    ({ id: 1, slug: "s", title: "t", created_at: 0, updated_at, topic, tags: [], summary: null });
+
+  it("topicKey ignores case, -, _, . and spaces", () => {
+    expect(topicKey("Projects/E-Mail")).toBe("projects/email");
+    expect(topicKey("my_app/Sub Dir/v1.2")).toBe("myapp/subdir/v12");
+  });
+
+  it("matchTopics prefers a match from the root, then any run of segments", () => {
+    const topics = ["projects/e-mail", "projects/e-mail/api", "projects/clippr", "work/email", "emailing"];
+    expect(matchTopics("projects/email", topics)).toEqual(["projects/e-mail", "projects/e-mail/api"]);
+    expect(matchTopics("email", topics)).toEqual(["projects/e-mail", "projects/e-mail/api", "work/email"]);
+    expect(matchTopics("e-mail/API", topics)).toEqual(["projects/e-mail/api"]);
+    expect(matchTopics("projects", topics)).toEqual(["projects/e-mail", "projects/e-mail/api", "projects/clippr"]);
+    expect(matchTopics("mail", topics)).toEqual([]);
+    expect(matchTopics("  ", topics)).toEqual([]);
+  });
+
+  it("canonicalTopic reuses existing spellings from the root only", () => {
+    const existing = ["projects/e-mail", "Learning/Rust"];
+    expect(canonicalTopic("projects/email", existing)).toBe("projects/e-mail");
+    expect(canonicalTopic("Projects/EMAIL/api", existing)).toBe("projects/e-mail/api");
+    expect(canonicalTopic("learning/go", existing)).toBe("Learning/go");
+    expect(canonicalTopic("work/email", existing)).toBe("work/email");
+    expect(canonicalTopic("brand/new", [])).toBe("brand/new");
+  });
+
+  it("renderOverview counts notes per topic, Uncategorized last", () => {
+    const md = renderOverview([item("b", 86400), item("a"), item(null), item("b")]);
+    expect(md).toContain("4 notes in 3 topics");
+    expect(md.indexOf("- a — 1 note")).toBeLessThan(md.indexOf("- b — 2 notes · latest 1970-01-02"));
+    expect(md.indexOf("- b —")).toBeLessThan(md.indexOf("- Uncategorized — 1 note"));
   });
 });
 

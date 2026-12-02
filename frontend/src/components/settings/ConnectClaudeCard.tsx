@@ -10,8 +10,8 @@ import { formatRelative } from "../../lib/utils";
 /** Instructions users can paste into CLAUDE.md or a claude.ai project, to make memory saving reliable. */
 export const MEMORY_INSTRUCTIONS = `## Memory (clippr)
 Use the clippr MCP server as long-term memory.
-- At the start of a substantive task, call memory_index and read relevant notes.
-- After meaningful work (a feature, fix, decision, research, plan), call save_memory with a concise Markdown note: what was done, why, key files/commands, next steps. Use a topic like "projects/<name>"; prefer update_memory when a note on the subject exists.
+- At the start of a substantive task, call memory_index, then memory_index with the topic for the current project (e.g. "projects/<repo>") and read the relevant notes.
+- After meaningful work (a feature, fix, decision, research, plan), call save_memory with a concise Markdown note: what was done, why, key files/commands, next steps. Use the topic "projects/<repo or folder name>"; prefer update_memory when a note on the subject exists.
 - Never save secrets. Only publish a paste (publish_paste) when I ask.`;
 
 const sectionTitle: React.CSSProperties = {
