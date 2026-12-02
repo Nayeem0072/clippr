@@ -1,0 +1,139 @@
+import { Hono, type Context } from "hono";
+import { authenticate } from "../middleware/auth.js";
+import { apiOrigin } from "../lib/siteUrl.js";
+import { TOOLS, ToolError, type ToolResult } from "./tools.js";
+import type { AuthUser } from "../types/index.js";
+
+/**
+ * clippr's MCP server (Model Context Protocol, Streamable HTTP transport, stateless).
+ *
+ * Every POST carries one JSON-RPC message (or a batch) and gets a plain JSON response: no
+ * sessions and no SSE stream, which suits serverless hosts (each request may hit a new
+ * instance). Callers authenticate with `Authorization: Bearer clp_…`: a personal access token
+ * from Settings, or an OAuth access token (routes/oauth.ts) for claude.ai connectors.
+ */
+
+export const SERVER_NAME = "clippr";
+export const SERVER_VERSION = "1.0.0";
+const SUPPORTED_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+
+export const INSTRUCTIONS = `clippr is the user's pastebin and long-term memory vault.
+
+Memory:
+- At the start of a substantive task, call memory_index to see what was saved before, and read_paste the notes that look relevant.
+- After finishing meaningful work (a feature, a fix, research, a decision, a plan, something the user taught you), call save_memory with a concise Markdown note a future session could pick up from: what was done, why, key files/commands/links, and open questions or next steps. Pick a topic (use / to nest, e.g. "projects/clippr") and reuse topics already in the index.
+- If a note on the same subject already exists, prefer update_memory (e.g. append a dated "## Update" section) over a new note.
+- Don't save trivial exchanges, and never save secrets (passwords, API keys, tokens, private keys).
+- Memory notes are always private.
+
+Other pastes:
+- search, read_paste, list_collections and list_collection reach every paste and collection the user can see.
+- publish_paste creates a PUBLIC paste by default: only publish when the user asks, and give them the link.
+- update_paste edits a paste the user may edit; pass expected_updated_at from read_paste.`;
+
+type JsonRpcId = string | number | null;
+type JsonRpcRequest = { jsonrpc?: string; id?: JsonRpcId; method?: unknown; params?: any };
+type JsonRpcResponse =
+  | { jsonrpc: "2.0"; id: JsonRpcId; result: unknown }
+  | { jsonrpc: "2.0"; id: JsonRpcId; error: { code: number; message: string; data?: unknown } };
+
+const rpcError = (id: JsonRpcId, code: number, message: string): JsonRpcResponse => ({ jsonrpc: "2.0", id, error: { code, message } });
+
+export function listTools() {
+  return TOOLS.map(({ run: _run, ...t }) => t);
+}
+
+export async function callTool(user: AuthUser, name: unknown, args: unknown): Promise<ToolResult | null> {
+  const tool = TOOLS.find((t) => t.name === name);
+  if (!tool) return null;
+  try {
+    return await tool.run(user, args && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>) : {});
+  } catch (err) {
+    if (err instanceof ToolError) return { content: [{ type: "text", text: err.message }], isError: true };
+    console.error(`[mcp] tool ${tool.name} failed`, err);
+    return { content: [{ type: "text", text: "Something went wrong on the clippr server. Try again." }], isError: true };
+  }
+}
+
+/** Handle one JSON-RPC message. Returns null for notifications (no reply). */
+async function handleMessage(user: AuthUser, msg: JsonRpcRequest): Promise<JsonRpcResponse | null> {
+  const isRequest = msg && typeof msg === "object" && "id" in msg && msg.id !== undefined;
+  const id: JsonRpcId = isRequest ? (msg.id as JsonRpcId) : null;
+  if (!msg || typeof msg !== "object" || typeof msg.method !== "string") {
+    // A response from the client (we never send requests) or garbage.
+    return isRequest ? rpcError(id, -32600, "Invalid request") : null;
+  }
+  if (!isRequest) return null; // notifications/initialized, notifications/cancelled, …
+
+  switch (msg.method) {
+    case "initialize": {
+      const requested = msg.params?.protocolVersion;
+      const protocolVersion = SUPPORTED_VERSIONS.includes(requested) ? requested : SUPPORTED_VERSIONS[0];
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: {
+          protocolVersion,
+          capabilities: { tools: { listChanged: false } },
+          serverInfo: { name: SERVER_NAME, title: "clippr", version: SERVER_VERSION },
+          instructions: INSTRUCTIONS,
+        },
+      };
+    }
+    case "ping":
+      return { jsonrpc: "2.0", id, result: {} };
+    case "tools/list":
+      return { jsonrpc: "2.0", id, result: { tools: listTools() } };
+    case "tools/call": {
+      const result = await callTool(user, msg.params?.name, msg.params?.arguments);
+      if (!result) return rpcError(id, -32602, `Unknown tool: ${String(msg.params?.name)}`);
+      return { jsonrpc: "2.0", id, result };
+    }
+    // We offer no prompts/resources, but answer politely in case a client asks anyway.
+    case "prompts/list":
+      return { jsonrpc: "2.0", id, result: { prompts: [] } };
+    case "resources/list":
+      return { jsonrpc: "2.0", id, result: { resources: [] } };
+    case "resources/templates/list":
+      return { jsonrpc: "2.0", id, result: { resourceTemplates: [] } };
+    default:
+      return rpcError(id, -32601, `Method not found: ${msg.method}`);
+  }
+}
+
+function unauthorized(c: Context) {
+  c.header(
+    "WWW-Authenticate",
+    `Bearer resource_metadata="${apiOrigin(c)}/.well-known/oauth-protected-resource"`
+  );
+  return c.json({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Unauthorized: connect clippr with an API token or OAuth" } }, 401);
+}
+
+export const mcpRoutes = new Hono();
+
+mcpRoutes.post("/", async (c) => {
+  const auth = await authenticate(c);
+  // Only API tokens: a browser cookie must not let another site drive the MCP endpoint.
+  if (!auth || auth.via !== "token") return unauthorized(c);
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json(rpcError(null, -32700, "Parse error"), 400);
+  }
+
+  if (Array.isArray(body)) {
+    if (body.length === 0) return c.json(rpcError(null, -32600, "Invalid request"), 400);
+    const replies = (await Promise.all(body.map((m) => handleMessage(auth.user, m)))).filter(Boolean);
+    return replies.length ? c.json(replies) : c.body(null, 202);
+  }
+  const reply = await handleMessage(auth.user, body as JsonRpcRequest);
+  return reply ? c.json(reply) : c.body(null, 202);
+});
+
+// No server-initiated stream and no sessions to end (stateless server).
+mcpRoutes.on(["GET", "DELETE"], "/", (c) => {
+  c.header("Allow", "POST");
+  return c.json(rpcError(null, -32000, "Method not allowed: this server is stateless, use POST"), 405);
+});

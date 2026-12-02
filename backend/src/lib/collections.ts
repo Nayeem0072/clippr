@@ -66,3 +66,57 @@ export function stillFits(col: Collection, doc: Pick<Document, "privacy" | "grou
   if (col.group_id === null) return true;
   return doc.privacy === "group" && Number(doc.group_id) === col.group_id;
 }
+
+export type VisibleCollection = {
+  id: number;
+  name: string;
+  owner_id: number;
+  group_id: number | null;
+  group_slug: string | null;
+  group_name: string | null;
+  doc_count: number;
+  created_at: number;
+  updated_at: number;
+};
+
+/** Every collection the user can see: their personal ones, then their groups', by name. */
+export async function listVisibleCollections(userId: number): Promise<VisibleCollection[]> {
+  return db
+    .query<VisibleCollection, [number, number]>(
+      `SELECT c.id, c.name, c.owner_id, c.group_id, c.created_at, c.updated_at,
+              g.slug AS group_slug, g.name AS group_name,
+              (SELECT COUNT(*) FROM documents d WHERE d.collection_id = c.id) AS doc_count
+       FROM collections c
+       LEFT JOIN groups g         ON g.id = c.group_id
+       LEFT JOIN group_members gm ON gm.group_id = c.group_id AND gm.user_id = ?
+       WHERE ((c.group_id IS NULL AND c.owner_id = ?) OR (c.group_id IS NOT NULL AND gm.user_id IS NOT NULL))
+       ORDER BY c.group_id IS NOT NULL, g.name COLLATE NOCASE, c.name COLLATE NOCASE`
+    )
+    .all(userId, userId);
+}
+
+export type CollectionDoc = {
+  slug: string; title: string; language: string; privacy: string; group_id: number | null;
+  view_count: number; created_at: number; updated_at: number; owner_id: number;
+  owner_handle: string; owner_display: string | null;
+};
+
+/** The pastes in a collection that `userId` may see, most recently updated first. */
+export async function listCollectionDocs(collectionId: number, userId: number): Promise<CollectionDoc[]> {
+  return db
+    .query<CollectionDoc, [number, number, number, number]>(
+      `SELECT d.slug, d.title, d.language, d.privacy, d.group_id, d.view_count, d.created_at, d.updated_at,
+              d.owner_id, u.handle AS owner_handle, u.display_name AS owner_display
+       FROM documents d JOIN users u ON u.id = d.owner_id
+       WHERE d.collection_id = ?
+         AND (
+           d.owner_id = ? OR d.privacy = 'public'
+           OR (d.privacy = 'group' AND EXISTS (
+                 SELECT 1 FROM group_members gm WHERE gm.group_id = d.group_id AND gm.user_id = ?))
+           OR (d.privacy = 'private' AND EXISTS (
+                 SELECT 1 FROM document_shares ds WHERE ds.doc_id = d.id AND ds.user_id = ?))
+         )
+       ORDER BY d.updated_at DESC`
+    )
+    .all(collectionId, userId, userId, userId);
+}

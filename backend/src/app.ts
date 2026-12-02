@@ -11,6 +11,9 @@ import savedRoutes from "./routes/saved.js";
 import collectionRoutes from "./routes/collections.js";
 import trendingRoutes from "./routes/trending.js";
 import { ogRoutes } from "./routes/og.js";
+import tokenRoutes from "./routes/tokens.js";
+import { oauthRoutes, wellKnownRoutes } from "./routes/oauth.js";
+import { mcpRoutes } from "./mcp/server.js";
 
 // The Hono app, shared by the Bun server (src/index.ts) and the Vercel function (api/).
 // Migrations are NOT run here: `bun run start` runs them for Docker, and the Vercel
@@ -30,6 +33,12 @@ app.route("/api/saved", savedRoutes);
 app.route("/api/collections", collectionRoutes);
 app.route("/api/trending", trendingRoutes);
 app.route("/api/og", ogRoutes);
+app.route("/api/tokens", tokenRoutes);
+app.route("/api/oauth", oauthRoutes);
+app.route("/api/mcp", mcpRoutes);
+// OAuth discovery for MCP clients. vercel.json rewrites /.well-known/* to the function, which
+// (like /docs/:slug below) receives the original path.
+app.route("/.well-known", wellKnownRoutes);
 
 // Link-preview meta for bots. vercel.json rewrites bot requests for /docs/:slug and
 // /join/:code to the API function, but Vercel hands the function the ORIGINAL URL, so

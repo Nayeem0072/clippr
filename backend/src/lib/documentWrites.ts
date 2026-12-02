@@ -1,0 +1,230 @@
+import { db } from "../db/client.js";
+import { generateSlug } from "./slug.js";
+import { highlightCode } from "./highlight.js";
+import { canEditDoc } from "./docAccess.js";
+import { canFileInCollection, getCollection, stillFits } from "./collections.js";
+import { isDiagram, sanitizePreviewSvg, validateDiagram } from "./diagram.js";
+import { isChecklist, validateChecklist } from "./checklist.js";
+import type { AuthUser, Document } from "../types/index.js";
+
+/**
+ * Creating and editing pastes, shared by the REST routes (routes/documents.ts) and the MCP
+ * tools (mcp/tools.ts) so both enforce exactly the same rules.
+ */
+
+export type WriteError = { ok: false; status: 400 | 403 | 404 | 409; error: string; doc?: Document };
+
+/** Internal columns never sent to clients (search_text is derived; preview_svg is only for OG images). */
+export function publicDoc<T extends Document>(doc: T): Omit<T, "search_text" | "preview_svg"> {
+  const { search_text: _s, preview_svg: _p, ...rest } = doc;
+  return rest;
+}
+
+/** A paste's kind can't change after creation: a diagram stays a diagram, a checklist a checklist. */
+export function pasteKind(language: string): "diagram" | "checklist" | "code" {
+  return isDiagram(language) ? "diagram" : isChecklist(language) ? "checklist" : "code";
+}
+
+/**
+ * `updated_at` doubles as the paste's version (409 checks, /latest polling). It has 1-second
+ * resolution, so every write moves it forward at least one second; two saves in the same second
+ * would otherwise look like no change.
+ */
+export const NEXT_VERSION = "MAX(unixepoch(), updated_at + 1)";
+
+const PRIVACIES = ["public", "group", "private"];
+
+async function isMember(groupId: number, userId: number): Promise<boolean> {
+  const row = await db
+    .query<{ user_id: number }, [number, number]>("SELECT user_id FROM group_members WHERE group_id = ? AND user_id = ?")
+    .get(groupId, userId);
+  return !!row;
+}
+
+export type CreateInput = {
+  title?: string;
+  content?: string;
+  language?: string;
+  privacy?: string;
+  group_id?: number | null;
+  collection_id?: number | null;
+  preview_svg?: unknown;
+};
+
+export async function createDocument(
+  me: AuthUser,
+  input: CreateInput
+): Promise<{ ok: true; doc: Document } | WriteError> {
+  const { title, content, language = "plaintext", privacy = "public", group_id, preview_svg, collection_id } = input ?? {};
+
+  if (!content) return { ok: false, status: 400, error: "content is required" };
+  let searchText: string = content;
+  let storedContent: string = content;
+  let previewSvg: string | null = null;
+  if (isChecklist(language)) {
+    const check = validateChecklist(content);
+    if (!check.ok) return { ok: false, status: 400, error: check.error };
+    storedContent = check.content;
+    searchText = check.text;
+  } else if (isDiagram(language)) {
+    const check = validateDiagram(content);
+    if (!check.ok) return { ok: false, status: 400, error: check.error };
+    searchText = check.text;
+    previewSvg = sanitizePreviewSvg(preview_svg);
+  }
+  if (!PRIVACIES.includes(privacy)) {
+    return { ok: false, status: 400, error: "privacy must be public, group, or private" };
+  }
+
+  if (privacy === "group") {
+    if (!group_id) return { ok: false, status: 400, error: "group_id required for group privacy" };
+    if (!(await isMember(group_id, me.id))) return { ok: false, status: 403, error: "You are not a member of that group" };
+  }
+
+  let collectionId: number | null = null;
+  if (collection_id !== undefined && collection_id !== null) {
+    const col = await getCollection(collection_id);
+    if (!col) return { ok: false, status: 404, error: "Collection not found" };
+    const fit = await canFileInCollection(
+      col,
+      { owner_id: me.id, privacy: privacy as Document["privacy"], group_id: privacy === "group" ? group_id ?? null : null },
+      me.id
+    );
+    if (!fit.ok) return fit;
+    collectionId = col.id;
+  }
+
+  const slug = await generateSlug();
+  // Diagrams and checklists render in the browser; there's nothing to syntax-highlight.
+  const highlighted_html = pasteKind(language) === "code" ? await highlightCode(content, language) : null;
+
+  await db.prepare(
+    `INSERT INTO documents (slug, title, content, language, highlighted_html, search_text, preview_svg, privacy, group_id, owner_id, collection_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(slug, title ?? "Untitled", storedContent, language, highlighted_html, searchText, previewSvg, privacy, privacy === "group" ? group_id : null, me.id, collectionId);
+
+  const doc = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(slug);
+  return { ok: true, doc: doc! };
+}
+
+export type UpdateInput = {
+  title?: string;
+  content?: string;
+  language?: string;
+  privacy?: string;
+  group_id?: number | null;
+  expected_updated_at?: unknown;
+  preview_svg?: unknown;
+};
+
+export async function updateDocument(
+  me: AuthUser,
+  slug: string,
+  input: UpdateInput
+): Promise<{ ok: true; doc: Document } | WriteError> {
+  const doc = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(slug);
+  if (!doc) return { ok: false, status: 404, error: "Not found" };
+  if (!(await canEditDoc(doc, me.id))) return { ok: false, status: 403, error: "Forbidden" };
+
+  const { title, content, language, expected_updated_at, preview_svg } = input ?? {};
+  let { privacy, group_id } = input ?? {};
+
+  // Group members may edit the title and content, but only the owner decides who can see it.
+  // The edit page sends the current privacy/group back unchanged, so only reject real changes.
+  if (doc.owner_id !== me.id) {
+    const privacyChanged = privacy !== undefined && privacy !== doc.privacy;
+    const groupChanged = group_id !== undefined && group_id !== doc.group_id;
+    if (privacyChanged || groupChanged) {
+      return { ok: false, status: 403, error: "Only the owner can change who can see this paste" };
+    }
+    privacy = undefined;
+    group_id = undefined;
+  }
+
+  // Optimistic concurrency: long-lived editors (e.g. the Mux panel) send the updated_at
+  // they loaded, so an edit made elsewhere in the meantime isn't silently overwritten.
+  if (expected_updated_at !== undefined && expected_updated_at !== null) {
+    if (typeof expected_updated_at !== "number") {
+      return { ok: false, status: 400, error: "expected_updated_at must be a number" };
+    }
+    if (expected_updated_at !== doc.updated_at) {
+      return { ok: false, status: 409, error: "This paste was changed elsewhere", doc };
+    }
+  }
+
+  const updates: string[] = [];
+  const values: (string | number | null)[] = [];
+
+  if (title !== undefined) { updates.push("title = ?"); values.push(title); }
+  if (privacy !== undefined) {
+    if (!PRIVACIES.includes(privacy)) return { ok: false, status: 400, error: "Invalid privacy" };
+    updates.push("privacy = ?");
+    values.push(privacy);
+  }
+  if (privacy !== undefined || group_id !== undefined) {
+    // Only group pastes belong to a group: making a paste public/private detaches it,
+    // otherwise it keeps showing up on the group's page.
+    const nextPrivacy: string = privacy ?? doc.privacy;
+    const nextGroup: number | null =
+      nextPrivacy === "group" ? (group_id !== undefined ? group_id : doc.group_id) ?? null : null;
+    if (nextPrivacy === "group") {
+      if (!nextGroup) return { ok: false, status: 400, error: "group_id required for group privacy" };
+      if (nextGroup !== doc.group_id && !(await isMember(nextGroup, me.id))) {
+        return { ok: false, status: 403, error: "You are not a member of that group" };
+      }
+    }
+    updates.push("group_id = ?");
+    values.push(nextGroup);
+
+    // A group collection only holds that group's pastes: moving the paste out of the group unfiles it.
+    if (doc.collection_id) {
+      const col = await getCollection(doc.collection_id);
+      if (!col || !stillFits(col, { privacy: nextPrivacy as Document["privacy"], group_id: nextGroup })) {
+        updates.push("collection_id = NULL");
+      }
+    }
+  }
+
+  if (content !== undefined || language !== undefined) {
+    let newContent = content ?? doc.content;
+    const newLang = language ?? doc.language;
+    if (pasteKind(newLang) !== pasteKind(doc.language)) {
+      return { ok: false, status: 400, error: "A paste can't be changed between code, diagram and checklist" };
+    }
+    if (content !== undefined && !content) return { ok: false, status: 400, error: "content is required" };
+    let html: string | null;
+    let searchText: string = newContent;
+    if (isChecklist(newLang)) {
+      const check = validateChecklist(newContent);
+      if (!check.ok) return { ok: false, status: 400, error: check.error };
+      html = null;
+      newContent = check.content;
+      searchText = check.text;
+    } else if (isDiagram(newLang)) {
+      const check = validateDiagram(newContent);
+      if (!check.ok) return { ok: false, status: 400, error: check.error };
+      html = null;
+      searchText = check.text;
+      if (content !== undefined) {
+        updates.push("preview_svg = ?");
+        values.push(sanitizePreviewSvg(preview_svg));
+      }
+    } else {
+      html = await highlightCode(newContent, newLang);
+    }
+    if (content !== undefined) { updates.push("content = ?"); values.push(newContent); }
+    if (language !== undefined) { updates.push("language = ?"); values.push(newLang); }
+    updates.push("highlighted_html = ?");
+    values.push(html);
+    updates.push("search_text = ?");
+    values.push(searchText);
+  }
+
+  if (updates.length === 0) return { ok: false, status: 400, error: "Nothing to update" };
+  updates.push(`updated_at = ${NEXT_VERSION}`);
+
+  await db.prepare(`UPDATE documents SET ${updates.join(", ")} WHERE slug = ?`).run(...values, slug);
+
+  const updated = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(slug);
+  return { ok: true, doc: updated! };
+}
