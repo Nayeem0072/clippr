@@ -22,6 +22,7 @@ import { FolderIcon, MoveToCollectionModal } from "../../components/collection";
 import { copyText } from "../../lib/clipboard";
 import { useLiveDoc } from "../../hooks/useLiveDoc";
 import { EditorsBadge } from "../../components/document/EditorsBadge";
+import { HistoryModal } from "../../components/document/HistoryModal";
 
 export default function DocPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -32,6 +33,7 @@ export default function DocPage() {
 const [sendOpen, setSendOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [copiedContent, setCopiedContent] = useState(false);
   const [exporting, setExporting] = useState<"png" | "svg" | null>(null);
@@ -238,6 +240,11 @@ const [sendOpen, setSendOpen] = useState(false);
           </Button>
         )}
 
+        <Button variant="ghost" size="sm" onClick={() => setHistoryOpen(true)}>
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M1.5 6a4.5 4.5 0 101.3-3.2M1.5 1.5v2h2" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/><path d="M6 3.5V6l1.75 1.25" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+          History
+        </Button>
+
         {doc.can_edit && (
           <Link to={`/docs/${slug}/edit`}>
             <Button variant="ghost" size="sm">
@@ -286,6 +293,14 @@ const [sendOpen, setSendOpen] = useState(false);
           </pre>
         )}
       </div>
+
+      <HistoryModal
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        slug={doc.slug}
+        updatedAt={doc.updated_at}
+        isDiagram={isDiagram}
+      />
 
       {/* Send modal */}
       <Modal open={sendOpen} onClose={() => setSendOpen(false)} title="Send Paste">

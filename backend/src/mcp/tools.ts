@@ -12,6 +12,8 @@ import { checklistProgress, findChecklistItem, isChecklist, parseChecklist, rend
 import { searchDocs } from "../lib/searchDocs.js";
 import { ensureInbox, listInbox, markInboxDone } from "../lib/inbox.js";
 import { sendDoc, shareDoc } from "../lib/sharing.js";
+import { diffVersions, getRevision, listRevisions, previousRevision, revisionAt } from "../lib/revisions.js";
+import { formatUnified } from "../lib/diff.js";
 import { getDecisionLog, listDecisionLogs, recordDecision, splitEntries } from "../lib/decisions.js";
 import { buildDiagramScene, DIAGRAM_COLORS, DIAGRAM_SHAPES, parseDiagramSpec } from "../lib/diagramBuild.js";
 import { DIAGRAM_LANGUAGE, diagramText, isDiagram } from "../lib/diagram.js";
@@ -893,6 +895,138 @@ export const TOOLS: Tool[] = [
       });
       const more = rows.length > limit ? "\n…and more; raise limit to see them." : "";
       return text(`Sent or shared with you${scope}:\n${lines.join("\n")}${more}`);
+    },
+  },
+  {
+    name: "paste_history",
+    title: "Paste version history",
+    description:
+      "List a paste's saved versions, newest first: version number, when, who, and title. Quick saves by one person within a few minutes are folded into one version. " +
+      "Use diff_paste to see what changed, e.g. \"what changed in this checklist since Monday?\".",
+    inputSchema: {
+      type: "object",
+      properties: {
+        slug: { type: "string", description: "Paste slug or URL." },
+        limit: { type: "number", description: "1–50, default 20." },
+      },
+      required: ["slug"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    async run(user, args) {
+      const doc = await loadDoc(slugOf(args));
+      if (!(await canViewDoc(doc, user.id))) fail(`Paste ${doc.slug} not found`);
+      const limit = Math.max(1, Math.min(num(args, "limit") ?? 20, 50));
+      const revs = await listRevisions(doc.id, limit);
+      if (revs.length === 0) return text(`"${doc.title}" has no saved history yet (it hasn't changed since history started being kept).`);
+      const lines = revs.map((r) => {
+        const who = r.editor_handle ? `@${r.editor_handle}` : "before history was kept";
+        return `- version ${r.version} · ${date(r.version)} · ${who} · "${r.title}"${r.version === doc.updated_at ? " (current)" : ""}`;
+      });
+      return text(`History of "${doc.title}" (${pasteUrl(doc.slug)}):\n${lines.join("\n")}`);
+    },
+  },
+  {
+    name: "diff_paste",
+    title: "Diff paste versions",
+    description:
+      "Show what changed in a paste as a unified diff. Compare from `since` (an ISO date/time, e.g. \"2026-11-30\") or `days` ago, or from a specific `from` version, to `to` (default: the current version). " +
+      "With none of those, shows the latest change. Diagrams are compared by their labels.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        slug: { type: "string", description: "Paste slug or URL." },
+        since: { type: "string", description: "ISO date or date-time: compare the version current then with `to`." },
+        days: { type: "number", description: "Compare the version from this many days ago with `to`." },
+        from: { type: "number", description: "Version number to compare from (see paste_history)." },
+        to: { type: "number", description: "Version number to compare to. Default: current." },
+      },
+      required: ["slug"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    async run(user, args) {
+      const doc = await loadDoc(slugOf(args));
+      if (!(await canViewDoc(doc, user.id))) fail(`Paste ${doc.slug} not found`);
+      const toV = num(args, "to");
+      const to = toV !== undefined ? await getRevision(doc.id, toV) : await getRevision(doc.id, doc.updated_at);
+      if (toV !== undefined && !to) fail(`Version ${toV} not found; use paste_history to see versions.`);
+      const target = to ?? { title: doc.title, content: doc.content, language: doc.language, version: doc.updated_at };
+
+      const fromV = num(args, "from");
+      const sinceRaw = str(args, "since")?.trim();
+      const days = num(args, "days");
+      let since: number | undefined;
+      if (sinceRaw) {
+        const t = Date.parse(sinceRaw);
+        if (Number.isNaN(t)) fail("since must be an ISO date or date-time, e.g. 2026-11-30");
+        since = Math.floor(t / 1000);
+      } else if (days !== undefined) {
+        if (days <= 0) fail("days must be more than 0");
+        since = Math.floor(Date.now() / 1000 - days * 86400);
+      }
+
+      let base;
+      if (fromV !== undefined) {
+        base = await getRevision(doc.id, fromV);
+        if (!base) fail(`Version ${fromV} not found; use paste_history to see versions.`);
+      } else if (since !== undefined) {
+        base = await revisionAt(doc.id, since);
+        if (base && base.version > since) {
+          // Nothing recorded from back then: the paste is newer, or changed before history was kept.
+          if (doc.created_at >= since) base = null;
+        }
+      } else {
+        base = await previousRevision(doc.id, target.version);
+        if (!base) return text(`"${doc.title}" has no earlier version to compare with.`);
+      }
+
+      const d = diffVersions(base ?? null, target);
+      const fromLabel = base ? `version ${base.version} (${date(base.version)})` : "(empty: before the paste existed)";
+      const toLabel = `version ${target.version} (${date(target.version)})${target.version === doc.updated_at ? " current" : ""}`;
+      const head = [
+        `"${doc.title}" — ${pasteUrl(doc.slug)}`,
+        `${d.added} line${d.added === 1 ? "" : "s"} added, ${d.removed} removed.`,
+        d.title_changed ? `Title changed: "${d.title_changed.from}" → "${d.title_changed.to}".` : "",
+      ].filter(Boolean);
+      const unified = formatUnified(d, { from: fromLabel, to: toLabel });
+      const MAX = 12000;
+      const body = unified.length > MAX ? `${unified.slice(0, MAX)}\n…(diff truncated)` : unified;
+      return text(`${head.join("\n")}\n\n${body}`);
+    },
+  },
+  {
+    name: "restore_paste_version",
+    title: "Restore a paste version",
+    description:
+      "Make an earlier version of a paste current again (its title and content). The restore is saved as a new version, so it can be undone. " +
+      "Only for pastes the user may edit, and only when the user asks. Pass expected_updated_at from read_paste so newer edits aren't overwritten.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        slug: { type: "string", description: "Paste slug or URL." },
+        version: { type: "number", description: "Version number from paste_history." },
+        expected_updated_at: { type: "number", description: "The paste's updated_at you last saw." },
+      },
+      required: ["slug", "version"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+    async run(user, args) {
+      const doc = await loadDoc(slugOf(args));
+      if (!(await canViewDoc(doc, user.id))) fail(`Paste ${doc.slug} not found`);
+      const version = num(args, "version");
+      if (version === undefined) fail("version is required");
+      const rev = await getRevision(doc.id, version!);
+      if (!rev) fail(`Version ${version} not found; use paste_history to see versions.`);
+      const r = await updateDocument(user, doc.slug, { title: rev!.title, content: rev!.content, expected_updated_at: num(args, "expected_updated_at") }, { separateRevision: true });
+      if (!r.ok) {
+        if (r.status === 409) fail("The paste changed since you last read it. read_paste again, and check with the user before restoring.");
+        if (r.status === 403) fail("You can't edit this paste.");
+        fail(r.error);
+      }
+      const { doc: updated } = r as Extract<typeof r, { ok: true }>;
+      return text(`Restored "${updated.title}" to version ${version} (now version ${updated.updated_at}): ${pasteUrl(updated.slug)}`);
     },
   },
   {

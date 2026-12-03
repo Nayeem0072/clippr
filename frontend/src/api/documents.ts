@@ -43,6 +43,32 @@ export interface DocEditor {
 
 type DocWithOwner = Document & { owner: { handle: string; display_name: string | null } };
 
+/** One saved version of a paste (version = its updated_at at the time). */
+export interface RevisionSummary {
+  version: number;
+  title: string;
+  created_at: number;
+  size: number;
+  /** null for a version from before history was kept. */
+  editor: { handle: string; display_name: string | null } | null;
+  current: boolean;
+}
+
+export interface DiffLine {
+  type: "ctx" | "add" | "del";
+  text: string;
+  oldNo: number | null;
+  newNo: number | null;
+}
+
+export interface RevisionDiff {
+  added: number;
+  removed: number;
+  truncated: boolean;
+  hunks: { oldStart: number; oldLines: number; newStart: number; newLines: number; lines: DiffLine[] }[];
+  title_changed: { from: string; to: string } | null;
+}
+
 export const docsApi = {
   create: (data: {
     title?: string;
@@ -111,6 +137,27 @@ export const docsApi = {
 
   delete: (slug: string) =>
     apiFetch<{ ok: true }>(`/api/documents/${slug}`, { method: "DELETE" }),
+
+  /** Version history, newest first. */
+  revisions: (slug: string) =>
+    apiFetch<{ revisions: RevisionSummary[]; current_version: number; can_restore: boolean }>(
+      `/api/documents/${slug}/revisions`
+    ),
+
+  /** One version plus a line diff from the version before it (or from `against`). */
+  revision: (slug: string, version: number, against?: number) =>
+    apiFetch<{
+      revision: { version: number; title: string; content: string; language: string; created_at: number };
+      against: number | null;
+      diff: RevisionDiff;
+    }>(`/api/documents/${slug}/revisions/${version}${against !== undefined ? `?against=${against}` : ""}`),
+
+  /** Make an old version current again (saved as a new version). 409 if the paste changed since `expected_updated_at`. */
+  restore: (slug: string, version: number, expected_updated_at: number) =>
+    apiFetch<{ doc: Document }>(`/api/documents/${slug}/revisions/${version}/restore`, {
+      method: "POST",
+      body: JSON.stringify({ expected_updated_at }),
+    }),
 
   list: (page = 1, limit = 20) =>
     apiFetch<{ docs: DocSummary[]; page: number; limit: number; total: number; has_more: boolean }>(
