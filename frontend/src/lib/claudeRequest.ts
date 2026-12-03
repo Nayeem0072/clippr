@@ -1,7 +1,8 @@
 /**
- * "@claude" in a comment leaves a request for Claude. Nothing runs at once: Claude sees open
- * requests the next time someone who can edit the paste starts a Claude session connected to
- * clippr (the MCP server lists them when the session connects), and replies in the thread then.
+ * "@claude" in a comment leaves a request for Claude. Nothing runs at once: the MCP server lists
+ * open requests when a Claude session connects. The commenter's own Claude handles their requests
+ * straight away (if they can edit the paste); requests by others go to the paste's editors, whose
+ * Claude offers to handle them.
  */
 
 /** Same rule as the backend (lib/comments.ts): "@claude" as a word, not part of an email or a longer handle. */
@@ -16,5 +17,5 @@ export function mentionsClaude(body: string): boolean {
 export function claudeReplyNote(canEdit: boolean): string {
   return canEdit
     ? "Claude will reply to this comment the next time you open a Claude session connected to clippr."
-    : "Claude will reply to this comment the next time the paste's owner opens a Claude session connected to clippr.";
+    : "The paste's owner will see this request the next time they open a Claude session connected to clippr.";
 }

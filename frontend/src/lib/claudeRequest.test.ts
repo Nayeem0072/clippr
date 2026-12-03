@@ -11,6 +11,6 @@ describe("claudeRequest", () => {
   });
   it("says whose Claude will reply", () => {
     expect(claudeReplyNote(true)).toContain("next time you open a Claude session");
-    expect(claudeReplyNote(false)).toContain("next time the paste's owner opens");
+    expect(claudeReplyNote(false)).toContain("paste's owner will see this request");
   });
 });
