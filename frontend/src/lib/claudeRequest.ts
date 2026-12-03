@@ -16,6 +16,6 @@ export function mentionsClaude(body: string): boolean {
  */
 export function claudeReplyNote(canEdit: boolean): string {
   return canEdit
-    ? "Claude will reply to this comment the next time you open a Claude session connected to clippr."
-    : "The paste's owner will see this request the next time they open a Claude session connected to clippr.";
+    ? "Claude will reply to this comment the next time you chat with Claude (with clippr connected)."
+    : "The paste's owner will see this request the next time they chat with Claude (with clippr connected).";
 }

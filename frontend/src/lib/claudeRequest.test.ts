@@ -10,7 +10,7 @@ describe("claudeRequest", () => {
     expect(mentionsClaude("@claude-bot")).toBe(false);
   });
   it("says whose Claude will reply", () => {
-    expect(claudeReplyNote(true)).toContain("next time you open a Claude session");
+    expect(claudeReplyNote(true)).toContain("next time you chat with Claude");
     expect(claudeReplyNote(false)).toContain("paste's owner will see this request");
   });
 });
