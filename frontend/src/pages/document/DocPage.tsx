@@ -23,6 +23,7 @@ import { copyText } from "../../lib/clipboard";
 import { useLiveDoc } from "../../hooks/useLiveDoc";
 import { EditorsBadge } from "../../components/document/EditorsBadge";
 import { HistoryModal } from "../../components/document/HistoryModal";
+import { CommentsPanel } from "../../components/document/CommentsPanel";
 
 export default function DocPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -293,6 +294,8 @@ const [sendOpen, setSendOpen] = useState(false);
           </pre>
         )}
       </div>
+
+      <CommentsPanel slug={doc.slug} />
 
       <HistoryModal
         open={historyOpen}

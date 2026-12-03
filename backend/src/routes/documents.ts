@@ -8,6 +8,7 @@ import { canFileInCollection, canViewCollection, getCollection } from "../lib/co
 import { isChecklist, parseChecklist, serializeChecklist } from "../lib/checklist.js";
 import { NEXT_VERSION, createDocument, publicDoc, updateDocument } from "../lib/documentWrites.js";
 import { diffVersions, ensureBaseline, getRevision, listRevisions, previousRevision, recordRevision } from "../lib/revisions.js";
+import { addComment, commentPermissions, listComments } from "../lib/comments.js";
 import type { Variables, AuthUser, Document } from "../types/index.js";
 
 type Vars = Variables & { user: AuthUser | null };
@@ -248,6 +249,42 @@ app.post("/:slug/revisions/:version/restore", requireAuth, async (c) => {
   if (!r.ok) return c.json(r.doc ? { error: r.error, doc: publicDoc(r.doc) } : { error: r.error }, r.status);
   return c.json({ doc: publicDoc(r.doc) });
 });
+
+// GET /api/documents/:slug/comments — threads, oldest first, plus what the viewer may do.
+app.get("/:slug/comments", optionalAuth, async (c) => {
+  const me = c.var.user;
+  const doc = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(c.req.param("slug"));
+  if (!doc) return c.json({ error: "Not found" }, 404);
+  if (!(await canViewDoc(doc, me?.id ?? null))) return c.json({ error: "Forbidden" }, 403);
+  const comments = (await listComments(doc.id)).map(commentJson);
+  return c.json({ comments, ...(await commentPermissions(doc, me?.id ?? null)) });
+});
+
+// POST /api/documents/:slug/comments { body, parent_id? }
+app.post("/:slug/comments", requireAuth, async (c) => {
+  const me = c.var.user!;
+  const doc = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(c.req.param("slug"));
+  if (!doc) return c.json({ error: "Not found" }, 404);
+  const body = await c.req.json().catch(() => null);
+  const r = await addComment(me, doc, { body: body?.body, parent_id: body?.parent_id });
+  if (!r.ok) return c.json({ error: r.error }, r.status);
+  return c.json({ comment: commentJson(r.comment) }, 201);
+});
+
+function commentJson(x: Awaited<ReturnType<typeof listComments>>[number]) {
+  return {
+    id: x.id,
+    parent_id: x.parent_id,
+    body: x.body,
+    via: x.via,
+    mentions_claude: !!x.mentions_claude,
+    author: { id: x.author_id, handle: x.author_handle, display_name: x.author_name },
+    created_at: x.created_at,
+    edited_at: x.edited_at,
+    resolved_at: x.resolved_at,
+    resolved_by: x.resolver_handle,
+  };
+}
 
 // PUT /api/documents/:slug/collection { collection_id: number | null } — move a paste into a
 // collection (or out of one). Owner only. Doesn't bump updated_at: filing isn't an edit, and open

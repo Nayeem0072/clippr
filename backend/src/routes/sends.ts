@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { db } from "../db/client.js";
 import { requireAuth } from "../middleware/auth.js";
 import { sendDoc } from "../lib/sharing.js";
+import { canViewDoc } from "../lib/docAccess.js";
 import type { Variables, AuthUser, Document } from "../types/index.js";
 
 const app = new Hono<{ Variables: Variables }>();
@@ -93,7 +94,7 @@ app.get("/notifications", requireAuth, async (c) => {
 
   type NotificationRow = {
     id: number;
-    type: "document_send" | "group_invite";
+    type: "document_send" | "group_invite" | "comment";
     read_at: number | null;
     created_at: number;
     message: string | null;
@@ -104,6 +105,8 @@ app.get("/notifications", requireAuth, async (c) => {
     group_slug: string | null;
     group_name: string | null;
     inviter_handle: string | null;
+    reason?: "comment" | "reply" | "mention";
+    comment_id?: number;
   };
 
   // Split into two queries to work around bun:sqlite's ? binding limitation across UNION ALL
@@ -151,7 +154,40 @@ app.get("/notifications", requireAuth, async (c) => {
     )
     .all(me.id);
 
-  const notifications = [...docSends, ...groupInvites]
+  // Comments on your pastes, replies to you, and @mentions — only while you can still see the paste.
+  const commentRows = await db
+    .query<NotificationRow & { doc_id: number }, [number]>(
+      `SELECT
+         n.id               AS id,
+         'comment'          AS type,
+         n.read_at,
+         n.created_at,
+         substr(cm.body, 1, 140) AS message,
+         d.slug             AS doc_slug,
+         d.title            AS doc_title,
+         d.language         AS doc_language,
+         u.handle           AS sender_handle,
+         NULL               AS group_slug,
+         NULL               AS group_name,
+         NULL               AS inviter_handle,
+         n.reason           AS reason,
+         cm.id              AS comment_id,
+         d.id               AS doc_id
+       FROM comment_notifications n
+       JOIN document_comments cm ON cm.id = n.comment_id
+       JOIN documents d ON d.id = cm.doc_id
+       JOIN users u ON u.id = cm.author_id
+       WHERE n.user_id = ?
+       ORDER BY n.created_at DESC LIMIT 50`
+    )
+    .all(me.id);
+  const comments: NotificationRow[] = [];
+  for (const { doc_id, ...row } of commentRows) {
+    const doc = await db.query<Document, [number]>("SELECT * FROM documents WHERE id = ?").get(doc_id);
+    if (doc && (await canViewDoc(doc, me.id))) comments.push(row);
+  }
+
+  const notifications = [...docSends, ...groupInvites, ...comments]
     .sort((a, b) => {
       if (a.read_at === null && b.read_at !== null) return -1;
       if (a.read_at !== null && b.read_at === null) return 1;
@@ -166,14 +202,16 @@ app.get("/notifications", requireAuth, async (c) => {
 app.get("/unread-count", requireAuth, async (c) => {
   const me = c.var.user;
   const { cnt } = (await db
-    .query<{ cnt: number }, [number, number]>(
+    .query<{ cnt: number }, [number, number, number]>(
       `SELECT (
          SELECT COUNT(*) FROM document_sends WHERE recipient_id = ? AND read_at IS NULL
        ) + (
          SELECT COUNT(*) FROM group_handle_invites WHERE invitee_id = ? AND status = 'pending' AND read_at IS NULL
+       ) + (
+         SELECT COUNT(*) FROM comment_notifications WHERE user_id = ? AND read_at IS NULL
        ) AS cnt`
     )
-    .get(me.id, me.id))!;
+    .get(me.id, me.id, me.id))!;
   return c.json({ count: cnt });
 });
 
@@ -186,6 +224,7 @@ app.patch("/read-all", requireAuth, async (c) => {
   await db.prepare(
     "UPDATE group_handle_invites SET read_at = unixepoch() WHERE invitee_id = ? AND status = 'pending' AND read_at IS NULL"
   ).run(me.id);
+  await db.prepare("UPDATE comment_notifications SET read_at = unixepoch() WHERE user_id = ? AND read_at IS NULL").run(me.id);
   return c.json({ ok: true, updated: result.changes });
 });
 

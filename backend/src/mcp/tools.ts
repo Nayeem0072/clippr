@@ -14,6 +14,7 @@ import { ensureInbox, listInbox, markInboxDone } from "../lib/inbox.js";
 import { sendDoc, shareDoc } from "../lib/sharing.js";
 import { diffVersions, getRevision, listRevisions, previousRevision, revisionAt } from "../lib/revisions.js";
 import { formatUnified } from "../lib/diff.js";
+import { addComment, claudeRequests, getComment, listComments, resolveThread, type CommentView } from "../lib/comments.js";
 import { getDecisionLog, listDecisionLogs, recordDecision, splitEntries } from "../lib/decisions.js";
 import { buildDiagramScene, DIAGRAM_COLORS, DIAGRAM_SHAPES, parseDiagramSpec } from "../lib/diagramBuild.js";
 import { DIAGRAM_LANGUAGE, diagramText, isDiagram } from "../lib/diagram.js";
@@ -1030,6 +1031,105 @@ export const TOOLS: Tool[] = [
     },
   },
   {
+    name: "list_comments",
+    title: "List comments",
+    description:
+      "Read comments people left on pastes. With slug: that paste's comment threads (ids, authors, resolved or not). " +
+      "With for_claude: open requests addressed to Claude (comments with \"@claude\", e.g. \"@claude add an item for DKIM rotation\") on pastes the user can edit, oldest first. " +
+      "After acting on a request, reply with add_comment and close it with resolve_comment.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        slug: { type: "string", description: "Paste slug or URL." },
+        for_claude: { type: "boolean", description: "List open @claude requests across the user's pastes instead." },
+        include_resolved: { type: "boolean", description: "With slug: also show resolved threads (default false)." },
+        days: { type: "number", description: "With for_claude: only requests from the last N days." },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    async run(user, args) {
+      if (args.for_claude === true) {
+        const days = num(args, "days");
+        if (days !== undefined && days <= 0) fail("days must be more than 0");
+        const since = days === undefined ? 0 : Math.floor(Date.now() / 1000 - days * 86400);
+        const reqs = await claudeRequests(user, since);
+        if (reqs.length === 0) return text("No open @claude requests on your pastes.");
+        const lines = reqs.map(
+          (r) => `- comment ${r.id} on "${r.doc_title}" (slug ${r.doc_slug}) by @${r.author_handle} · ${date(r.created_at)}${r.parent_id ? ` · reply in thread ${r.parent_id}` : ""}\n  ${quote(r.body)}`
+        );
+        return text(`${reqs.length} open @claude request${reqs.length === 1 ? "" : "s"}:\n${lines.join("\n")}`);
+      }
+      if (args.slug === undefined) fail("Pass slug, or for_claude: true.");
+      const doc = await loadDoc(slugOf(args));
+      if (!(await canViewDoc(doc, user.id))) fail(`Paste ${doc.slug} not found`);
+      const all = await listComments(doc.id);
+      const roots = all.filter((c) => c.parent_id === null && (args.include_resolved === true || !c.resolved_at));
+      if (roots.length === 0) {
+        const resolved = all.filter((c) => c.parent_id === null && c.resolved_at).length;
+        return text(`No ${args.include_resolved === true ? "" : "open "}comments on "${doc.title}".${resolved && args.include_resolved !== true ? ` (${resolved} resolved; pass include_resolved to see them.)` : ""}`);
+      }
+      const fmt = (c: CommentView, indent: string) =>
+        `${indent}- [${c.id}] @${c.author_handle}${c.via === "claude" ? " (via Claude)" : ""} · ${date(c.created_at)}${c.edited_at ? " · edited" : ""}\n${indent}  ${quote(c.body, indent + "  ")}`;
+      const blocks = roots.map((r) => {
+        const head = `${fmt(r, "")}${r.resolved_at ? `\n  (resolved${r.resolver_handle ? ` by @${r.resolver_handle}` : ""})` : ""}`;
+        const replies = all.filter((c) => c.parent_id === r.id).map((c) => fmt(c, "  "));
+        return [head, ...replies].join("\n");
+      });
+      return text(`Comments on "${doc.title}" (${pasteUrl(doc.slug)}):\n\n${blocks.join("\n\n")}`);
+    },
+  },
+  {
+    name: "add_comment",
+    title: "Comment on a paste",
+    description:
+      "Post a comment on a paste as the user (marked \"via Claude\"), or reply to a thread with reply_to. Use it to answer an @claude request after doing the work, " +
+      "or when the user asks you to comment. @handles in the text notify those people.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        slug: { type: "string", description: "Paste slug or URL." },
+        body: { type: "string", description: "The comment (plain text, up to 4000 characters)." },
+        reply_to: { type: "number", description: "Comment id to reply to (its thread)." },
+      },
+      required: ["slug", "body"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    async run(user, args) {
+      const doc = await loadDoc(slugOf(args));
+      const r = await addComment(user, doc, { body: args.body, parent_id: num(args, "reply_to"), via: "claude" });
+      if (!r.ok) fail(r.status === 404 && r.error === "Not found" ? `Paste ${doc.slug} not found` : r.error);
+      const { comment } = r as Extract<typeof r, { ok: true }>;
+      return text(`${comment.parent_id ? `Replied in thread ${comment.parent_id}` : "Commented"} on "${doc.title}" (comment ${comment.id}): ${pasteUrl(doc.slug)}`);
+    },
+  },
+  {
+    name: "resolve_comment",
+    title: "Resolve a comment thread",
+    description: "Mark a comment thread resolved (e.g. once an @claude request is done), or reopen it with resolved: false. Allowed for the comment's author and people who can edit the paste.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "number", description: "Any comment id in the thread." },
+        resolved: { type: "boolean", description: "Default true; false reopens the thread." },
+      },
+      required: ["id"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    async run(user, args) {
+      const id = num(args, "id");
+      if (id === undefined) fail("id is required");
+      const resolved = args.resolved !== false;
+      const r = await resolveThread(user, id!, resolved);
+      if (!r.ok) fail(r.error);
+      const before = await getComment(id!);
+      const { comment } = r as Extract<typeof r, { ok: true }>;
+      return text(`${resolved ? "Resolved" : "Reopened"} thread ${comment.id}${before && before.id !== comment.id ? ` (comment ${id} is a reply in it)` : ""}.`);
+    },
+  },
+  {
     name: "record_decision",
     title: "Record a decision",
     description:
@@ -1108,6 +1208,13 @@ export const TOOLS: Tool[] = [
     },
   },
 ];
+
+/** A comment body on one line-wrapped block, indented under its bullet. */
+function quote(body: string, indent = "  "): string {
+  const MAX = 1500;
+  const b = body.length > MAX ? `${body.slice(0, MAX)}…` : body;
+  return b.split("\n").join(`\n${indent}`);
+}
 
 async function checklistWrite(user: AuthUser, slug: string, change: ChecklistChange) {
   const doc = await loadDoc(slug);
