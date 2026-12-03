@@ -645,6 +645,77 @@ describe("draw_diagram", () => {
   });
 });
 
+describe("inbox", () => {
+  let dan: Awaited<ReturnType<typeof signupWithToken>>;
+  beforeAll(async () => {
+    dan = await signupWithToken("dan");
+  });
+
+  it("starts empty and creates one personal inbox collection", async () => {
+    expect((await tool(dan.pat, "read_inbox")).text).toBe("The inbox is empty.");
+    await tool(dan.pat, "read_inbox");
+    const cols = (await call("GET", "/api/collections", undefined, dan.token)).data.collections;
+    expect(cols.filter((c: any) => c.name === "inbox")).toHaveLength(1);
+  });
+
+  it("sends private items and reads them back oldest first, with content", async () => {
+    const a = await tool(dan.pat, "send_to_inbox", { title: "Deploy steps", content: "1. bun run migrate" });
+    expect(a.text).toContain("1 item waiting");
+    const b = await tool(dan.pat, "send_to_inbox", { title: "Snippet", content: "const x = 1;", language: "typescript" });
+    expect(b.text).toContain("2 items waiting");
+
+    const slug = slugFrom(a.text);
+    expect((await call("GET", `/api/documents/${slug}`, undefined, bob.token)).status).toBe(403);
+    expect((await call("GET", `/api/documents/${slug}`, undefined, dan.token)).data.doc.privacy).toBe("private");
+
+    const r = await tool(dan.pat, "read_inbox");
+    expect(r.text).toContain("2 items in the inbox");
+    expect(r.text).toContain("1. bun run migrate");
+    expect(r.text).toContain("const x = 1;");
+    expect(r.text.indexOf("Deploy steps")).toBeLessThan(r.text.indexOf("Snippet"));
+    expect((await tool(dan.pat, "read_inbox", { limit: 1 })).text).toContain("…and 1 more");
+    // nobody else sees it
+    expect((await tool(bob.pat, "read_inbox")).text).not.toContain("Deploy steps");
+  });
+
+  it("inbox_done takes items out but keeps the paste and its version", async () => {
+    const r = await tool(dan.pat, "read_inbox");
+    const slugs = [...r.text.matchAll(/slug ([A-Za-z0-9_-]+) ·/g)].map((m) => m[1]);
+    expect(slugs).toHaveLength(2);
+    const before = (await call("GET", `/api/documents/${slugs[0]}`, undefined, dan.token)).data.doc;
+
+    const done = await tool(dan.pat, "inbox_done", { slugs: [slugs[0], `http://test.local/docs/${slugs[0]}`, "nope123"] });
+    expect(done.text).toContain("Took 1 item out of the inbox; 1 left.");
+    expect(done.text).toContain("Not in the inbox: nope123");
+
+    const after = (await call("GET", `/api/documents/${slugs[0]}`, undefined, dan.token)).data.doc;
+    expect(after.collection_id).toBeNull();
+    expect(after.updated_at).toBe(before.updated_at);
+    expect((await tool(dan.pat, "read_inbox")).text).not.toContain("Deploy steps");
+
+    // someone else can't clear your inbox items
+    expect((await tool(bob.pat, "inbox_done", { slugs: [slugs[1]] })).text).toContain("Not in the inbox");
+    expect((await tool(dan.pat, "read_inbox")).text).toContain("Snippet");
+    expect((await tool(dan.pat, "inbox_done", { slugs: [] })).isError).toBe(true);
+  });
+
+  it("picks up pastes filed into an existing inbox collection from the web app", async () => {
+    const erin = await signupWithToken("erin");
+    const col = await call("POST", "/api/collections", { name: "Inbox" }, erin.token);
+    await call("POST", "/api/documents", { title: "From phone", content: "buy milk", privacy: "private", collection_id: col.data.collection.id }, erin.token);
+    const r = await tool(erin.pat, "read_inbox");
+    expect(r.text).toContain("From phone");
+    const cols = (await call("GET", "/api/collections", undefined, erin.token)).data.collections;
+    expect(cols.filter((c: any) => c.name.toLowerCase() === "inbox")).toHaveLength(1);
+  });
+
+  it("truncates very long items", async () => {
+    const fay = await signupWithToken("fay");
+    await tool(fay.pat, "send_to_inbox", { title: "Long", content: "x".repeat(5000) });
+    expect((await tool(fay.pat, "read_inbox")).text).toContain("(truncated; read_paste");
+  });
+});
+
 describe("REST search filters", () => {
   it("collection_id needs a collection the caller can see", async () => {
     const col = await call("POST", "/api/collections", { name: "c" }, alice.token);

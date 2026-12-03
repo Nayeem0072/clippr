@@ -28,6 +28,7 @@ Memory:
 
 Other pastes:
 - search, read_paste, list_collections and list_collection reach every paste and collection the user can see.
+- The inbox hands things between the user's devices and sessions. When the user asks to save something "for later", "for my laptop" or "for Claude Code", use send_to_inbox. When they say they sent you something, or ask what's waiting, use read_inbox, then inbox_done for the items you handled.
 - list_groups and list_group_pastes show the user's groups and what members have shared in them (e.g. "what's new in my team").
 - publish_paste creates a PUBLIC paste by default: only publish when the user asks, and give them the link.
 - update_paste edits a paste the user may edit; pass expected_updated_at from read_paste.

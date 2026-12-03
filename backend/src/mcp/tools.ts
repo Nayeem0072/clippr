@@ -10,6 +10,7 @@ import {
 import { changeChecklist, createDocument, updateDocument, type ChecklistChange } from "../lib/documentWrites.js";
 import { checklistProgress, findChecklistItem, isChecklist, parseChecklist, renderChecklist } from "../lib/checklist.js";
 import { searchDocs } from "../lib/searchDocs.js";
+import { ensureInbox, listInbox, markInboxDone } from "../lib/inbox.js";
 import { buildDiagramScene, DIAGRAM_COLORS, DIAGRAM_SHAPES, parseDiagramSpec } from "../lib/diagramBuild.js";
 import { DIAGRAM_LANGUAGE, diagramText, isDiagram } from "../lib/diagram.js";
 import {
@@ -696,6 +697,95 @@ export const TOOLS: Tool[] = [
       if (!r.ok) fail(r.error);
       const { doc } = r as Extract<typeof r, { ok: true }>;
       return text(`Drew "${doc.title}" (${summary}, ${doc.privacy}, updated_at=${doc.updated_at}): ${pasteUrl(doc.slug)}`);
+    },
+  },
+  {
+    name: "send_to_inbox",
+    title: "Send to inbox",
+    description:
+      "Put something in the user's clippr inbox so they (or Claude in another session or on another device) can pick it up later, " +
+      "e.g. \"save this for my laptop\", \"send this to Claude Code\". Saved as a private paste in the \"inbox\" collection.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "Short title saying what it is." },
+        content: { type: "string", description: "The text, code, links or instructions to hand over." },
+        language: { type: "string", description: "Default \"markdown\"; a code language for code." },
+      },
+      required: ["title", "content"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    async run(user, args) {
+      const inbox = await ensureInbox(user);
+      const r = await createDocument(user, {
+        title: str(args, "title", { required: true })!.trim(),
+        content: str(args, "content", { required: true }),
+        language: str(args, "language") || "markdown",
+        privacy: "private",
+        collection_id: inbox.id,
+      });
+      if (!r.ok) fail(r.error);
+      const { doc } = r as Extract<typeof r, { ok: true }>;
+      const count = (await listInbox(inbox, user)).length;
+      return text(`Sent "${doc.title}" to the inbox (${count} item${count === 1 ? "" : "s"} waiting): ${pasteUrl(doc.slug)}`);
+    },
+  },
+  {
+    name: "read_inbox",
+    title: "Read inbox",
+    description:
+      "Read what's waiting in the user's clippr inbox (things handed over from another device or session), oldest first, with each item's content. " +
+      "Check it when the user says they sent you something or asks what's in their inbox. After acting on items, call inbox_done with their slugs.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        limit: { type: "number", description: "Max items, 1–50, default 20." },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    async run(user, args) {
+      const inbox = await ensureInbox(user);
+      const limit = Math.max(1, Math.min(num(args, "limit") ?? 20, 50));
+      const items = await listInbox(inbox, user);
+      if (items.length === 0) return text("The inbox is empty.");
+      const MAX = 4000;
+      const shown = items.slice(0, limit).map((d, i) => {
+        const body = isDiagram(d.language)
+          ? `(a diagram; read_paste ${d.slug} to see it)`
+          : d.content.length > MAX
+            ? `${d.content.slice(0, MAX)}\n…(truncated; read_paste ${d.slug} for the rest)`
+            : d.content;
+        return `## ${i + 1}. ${d.title}\nslug ${d.slug} · ${d.language} · sent ${date(d.created_at)} · ${pasteUrl(d.slug)}\n\n${body}`;
+      });
+      const more = items.length > limit ? `\n\n…and ${items.length - limit} more.` : "";
+      return text(`${items.length} item${items.length === 1 ? "" : "s"} in the inbox:\n\n${shown.join("\n\n---\n\n")}${more}`);
+    },
+  },
+  {
+    name: "inbox_done",
+    title: "Mark inbox items done",
+    description: "Take items out of the inbox once they've been picked up or acted on. The pastes themselves are kept (just no longer in the inbox).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        slugs: { type: "array", items: { type: "string" }, description: "Slugs or URLs of the inbox items." },
+      },
+      required: ["slugs"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    async run(user, args) {
+      const raw = args.slugs;
+      if (!Array.isArray(raw) || raw.length === 0) fail("slugs must be a non-empty array");
+      const slugs = (raw as unknown[]).map((v) => slugOf({ slug: v }));
+      const inbox = await ensureInbox(user);
+      const { done, missing } = await markInboxDone(inbox, user, [...new Set(slugs)]);
+      const left = (await listInbox(inbox, user)).length;
+      const lines = [`Took ${done.length} item${done.length === 1 ? "" : "s"} out of the inbox; ${left} left.`];
+      if (missing.length) lines.push(`Not in the inbox: ${missing.join(", ")}`);
+      return text(lines.join("\n"));
     },
   },
 ];
