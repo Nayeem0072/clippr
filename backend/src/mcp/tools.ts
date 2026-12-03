@@ -10,6 +10,8 @@ import {
 import { changeChecklist, createDocument, updateDocument, type ChecklistChange } from "../lib/documentWrites.js";
 import { checklistProgress, findChecklistItem, isChecklist, parseChecklist, renderChecklist } from "../lib/checklist.js";
 import { searchDocs } from "../lib/searchDocs.js";
+import { buildDiagramScene, DIAGRAM_COLORS, DIAGRAM_SHAPES, parseDiagramSpec } from "../lib/diagramBuild.js";
+import { DIAGRAM_LANGUAGE, diagramText, isDiagram } from "../lib/diagram.js";
 import {
   ensureVault,
   listMemories,
@@ -284,7 +286,10 @@ export const TOOLS: Tool[] = [
     description: "Read a paste's full content and details by slug or URL (any paste the user can see).",
     inputSchema: {
       type: "object",
-      properties: { slug: { type: "string", description: "Paste slug or URL." } },
+      properties: {
+        slug: { type: "string", description: "Paste slug or URL." },
+        raw: { type: "boolean", description: "Diagrams only: return the full Excalidraw JSON instead of a summary of its labels." },
+      },
       required: ["slug"],
       additionalProperties: false,
     },
@@ -303,6 +308,15 @@ export const TOOLS: Tool[] = [
         `Updated: ${date(doc.updated_at)} (updated_at=${doc.updated_at}) · Can edit: ${(await canEditDoc(doc, user.id)) ? "yes" : "no"}`,
         ...(isChecklist(doc.language) ? [`Checklist: ${checklistProgress(parseChecklist(doc.content) ?? [])} (tick items with check_items)`] : []),
       ].join("\n");
+      if (isDiagram(doc.language) && args.raw !== true) {
+        let elements: unknown[] = [];
+        try { elements = JSON.parse(doc.content)?.elements ?? []; } catch { /* stored diagrams are validated JSON */ }
+        const live = Array.isArray(elements) ? elements.filter((e: any) => e && !e.isDeleted) : [];
+        const labels = diagramText(live);
+        return text(
+          `${header}\n\n---\n\nExcalidraw diagram with ${live.length} element${live.length === 1 ? "" : "s"} (pass raw: true for the JSON). Its text:\n\n${labels || "(no text)"}`
+        );
+      }
       return text(`${header}\n\n---\n\n${doc.content}`);
     },
   },
@@ -585,6 +599,103 @@ export const TOOLS: Tool[] = [
         .map((d) => `- ${d.title} — slug ${d.slug} · ${d.language} · by @${d.owner_handle} · updated ${date(d.updated_at)}${d.collection ? ` · in "${d.collection}"` : ""}`);
       const more = docs.length > limit ? `\n…and more; raise limit to see them.` : "";
       return text(`${group.name} (${group.slug}) pastes${window}:\n${lines.join("\n")}${more}`);
+    },
+  },
+  {
+    name: "draw_diagram",
+    title: "Draw a diagram",
+    description:
+      "Draw a boxes-and-arrows diagram (architecture, flow, sequence of steps, org chart…) and save it as an editable Excalidraw diagram paste. " +
+      "Describe nodes and edges; clippr lays them out (top-down or left-to-right) and the user can rearrange it in the editor. " +
+      "Private by default. To redraw a diagram you made earlier in this conversation, pass its slug with the full new spec.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "Paste title. Also drawn above the diagram unless show_title is false." },
+        nodes: {
+          type: "array",
+          description: "The boxes, in a sensible reading order.",
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string", description: "Short unique id used by edges, e.g. \"api\"." },
+              label: { type: "string", description: "Text in the box (defaults to the id). Use \\n for a line break." },
+              shape: { type: "string", enum: [...DIAGRAM_SHAPES], description: "Default rectangle. diamond for decisions, ellipse for start/end or external actors." },
+              color: { type: "string", enum: Object.keys(DIAGRAM_COLORS), description: "Fill colour, default white. Use colour to group related nodes." },
+            },
+            required: ["id"],
+            additionalProperties: false,
+          },
+        },
+        edges: {
+          type: "array",
+          description: "Arrows between nodes.",
+          items: {
+            type: "object",
+            properties: {
+              from: { type: "string" },
+              to: { type: "string" },
+              label: { type: "string", description: "Short text on the arrow, e.g. \"HTTPS\" or \"yes\"." },
+              dashed: { type: "boolean", description: "Dashed line, e.g. for async or optional flows." },
+            },
+            required: ["from", "to"],
+            additionalProperties: false,
+          },
+        },
+        direction: { type: "string", enum: ["down", "right"], description: "Flow direction, default down." },
+        show_title: { type: "boolean", description: "Draw the title above the diagram (default true)." },
+        privacy: { type: "string", enum: ["private", "public", "group"], description: "New diagrams only. Default \"private\"." },
+        group: { type: ["string", "number"], description: "Group slug, name or id, when privacy is \"group\"." },
+        collection: { type: ["string", "number"], description: "New diagrams only: collection (name or id) to file it in." },
+        slug: { type: "string", description: "Redraw this existing diagram paste instead of creating one." },
+        expected_updated_at: { type: "number", description: "With slug: the updated_at you last saw, so someone else's edits aren't overwritten." },
+      },
+      required: ["title", "nodes"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    async run(user, args) {
+      const title = str(args, "title", { required: true })!.trim();
+      const parsed = parseDiagramSpec({
+        title: args.show_title === false ? undefined : title,
+        direction: args.direction,
+        nodes: args.nodes,
+        edges: args.edges,
+      });
+      if (!parsed.ok) fail(parsed.error);
+      const { spec } = parsed as Extract<typeof parsed, { ok: true }>;
+      const scene = buildDiagramScene(spec);
+      const summary = `${spec.nodes.length} node${spec.nodes.length === 1 ? "" : "s"}, ${spec.edges.length} edge${spec.edges.length === 1 ? "" : "s"}`;
+
+      if (args.slug !== undefined && args.slug !== null && args.slug !== "") {
+        const slug = slugOf(args);
+        const doc = await loadDoc(slug);
+        if (!(await canViewDoc(doc, user.id))) fail(`Paste ${slug} not found`);
+        if (!isDiagram(doc.language)) fail(`"${doc.title}" isn't a diagram, so it can't be redrawn.`);
+        const r = await updateDocument(user, slug, { title, content: scene, expected_updated_at: num(args, "expected_updated_at") });
+        if (!r.ok) {
+          if (r.status === 409) fail("This diagram was changed since you last saw it (maybe edited by hand). Ask the user before overwriting it, or create a new one.");
+          if (r.status === 403) fail("You can't edit this diagram.");
+          fail(r.error);
+        }
+        const { doc: updated } = r as Extract<typeof r, { ok: true }>;
+        return text(`Redrew "${updated.title}" (${summary}, updated_at=${updated.updated_at}): ${pasteUrl(updated.slug)}`);
+      }
+
+      const privacy = str(args, "privacy") ?? "private";
+      const groupId = privacy === "group" ? (await resolveGroup(user, args.group)).id : null;
+      const collection = args.collection !== undefined && args.collection !== null ? await resolveCollection(user, args.collection) : null;
+      const r = await createDocument(user, {
+        title,
+        content: scene,
+        language: DIAGRAM_LANGUAGE,
+        privacy,
+        group_id: groupId,
+        collection_id: collection?.id ?? null,
+      });
+      if (!r.ok) fail(r.error);
+      const { doc } = r as Extract<typeof r, { ok: true }>;
+      return text(`Drew "${doc.title}" (${summary}, ${doc.privacy}, updated_at=${doc.updated_at}): ${pasteUrl(doc.slug)}`);
     },
   },
 ];

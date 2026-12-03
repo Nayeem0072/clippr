@@ -587,6 +587,64 @@ describe("group tools", () => {
   });
 });
 
+describe("draw_diagram", () => {
+  const nodes = [{ id: "web", label: "Web app", color: "blue" }, { id: "api", label: "API" }, { id: "db", label: "Postgres", shape: "ellipse" }];
+  const edges = [{ from: "web", to: "api", label: "HTTPS" }, { from: "api", to: "db" }];
+
+  it("creates a private diagram paste that's searchable by its labels", async () => {
+    const word = `Zanzibar${uid()}`;
+    const r = await tool(alice.pat, "draw_diagram", { title: "Arch", nodes: [...nodes, { id: "x", label: word }], edges });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain("4 nodes, 2 edges, private");
+    const slug = slugFrom(r.text);
+    const doc = (await call("GET", `/api/documents/${slug}`, undefined, alice.token)).data.doc;
+    expect(doc.language).toBe("diagram");
+    expect(JSON.parse(doc.content).type).toBe("excalidraw");
+    expect((await call("GET", `/api/documents/${slug}`, undefined, bob.token)).status).toBe(403);
+    expect((await tool(alice.pat, "search", { query: word })).text).toContain("1 result");
+  });
+
+  it("read_paste summarises a diagram's text unless raw is asked for", async () => {
+    const slug = slugFrom((await tool(alice.pat, "draw_diagram", { title: "Arch", nodes, edges })).text);
+    const summary = await tool(alice.pat, "read_paste", { slug });
+    expect(summary.text).toContain("Excalidraw diagram with");
+    expect(summary.text).toContain("Postgres");
+    expect(summary.text).not.toContain('"type":"excalidraw"');
+    expect((await tool(alice.pat, "read_paste", { slug, raw: true })).text).toContain('"type":"excalidraw"');
+  });
+
+  it("redraws an existing diagram, with conflict detection", async () => {
+    const first = await tool(alice.pat, "draw_diagram", { title: "Arch", nodes, edges });
+    const slug = slugFrom(first.text);
+    const version = Number(first.text.match(/updated_at=(\d+)/)![1]);
+    const redraw = await tool(alice.pat, "draw_diagram", {
+      slug, title: "Arch v2", nodes: [...nodes, { id: "cache", label: "Redis" }], edges: [...edges, { from: "api", to: "cache" }], expected_updated_at: version,
+    });
+    expect(redraw.text).toContain('Redrew "Arch v2"');
+    const doc = (await call("GET", `/api/documents/${slug}`, undefined, alice.token)).data.doc;
+    expect(doc.content).toContain("Redis");
+    const stale = await tool(alice.pat, "draw_diagram", { slug, title: "Arch v3", nodes, expected_updated_at: version });
+    expect(stale.isError).toBe(true);
+    expect(stale.text).toContain("changed since you last saw it");
+
+    expect((await tool(bob.pat, "draw_diagram", { slug, title: "x", nodes })).isError).toBe(true);
+    const code = await call("POST", "/api/documents", { title: "code", content: "x" }, alice.token);
+    expect((await tool(alice.pat, "draw_diagram", { slug: code.data.slug, title: "x", nodes })).text).toContain("isn't a diagram");
+  });
+
+  it("rejects bad specs and can share with a group", async () => {
+    const bad = await tool(alice.pat, "draw_diagram", { title: "x", nodes, edges: [{ from: "web", to: "nope" }] });
+    expect(bad.isError).toBe(true);
+    expect(bad.text).toContain('no node with id "nope"');
+
+    const gslug = `draw-${uid()}`;
+    await call("POST", "/api/groups", { name: "Drawers", slug: gslug }, alice.token);
+    const g = await tool(alice.pat, "draw_diagram", { title: "Team", nodes, privacy: "group", group: gslug });
+    expect(g.text).toContain(", group,");
+    expect((await tool(bob.pat, "draw_diagram", { title: "Team", nodes, privacy: "group", group: gslug })).isError).toBe(true);
+  });
+});
+
 describe("REST search filters", () => {
   it("collection_id needs a collection the caller can see", async () => {
     const col = await call("POST", "/api/collections", { name: "c" }, alice.token);
