@@ -11,6 +11,7 @@ import { changeChecklist, createDocument, updateDocument, type ChecklistChange }
 import { checklistProgress, findChecklistItem, isChecklist, parseChecklist, renderChecklist } from "../lib/checklist.js";
 import { searchDocs } from "../lib/searchDocs.js";
 import { ensureInbox, listInbox, markInboxDone } from "../lib/inbox.js";
+import { sendDoc, shareDoc } from "../lib/sharing.js";
 import { buildDiagramScene, DIAGRAM_COLORS, DIAGRAM_SHAPES, parseDiagramSpec } from "../lib/diagramBuild.js";
 import { DIAGRAM_LANGUAGE, diagramText, isDiagram } from "../lib/diagram.js";
 import {
@@ -786,6 +787,111 @@ export const TOOLS: Tool[] = [
       const lines = [`Took ${done.length} item${done.length === 1 ? "" : "s"} out of the inbox; ${left} left.`];
       if (missing.length) lines.push(`Not in the inbox: ${missing.join(", ")}`);
       return text(lines.join("\n"));
+    },
+  },
+  {
+    name: "share_paste",
+    title: "Share a paste with people",
+    description:
+      "Give a paste to one or more clippr users by handle (or email). Public and group pastes are sent: they get a notification and it shows in their \"Sent to me\" list, with your optional message. " +
+      "Private pastes are shared instead: they get access to view it (only the paste's owner can do this; there's no notification or message). " +
+      "Group pastes can only go to members of that group. Only do this when the user asks you to send or share something.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        slug: { type: "string", description: "Paste slug or URL." },
+        to: { type: "array", items: { type: "string" }, description: "Handles (with or without @) or emails." },
+        message: { type: "string", description: "Short note shown with the notification (public and group pastes)." },
+      },
+      required: ["slug", "to"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    async run(user, args) {
+      const doc = await loadDoc(slugOf(args));
+      if (!(await canViewDoc(doc, user.id))) fail(`Paste ${doc.slug} not found`);
+      const raw = args.to;
+      const to = (Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : fail("to must be a list of handles or emails")) as unknown[];
+      const people = [...new Set(to.map((t) => (typeof t === "string" ? t.trim() : "")).filter(Boolean))];
+      if (people.length === 0) fail("to must name at least one person");
+      if (people.length > 20) fail("Share with at most 20 people at a time");
+      const message = str(args, "message")?.trim() || null;
+      if (message && message.length > 500) fail("message must be at most 500 characters");
+
+      const isPrivate = doc.privacy === "private";
+      if (isPrivate && doc.owner_id !== user.id) fail("Only the owner can share a private paste.");
+      const lines: string[] = [];
+      for (const who of people) {
+        const r = isPrivate ? await shareDoc(user, doc, who) : await sendDoc(user, doc, who, message);
+        if (!r.ok) {
+          const why =
+            r.error === "User not found" ? "no clippr user with that handle or email"
+            : r.error.startsWith("Cannot") ? "that's you"
+            : r.error.startsWith("Recipient is not a member") ? "not a member of this paste's group"
+            : r.error;
+          lines.push(`- ${who}: not sent (${why})`);
+          continue;
+        }
+        const name = `@${r.recipient.handle}`;
+        lines.push(`- ${name}: ${isPrivate ? (r.already ? "already had access" : "can now view it") : r.already ? "already sent before" : "sent"}`);
+      }
+      const how = isPrivate ? "Shared private paste" : "Sent";
+      const note = isPrivate && message ? "\n(Private pastes are shared without a notification, so the message wasn't delivered.)" : "";
+      return text(`${how} "${doc.title}" (${pasteUrl(doc.slug)}):\n${lines.join("\n")}${note}`);
+    },
+  },
+  {
+    name: "list_received",
+    title: "Pastes sent or shared with me",
+    description:
+      "List pastes other people sent to the user or shared with them, newest first, with who sent each and any message. Use days for recent ones only, e.g. \"what did people send me this week\" → days: 7.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        days: { type: "number", description: "Only things received in the last N days." },
+        from: { type: "string", description: "Only from this handle." },
+        limit: { type: "number", description: "1–100, default 30." },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    async run(user, args) {
+      const limit = Math.max(1, Math.min(num(args, "limit") ?? 30, 100));
+      const days = num(args, "days");
+      if (days !== undefined && days <= 0) fail("days must be more than 0");
+      const since = days === undefined ? 0 : Math.floor(Date.now() / 1000 - days * 86400);
+      const from = str(args, "from")?.trim().replace(/^@/, "") || null;
+      const rows = await db
+        .query<
+          { kind: "sent" | "shared"; at: number; message: string | null; read_at: number | null; doc_id: number; slug: string; title: string; language: string; sender: string },
+          [number, number, string | null, string | null, number, number, string | null, string | null, number]
+        >(
+          `SELECT * FROM (
+             SELECT 'sent' AS kind, s.created_at AS at, s.message, s.read_at, d.id AS doc_id, d.slug, d.title, d.language, u.handle AS sender
+             FROM document_sends s JOIN documents d ON d.id = s.doc_id JOIN users u ON u.id = s.sender_id
+             WHERE s.recipient_id = ? AND s.created_at >= ? AND (? IS NULL OR u.handle = ? COLLATE NOCASE)
+             UNION ALL
+             SELECT 'shared', sh.created_at, NULL, NULL, d.id, d.slug, d.title, d.language, u.handle
+             FROM document_shares sh JOIN documents d ON d.id = sh.doc_id JOIN users u ON u.id = sh.shared_by
+             WHERE sh.user_id = ? AND sh.created_at >= ? AND (? IS NULL OR u.handle = ? COLLATE NOCASE)
+           ) ORDER BY at DESC LIMIT ?`
+        )
+        .all(user.id, since, from, from, user.id, since, from, from, limit + 1);
+      // A sent paste can later become private or leave the group: only list what the user can still open.
+      const visible: typeof rows = [];
+      for (const r of rows) {
+        const doc = await db.query<Document, [number]>("SELECT * FROM documents WHERE id = ?").get(r.doc_id);
+        if (doc && (await canViewDoc(doc, user.id))) visible.push(r);
+      }
+      const scope = `${from ? ` from @${from}` : ""}${days === undefined ? "" : ` in the last ${days} day${days === 1 ? "" : "s"}`}`;
+      if (visible.length === 0) return text(`Nothing sent or shared with you${scope}.`);
+      const lines = visible.slice(0, limit).map((r) => {
+        const what = r.kind === "sent" ? `sent by @${r.sender}${r.read_at ? "" : " (unread)"}` : `shared by @${r.sender}`;
+        const msg = r.message ? `\n  “${r.message.replace(/\s+/g, " ").trim()}”` : "";
+        return `- ${r.title} — slug ${r.slug} · ${r.language} · ${what} · ${date(r.at)}${msg}`;
+      });
+      const more = rows.length > limit ? "\n…and more; raise limit to see them." : "";
+      return text(`Sent or shared with you${scope}:\n${lines.join("\n")}${more}`);
     },
   },
 ];

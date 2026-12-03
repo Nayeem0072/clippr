@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { db } from "../db/client.js";
 import { requireAuth } from "../middleware/auth.js";
-import { canViewDoc } from "../lib/docAccess.js";
+import { sendDoc } from "../lib/sharing.js";
 import type { Variables, AuthUser, Document } from "../types/index.js";
 
 const app = new Hono<{ Variables: Variables }>();
@@ -18,35 +18,9 @@ app.post("/", requireAuth, async (c) => {
   const doc = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(doc_slug);
   if (!doc) return c.json({ error: "Document not found" }, 404);
 
-  if (!await canViewDoc(doc, me.id)) return c.json({ error: "Forbidden" }, 403);
-  if (doc.privacy === "private") return c.json({ error: "Cannot send a private document" }, 400);
-
-  const recipient = await db
-    .query<{ id: number; handle: string; display_name: string | null }, [string, string]>(
-      "SELECT id, handle, display_name FROM users WHERE handle = ? OR email = ? LIMIT 1"
-    )
-    .get(handle_or_email, handle_or_email);
-  if (!recipient) return c.json({ error: "User not found" }, 404);
-  if (recipient.id === me.id) return c.json({ error: "Cannot send to yourself" }, 400);
-
-  if (doc.privacy === "group" && doc.group_id) {
-    const member = await db
-      .query<{ user_id: number }, [number, number]>(
-        "SELECT user_id FROM group_members WHERE group_id = ? AND user_id = ?"
-      )
-      .get(doc.group_id, recipient.id);
-    if (!member) {
-      return c.json({ error: "Recipient is not a member of this document's group" }, 403);
-    }
-  }
-
-  const result = await db
-    .prepare(
-      "INSERT OR IGNORE INTO document_sends (doc_id, sender_id, recipient_id, message) VALUES (?, ?, ?, ?)"
-    )
-    .run(doc.id, me.id, recipient.id, message ?? null);
-
-  const id = Number(result.lastInsertRowid);
+  const r = await sendDoc(me, doc, String(handle_or_email), message ?? null);
+  if (!r.ok) return c.json({ error: r.error }, r.status);
+  const { id, recipient } = r;
   return c.json({ id, sent_to: { handle: recipient.handle, display_name: recipient.display_name } }, 201);
 });
 

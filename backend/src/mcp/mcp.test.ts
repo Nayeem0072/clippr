@@ -716,6 +716,78 @@ describe("inbox", () => {
   });
 });
 
+describe("sharing tools", () => {
+  let gus: Awaited<ReturnType<typeof signupWithToken>>;
+  let hal: Awaited<ReturnType<typeof signupWithToken>>;
+  const handleOf = (u: { user: Json }) => u.user.handle as string;
+  beforeAll(async () => {
+    gus = await signupWithToken("gus");
+    hal = await signupWithToken("hal");
+  });
+
+  it("sends a public paste with a message, and the recipient sees it in list_received", async () => {
+    const doc = await call("POST", "/api/documents", { title: "Runbook", content: "x" }, gus.token);
+    const r = await tool(gus.pat, "share_paste", { slug: doc.data.slug, to: [`@${handleOf(hal)}`], message: "for tomorrow" });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain(`@${handleOf(hal)}: sent`);
+    expect((await tool(gus.pat, "share_paste", { slug: doc.data.slug, to: [handleOf(hal)] })).text).toContain("already sent before");
+
+    const notes = await call("GET", "/api/sends/inbox", undefined, hal.token);
+    expect(notes.data.sends.some((x: Json) => x.slug === doc.data.slug && x.message === "for tomorrow")).toBe(true);
+
+    const got = await tool(hal.pat, "list_received");
+    expect(got.text).toContain("Runbook");
+    expect(got.text).toContain(`sent by @${handleOf(gus)} (unread)`);
+    expect(got.text).toContain("“for tomorrow”");
+    expect((await tool(hal.pat, "list_received", { from: handleOf(bob) })).text).toContain("Nothing sent or shared");
+    expect((await tool(gus.pat, "list_received")).text).not.toContain("Runbook");
+  });
+
+  it("shares a private paste (owner only), granting access", async () => {
+    const priv = await call("POST", "/api/documents", { title: "Secret plan", content: "x", privacy: "private" }, gus.token);
+    const slug = priv.data.slug;
+    expect((await call("GET", `/api/documents/${slug}`, undefined, hal.token)).status).toBe(403);
+    const r = await tool(gus.pat, "share_paste", { slug, to: [handleOf(hal)], message: "hi" });
+    expect(r.text).toContain("can now view it");
+    expect(r.text).toContain("message wasn't delivered");
+    expect((await call("GET", `/api/documents/${slug}`, undefined, hal.token)).status).toBe(200);
+    expect((await tool(hal.pat, "list_received")).text).toContain(`Secret plan — slug ${slug} · plaintext · shared by @${handleOf(gus)}`);
+
+    // hal can see it now but isn't the owner
+    const reshare = await tool(hal.pat, "share_paste", { slug, to: [handleOf(bob)] });
+    expect(reshare.isError).toBe(true);
+    expect(reshare.text).toContain("Only the owner");
+    expect((await tool(bob.pat, "share_paste", { slug, to: [handleOf(hal)] })).text).toContain("not found");
+  });
+
+  it("reports per-person problems without failing the rest", async () => {
+    const doc = await call("POST", "/api/documents", { title: "Mixed", content: "x" }, gus.token);
+    const r = await tool(gus.pat, "share_paste", { slug: doc.data.slug, to: ["no-such-user-xyz", handleOf(gus), handleOf(hal)] });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain("no-such-user-xyz: not sent (no clippr user");
+    expect(r.text).toContain("not sent (that's you)");
+    expect(r.text).toContain(`@${handleOf(hal)}: sent`);
+    expect((await tool(gus.pat, "share_paste", { slug: doc.data.slug, to: [] })).isError).toBe(true);
+  });
+
+  it("group pastes only go to group members", async () => {
+    const gslug = `share-${uid()}`;
+    const g = await call("POST", "/api/groups", { name: "Sharers", slug: gslug }, gus.token);
+    const doc = await call("POST", "/api/documents", { title: "Team note", content: "x", privacy: "group", group_id: g.data.group.id }, gus.token);
+    const r = await tool(gus.pat, "share_paste", { slug: doc.data.slug, to: [handleOf(hal)] });
+    expect(r.text).toContain("not a member of this paste's group");
+  });
+
+  it("list_received hides pastes the user can no longer open", async () => {
+    const doc = await call("POST", "/api/documents", { title: "Soon private", content: "x" }, gus.token);
+    await tool(gus.pat, "share_paste", { slug: doc.data.slug, to: [handleOf(hal)] });
+    expect((await tool(hal.pat, "list_received")).text).toContain("Soon private");
+    await call("PATCH", `/api/documents/${doc.data.slug}`, { privacy: "private" }, gus.token);
+    expect((await tool(hal.pat, "list_received")).text).not.toContain("Soon private");
+    expect((await tool(hal.pat, "list_received", { days: 0 })).isError).toBe(true);
+  });
+});
+
 describe("REST search filters", () => {
   it("collection_id needs a collection the caller can see", async () => {
     const col = await call("POST", "/api/collections", { name: "c" }, alice.token);

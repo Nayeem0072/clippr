@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { db } from "../db/client.js";
 import { requireAuth } from "../middleware/auth.js";
 import { optionalAuth } from "../middleware/optionalAuth.js";
+import { shareDoc } from "../lib/sharing.js";
 import { canCheckDoc, canEditDoc, canViewDoc } from "../lib/docAccess.js";
 import { canFileInCollection, canViewCollection, getCollection } from "../lib/collections.js";
 import { isChecklist, parseChecklist, serializeChecklist } from "../lib/checklist.js";
@@ -241,17 +242,9 @@ app.post("/:slug/shares", requireAuth, async (c) => {
     const { handle_or_email } = b ?? {};
     if (!handle_or_email) return c.json({ error: "handle_or_email is required" }, 400);
 
-    const target = await db
-      .query<{ id: number; handle: string; display_name: string | null }, [string, string]>(
-        "SELECT id, handle, display_name FROM users WHERE handle = ? OR email = ? LIMIT 1"
-      )
-      .get(handle_or_email, handle_or_email);
-    if (!target) return c.json({ error: "User not found" }, 404);
-    if (target.id === me.id) return c.json({ error: "Cannot share with yourself" }, 400);
-
-    await db.prepare(
-      "INSERT OR IGNORE INTO document_shares (doc_id, user_id, shared_by) VALUES (?, ?, ?)"
-    ).run(doc.id, target.id, me.id);
+    const r = await shareDoc(me, doc, String(handle_or_email));
+    if (!r.ok) return c.json({ error: r.error }, r.status);
+    const target = r.recipient;
 
     return c.json({ shared_with: target });
   });
