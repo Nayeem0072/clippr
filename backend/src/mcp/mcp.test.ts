@@ -587,6 +587,207 @@ describe("group tools", () => {
   });
 });
 
+describe("draw_diagram", () => {
+  const nodes = [{ id: "web", label: "Web app", color: "blue" }, { id: "api", label: "API" }, { id: "db", label: "Postgres", shape: "ellipse" }];
+  const edges = [{ from: "web", to: "api", label: "HTTPS" }, { from: "api", to: "db" }];
+
+  it("creates a private diagram paste that's searchable by its labels", async () => {
+    const word = `Zanzibar${uid()}`;
+    const r = await tool(alice.pat, "draw_diagram", { title: "Arch", nodes: [...nodes, { id: "x", label: word }], edges });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain("4 nodes, 2 edges, private");
+    const slug = slugFrom(r.text);
+    const doc = (await call("GET", `/api/documents/${slug}`, undefined, alice.token)).data.doc;
+    expect(doc.language).toBe("diagram");
+    expect(JSON.parse(doc.content).type).toBe("excalidraw");
+    expect((await call("GET", `/api/documents/${slug}`, undefined, bob.token)).status).toBe(403);
+    expect((await tool(alice.pat, "search", { query: word })).text).toContain("1 result");
+  });
+
+  it("read_paste summarises a diagram's text unless raw is asked for", async () => {
+    const slug = slugFrom((await tool(alice.pat, "draw_diagram", { title: "Arch", nodes, edges })).text);
+    const summary = await tool(alice.pat, "read_paste", { slug });
+    expect(summary.text).toContain("Excalidraw diagram with");
+    expect(summary.text).toContain("Postgres");
+    expect(summary.text).not.toContain('"type":"excalidraw"');
+    expect((await tool(alice.pat, "read_paste", { slug, raw: true })).text).toContain('"type":"excalidraw"');
+  });
+
+  it("redraws an existing diagram, with conflict detection", async () => {
+    const first = await tool(alice.pat, "draw_diagram", { title: "Arch", nodes, edges });
+    const slug = slugFrom(first.text);
+    const version = Number(first.text.match(/updated_at=(\d+)/)![1]);
+    const redraw = await tool(alice.pat, "draw_diagram", {
+      slug, title: "Arch v2", nodes: [...nodes, { id: "cache", label: "Redis" }], edges: [...edges, { from: "api", to: "cache" }], expected_updated_at: version,
+    });
+    expect(redraw.text).toContain('Redrew "Arch v2"');
+    const doc = (await call("GET", `/api/documents/${slug}`, undefined, alice.token)).data.doc;
+    expect(doc.content).toContain("Redis");
+    const stale = await tool(alice.pat, "draw_diagram", { slug, title: "Arch v3", nodes, expected_updated_at: version });
+    expect(stale.isError).toBe(true);
+    expect(stale.text).toContain("changed since you last saw it");
+
+    expect((await tool(bob.pat, "draw_diagram", { slug, title: "x", nodes })).isError).toBe(true);
+    const code = await call("POST", "/api/documents", { title: "code", content: "x" }, alice.token);
+    expect((await tool(alice.pat, "draw_diagram", { slug: code.data.slug, title: "x", nodes })).text).toContain("isn't a diagram");
+  });
+
+  it("rejects bad specs and can share with a group", async () => {
+    const bad = await tool(alice.pat, "draw_diagram", { title: "x", nodes, edges: [{ from: "web", to: "nope" }] });
+    expect(bad.isError).toBe(true);
+    expect(bad.text).toContain('no node with id "nope"');
+
+    const gslug = `draw-${uid()}`;
+    await call("POST", "/api/groups", { name: "Drawers", slug: gslug }, alice.token);
+    const g = await tool(alice.pat, "draw_diagram", { title: "Team", nodes, privacy: "group", group: gslug });
+    expect(g.text).toContain(", group,");
+    expect((await tool(bob.pat, "draw_diagram", { title: "Team", nodes, privacy: "group", group: gslug })).isError).toBe(true);
+  });
+});
+
+describe("inbox", () => {
+  let dan: Awaited<ReturnType<typeof signupWithToken>>;
+  beforeAll(async () => {
+    dan = await signupWithToken("dan");
+  });
+
+  it("starts empty and creates one personal inbox collection", async () => {
+    expect((await tool(dan.pat, "read_inbox")).text).toBe("The inbox is empty.");
+    await tool(dan.pat, "read_inbox");
+    const cols = (await call("GET", "/api/collections", undefined, dan.token)).data.collections;
+    expect(cols.filter((c: any) => c.name === "inbox")).toHaveLength(1);
+  });
+
+  it("sends private items and reads them back oldest first, with content", async () => {
+    const a = await tool(dan.pat, "send_to_inbox", { title: "Deploy steps", content: "1. bun run migrate" });
+    expect(a.text).toContain("1 item waiting");
+    const b = await tool(dan.pat, "send_to_inbox", { title: "Snippet", content: "const x = 1;", language: "typescript" });
+    expect(b.text).toContain("2 items waiting");
+
+    const slug = slugFrom(a.text);
+    expect((await call("GET", `/api/documents/${slug}`, undefined, bob.token)).status).toBe(403);
+    expect((await call("GET", `/api/documents/${slug}`, undefined, dan.token)).data.doc.privacy).toBe("private");
+
+    const r = await tool(dan.pat, "read_inbox");
+    expect(r.text).toContain("2 items in the inbox");
+    expect(r.text).toContain("1. bun run migrate");
+    expect(r.text).toContain("const x = 1;");
+    expect(r.text.indexOf("Deploy steps")).toBeLessThan(r.text.indexOf("Snippet"));
+    expect((await tool(dan.pat, "read_inbox", { limit: 1 })).text).toContain("…and 1 more");
+    // nobody else sees it
+    expect((await tool(bob.pat, "read_inbox")).text).not.toContain("Deploy steps");
+  });
+
+  it("inbox_done takes items out but keeps the paste and its version", async () => {
+    const r = await tool(dan.pat, "read_inbox");
+    const slugs = [...r.text.matchAll(/slug ([A-Za-z0-9_-]+) ·/g)].map((m) => m[1]);
+    expect(slugs).toHaveLength(2);
+    const before = (await call("GET", `/api/documents/${slugs[0]}`, undefined, dan.token)).data.doc;
+
+    const done = await tool(dan.pat, "inbox_done", { slugs: [slugs[0], `http://test.local/docs/${slugs[0]}`, "nope123"] });
+    expect(done.text).toContain("Took 1 item out of the inbox; 1 left.");
+    expect(done.text).toContain("Not in the inbox: nope123");
+
+    const after = (await call("GET", `/api/documents/${slugs[0]}`, undefined, dan.token)).data.doc;
+    expect(after.collection_id).toBeNull();
+    expect(after.updated_at).toBe(before.updated_at);
+    expect((await tool(dan.pat, "read_inbox")).text).not.toContain("Deploy steps");
+
+    // someone else can't clear your inbox items
+    expect((await tool(bob.pat, "inbox_done", { slugs: [slugs[1]] })).text).toContain("Not in the inbox");
+    expect((await tool(dan.pat, "read_inbox")).text).toContain("Snippet");
+    expect((await tool(dan.pat, "inbox_done", { slugs: [] })).isError).toBe(true);
+  });
+
+  it("picks up pastes filed into an existing inbox collection from the web app", async () => {
+    const erin = await signupWithToken("erin");
+    const col = await call("POST", "/api/collections", { name: "Inbox" }, erin.token);
+    await call("POST", "/api/documents", { title: "From phone", content: "buy milk", privacy: "private", collection_id: col.data.collection.id }, erin.token);
+    const r = await tool(erin.pat, "read_inbox");
+    expect(r.text).toContain("From phone");
+    const cols = (await call("GET", "/api/collections", undefined, erin.token)).data.collections;
+    expect(cols.filter((c: any) => c.name.toLowerCase() === "inbox")).toHaveLength(1);
+  });
+
+  it("truncates very long items", async () => {
+    const fay = await signupWithToken("fay");
+    await tool(fay.pat, "send_to_inbox", { title: "Long", content: "x".repeat(5000) });
+    expect((await tool(fay.pat, "read_inbox")).text).toContain("(truncated; read_paste");
+  });
+});
+
+describe("sharing tools", () => {
+  let gus: Awaited<ReturnType<typeof signupWithToken>>;
+  let hal: Awaited<ReturnType<typeof signupWithToken>>;
+  const handleOf = (u: { user: Json }) => u.user.handle as string;
+  beforeAll(async () => {
+    gus = await signupWithToken("gus");
+    hal = await signupWithToken("hal");
+  });
+
+  it("sends a public paste with a message, and the recipient sees it in list_received", async () => {
+    const doc = await call("POST", "/api/documents", { title: "Runbook", content: "x" }, gus.token);
+    const r = await tool(gus.pat, "share_paste", { slug: doc.data.slug, to: [`@${handleOf(hal)}`], message: "for tomorrow" });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain(`@${handleOf(hal)}: sent`);
+    expect((await tool(gus.pat, "share_paste", { slug: doc.data.slug, to: [handleOf(hal)] })).text).toContain("already sent before");
+
+    const notes = await call("GET", "/api/sends/inbox", undefined, hal.token);
+    expect(notes.data.sends.some((x: Json) => x.slug === doc.data.slug && x.message === "for tomorrow")).toBe(true);
+
+    const got = await tool(hal.pat, "list_received");
+    expect(got.text).toContain("Runbook");
+    expect(got.text).toContain(`sent by @${handleOf(gus)} (unread)`);
+    expect(got.text).toContain("“for tomorrow”");
+    expect((await tool(hal.pat, "list_received", { from: handleOf(bob) })).text).toContain("Nothing sent or shared");
+    expect((await tool(gus.pat, "list_received")).text).not.toContain("Runbook");
+  });
+
+  it("shares a private paste (owner only), granting access", async () => {
+    const priv = await call("POST", "/api/documents", { title: "Secret plan", content: "x", privacy: "private" }, gus.token);
+    const slug = priv.data.slug;
+    expect((await call("GET", `/api/documents/${slug}`, undefined, hal.token)).status).toBe(403);
+    const r = await tool(gus.pat, "share_paste", { slug, to: [handleOf(hal)], message: "hi" });
+    expect(r.text).toContain("can now view it");
+    expect(r.text).toContain("message wasn't delivered");
+    expect((await call("GET", `/api/documents/${slug}`, undefined, hal.token)).status).toBe(200);
+    expect((await tool(hal.pat, "list_received")).text).toContain(`Secret plan — slug ${slug} · plaintext · shared by @${handleOf(gus)}`);
+
+    // hal can see it now but isn't the owner
+    const reshare = await tool(hal.pat, "share_paste", { slug, to: [handleOf(bob)] });
+    expect(reshare.isError).toBe(true);
+    expect(reshare.text).toContain("Only the owner");
+    expect((await tool(bob.pat, "share_paste", { slug, to: [handleOf(hal)] })).text).toContain("not found");
+  });
+
+  it("reports per-person problems without failing the rest", async () => {
+    const doc = await call("POST", "/api/documents", { title: "Mixed", content: "x" }, gus.token);
+    const r = await tool(gus.pat, "share_paste", { slug: doc.data.slug, to: ["no-such-user-xyz", handleOf(gus), handleOf(hal)] });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain("no-such-user-xyz: not sent (no clippr user");
+    expect(r.text).toContain("not sent (that's you)");
+    expect(r.text).toContain(`@${handleOf(hal)}: sent`);
+    expect((await tool(gus.pat, "share_paste", { slug: doc.data.slug, to: [] })).isError).toBe(true);
+  });
+
+  it("group pastes only go to group members", async () => {
+    const gslug = `share-${uid()}`;
+    const g = await call("POST", "/api/groups", { name: "Sharers", slug: gslug }, gus.token);
+    const doc = await call("POST", "/api/documents", { title: "Team note", content: "x", privacy: "group", group_id: g.data.group.id }, gus.token);
+    const r = await tool(gus.pat, "share_paste", { slug: doc.data.slug, to: [handleOf(hal)] });
+    expect(r.text).toContain("not a member of this paste's group");
+  });
+
+  it("list_received hides pastes the user can no longer open", async () => {
+    const doc = await call("POST", "/api/documents", { title: "Soon private", content: "x" }, gus.token);
+    await tool(gus.pat, "share_paste", { slug: doc.data.slug, to: [handleOf(hal)] });
+    expect((await tool(hal.pat, "list_received")).text).toContain("Soon private");
+    await call("PATCH", `/api/documents/${doc.data.slug}`, { privacy: "private" }, gus.token);
+    expect((await tool(hal.pat, "list_received")).text).not.toContain("Soon private");
+    expect((await tool(hal.pat, "list_received", { days: 0 })).isError).toBe(true);
+  });
+});
+
 describe("REST search filters", () => {
   it("collection_id needs a collection the caller can see", async () => {
     const col = await call("POST", "/api/collections", { name: "c" }, alice.token);

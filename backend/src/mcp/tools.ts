@@ -10,6 +10,10 @@ import {
 import { changeChecklist, createDocument, updateDocument, type ChecklistChange } from "../lib/documentWrites.js";
 import { checklistProgress, findChecklistItem, isChecklist, parseChecklist, renderChecklist } from "../lib/checklist.js";
 import { searchDocs } from "../lib/searchDocs.js";
+import { ensureInbox, listInbox, markInboxDone } from "../lib/inbox.js";
+import { sendDoc, shareDoc } from "../lib/sharing.js";
+import { buildDiagramScene, DIAGRAM_COLORS, DIAGRAM_SHAPES, parseDiagramSpec } from "../lib/diagramBuild.js";
+import { DIAGRAM_LANGUAGE, diagramText, isDiagram } from "../lib/diagram.js";
 import {
   ensureVault,
   listMemories,
@@ -284,7 +288,10 @@ export const TOOLS: Tool[] = [
     description: "Read a paste's full content and details by slug or URL (any paste the user can see).",
     inputSchema: {
       type: "object",
-      properties: { slug: { type: "string", description: "Paste slug or URL." } },
+      properties: {
+        slug: { type: "string", description: "Paste slug or URL." },
+        raw: { type: "boolean", description: "Diagrams only: return the full Excalidraw JSON instead of a summary of its labels." },
+      },
       required: ["slug"],
       additionalProperties: false,
     },
@@ -303,6 +310,15 @@ export const TOOLS: Tool[] = [
         `Updated: ${date(doc.updated_at)} (updated_at=${doc.updated_at}) · Can edit: ${(await canEditDoc(doc, user.id)) ? "yes" : "no"}`,
         ...(isChecklist(doc.language) ? [`Checklist: ${checklistProgress(parseChecklist(doc.content) ?? [])} (tick items with check_items)`] : []),
       ].join("\n");
+      if (isDiagram(doc.language) && args.raw !== true) {
+        let elements: unknown[] = [];
+        try { elements = JSON.parse(doc.content)?.elements ?? []; } catch { /* stored diagrams are validated JSON */ }
+        const live = Array.isArray(elements) ? elements.filter((e: any) => e && !e.isDeleted) : [];
+        const labels = diagramText(live);
+        return text(
+          `${header}\n\n---\n\nExcalidraw diagram with ${live.length} element${live.length === 1 ? "" : "s"} (pass raw: true for the JSON). Its text:\n\n${labels || "(no text)"}`
+        );
+      }
       return text(`${header}\n\n---\n\n${doc.content}`);
     },
   },
@@ -585,6 +601,297 @@ export const TOOLS: Tool[] = [
         .map((d) => `- ${d.title} — slug ${d.slug} · ${d.language} · by @${d.owner_handle} · updated ${date(d.updated_at)}${d.collection ? ` · in "${d.collection}"` : ""}`);
       const more = docs.length > limit ? `\n…and more; raise limit to see them.` : "";
       return text(`${group.name} (${group.slug}) pastes${window}:\n${lines.join("\n")}${more}`);
+    },
+  },
+  {
+    name: "draw_diagram",
+    title: "Draw a diagram",
+    description:
+      "Draw a boxes-and-arrows diagram (architecture, flow, sequence of steps, org chart…) and save it as an editable Excalidraw diagram paste. " +
+      "Describe nodes and edges; clippr lays them out (top-down or left-to-right) and the user can rearrange it in the editor. " +
+      "Private by default. To redraw a diagram you made earlier in this conversation, pass its slug with the full new spec.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "Paste title. Also drawn above the diagram unless show_title is false." },
+        nodes: {
+          type: "array",
+          description: "The boxes, in a sensible reading order.",
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string", description: "Short unique id used by edges, e.g. \"api\"." },
+              label: { type: "string", description: "Text in the box (defaults to the id). Use \\n for a line break." },
+              shape: { type: "string", enum: [...DIAGRAM_SHAPES], description: "Default rectangle. diamond for decisions, ellipse for start/end or external actors." },
+              color: { type: "string", enum: Object.keys(DIAGRAM_COLORS), description: "Fill colour, default white. Use colour to group related nodes." },
+            },
+            required: ["id"],
+            additionalProperties: false,
+          },
+        },
+        edges: {
+          type: "array",
+          description: "Arrows between nodes.",
+          items: {
+            type: "object",
+            properties: {
+              from: { type: "string" },
+              to: { type: "string" },
+              label: { type: "string", description: "Short text on the arrow, e.g. \"HTTPS\" or \"yes\"." },
+              dashed: { type: "boolean", description: "Dashed line, e.g. for async or optional flows." },
+            },
+            required: ["from", "to"],
+            additionalProperties: false,
+          },
+        },
+        direction: { type: "string", enum: ["down", "right"], description: "Flow direction, default down." },
+        show_title: { type: "boolean", description: "Draw the title above the diagram (default true)." },
+        privacy: { type: "string", enum: ["private", "public", "group"], description: "New diagrams only. Default \"private\"." },
+        group: { type: ["string", "number"], description: "Group slug, name or id, when privacy is \"group\"." },
+        collection: { type: ["string", "number"], description: "New diagrams only: collection (name or id) to file it in." },
+        slug: { type: "string", description: "Redraw this existing diagram paste instead of creating one." },
+        expected_updated_at: { type: "number", description: "With slug: the updated_at you last saw, so someone else's edits aren't overwritten." },
+      },
+      required: ["title", "nodes"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    async run(user, args) {
+      const title = str(args, "title", { required: true })!.trim();
+      const parsed = parseDiagramSpec({
+        title: args.show_title === false ? undefined : title,
+        direction: args.direction,
+        nodes: args.nodes,
+        edges: args.edges,
+      });
+      if (!parsed.ok) fail(parsed.error);
+      const { spec } = parsed as Extract<typeof parsed, { ok: true }>;
+      const scene = buildDiagramScene(spec);
+      const summary = `${spec.nodes.length} node${spec.nodes.length === 1 ? "" : "s"}, ${spec.edges.length} edge${spec.edges.length === 1 ? "" : "s"}`;
+
+      if (args.slug !== undefined && args.slug !== null && args.slug !== "") {
+        const slug = slugOf(args);
+        const doc = await loadDoc(slug);
+        if (!(await canViewDoc(doc, user.id))) fail(`Paste ${slug} not found`);
+        if (!isDiagram(doc.language)) fail(`"${doc.title}" isn't a diagram, so it can't be redrawn.`);
+        const r = await updateDocument(user, slug, { title, content: scene, expected_updated_at: num(args, "expected_updated_at") });
+        if (!r.ok) {
+          if (r.status === 409) fail("This diagram was changed since you last saw it (maybe edited by hand). Ask the user before overwriting it, or create a new one.");
+          if (r.status === 403) fail("You can't edit this diagram.");
+          fail(r.error);
+        }
+        const { doc: updated } = r as Extract<typeof r, { ok: true }>;
+        return text(`Redrew "${updated.title}" (${summary}, updated_at=${updated.updated_at}): ${pasteUrl(updated.slug)}`);
+      }
+
+      const privacy = str(args, "privacy") ?? "private";
+      const groupId = privacy === "group" ? (await resolveGroup(user, args.group)).id : null;
+      const collection = args.collection !== undefined && args.collection !== null ? await resolveCollection(user, args.collection) : null;
+      const r = await createDocument(user, {
+        title,
+        content: scene,
+        language: DIAGRAM_LANGUAGE,
+        privacy,
+        group_id: groupId,
+        collection_id: collection?.id ?? null,
+      });
+      if (!r.ok) fail(r.error);
+      const { doc } = r as Extract<typeof r, { ok: true }>;
+      return text(`Drew "${doc.title}" (${summary}, ${doc.privacy}, updated_at=${doc.updated_at}): ${pasteUrl(doc.slug)}`);
+    },
+  },
+  {
+    name: "send_to_inbox",
+    title: "Send to inbox",
+    description:
+      "Put something in the user's clippr inbox so they (or Claude in another session or on another device) can pick it up later, " +
+      "e.g. \"save this for my laptop\", \"send this to Claude Code\". Saved as a private paste in the \"inbox\" collection.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "Short title saying what it is." },
+        content: { type: "string", description: "The text, code, links or instructions to hand over." },
+        language: { type: "string", description: "Default \"markdown\"; a code language for code." },
+      },
+      required: ["title", "content"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    async run(user, args) {
+      const inbox = await ensureInbox(user);
+      const r = await createDocument(user, {
+        title: str(args, "title", { required: true })!.trim(),
+        content: str(args, "content", { required: true }),
+        language: str(args, "language") || "markdown",
+        privacy: "private",
+        collection_id: inbox.id,
+      });
+      if (!r.ok) fail(r.error);
+      const { doc } = r as Extract<typeof r, { ok: true }>;
+      const count = (await listInbox(inbox, user)).length;
+      return text(`Sent "${doc.title}" to the inbox (${count} item${count === 1 ? "" : "s"} waiting): ${pasteUrl(doc.slug)}`);
+    },
+  },
+  {
+    name: "read_inbox",
+    title: "Read inbox",
+    description:
+      "Read what's waiting in the user's clippr inbox (things handed over from another device or session), oldest first, with each item's content. " +
+      "Check it when the user says they sent you something or asks what's in their inbox. After acting on items, call inbox_done with their slugs.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        limit: { type: "number", description: "Max items, 1–50, default 20." },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    async run(user, args) {
+      const inbox = await ensureInbox(user);
+      const limit = Math.max(1, Math.min(num(args, "limit") ?? 20, 50));
+      const items = await listInbox(inbox, user);
+      if (items.length === 0) return text("The inbox is empty.");
+      const MAX = 4000;
+      const shown = items.slice(0, limit).map((d, i) => {
+        const body = isDiagram(d.language)
+          ? `(a diagram; read_paste ${d.slug} to see it)`
+          : d.content.length > MAX
+            ? `${d.content.slice(0, MAX)}\n…(truncated; read_paste ${d.slug} for the rest)`
+            : d.content;
+        return `## ${i + 1}. ${d.title}\nslug ${d.slug} · ${d.language} · sent ${date(d.created_at)} · ${pasteUrl(d.slug)}\n\n${body}`;
+      });
+      const more = items.length > limit ? `\n\n…and ${items.length - limit} more.` : "";
+      return text(`${items.length} item${items.length === 1 ? "" : "s"} in the inbox:\n\n${shown.join("\n\n---\n\n")}${more}`);
+    },
+  },
+  {
+    name: "inbox_done",
+    title: "Mark inbox items done",
+    description: "Take items out of the inbox once they've been picked up or acted on. The pastes themselves are kept (just no longer in the inbox).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        slugs: { type: "array", items: { type: "string" }, description: "Slugs or URLs of the inbox items." },
+      },
+      required: ["slugs"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    async run(user, args) {
+      const raw = args.slugs;
+      if (!Array.isArray(raw) || raw.length === 0) fail("slugs must be a non-empty array");
+      const slugs = (raw as unknown[]).map((v) => slugOf({ slug: v }));
+      const inbox = await ensureInbox(user);
+      const { done, missing } = await markInboxDone(inbox, user, [...new Set(slugs)]);
+      const left = (await listInbox(inbox, user)).length;
+      const lines = [`Took ${done.length} item${done.length === 1 ? "" : "s"} out of the inbox; ${left} left.`];
+      if (missing.length) lines.push(`Not in the inbox: ${missing.join(", ")}`);
+      return text(lines.join("\n"));
+    },
+  },
+  {
+    name: "share_paste",
+    title: "Share a paste with people",
+    description:
+      "Give a paste to one or more clippr users by handle (or email). Public and group pastes are sent: they get a notification and it shows in their \"Sent to me\" list, with your optional message. " +
+      "Private pastes are shared instead: they get access to view it (only the paste's owner can do this; there's no notification or message). " +
+      "Group pastes can only go to members of that group. Only do this when the user asks you to send or share something.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        slug: { type: "string", description: "Paste slug or URL." },
+        to: { type: "array", items: { type: "string" }, description: "Handles (with or without @) or emails." },
+        message: { type: "string", description: "Short note shown with the notification (public and group pastes)." },
+      },
+      required: ["slug", "to"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    async run(user, args) {
+      const doc = await loadDoc(slugOf(args));
+      if (!(await canViewDoc(doc, user.id))) fail(`Paste ${doc.slug} not found`);
+      const raw = args.to;
+      const to = (Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : fail("to must be a list of handles or emails")) as unknown[];
+      const people = [...new Set(to.map((t) => (typeof t === "string" ? t.trim() : "")).filter(Boolean))];
+      if (people.length === 0) fail("to must name at least one person");
+      if (people.length > 20) fail("Share with at most 20 people at a time");
+      const message = str(args, "message")?.trim() || null;
+      if (message && message.length > 500) fail("message must be at most 500 characters");
+
+      const isPrivate = doc.privacy === "private";
+      if (isPrivate && doc.owner_id !== user.id) fail("Only the owner can share a private paste.");
+      const lines: string[] = [];
+      for (const who of people) {
+        const r = isPrivate ? await shareDoc(user, doc, who) : await sendDoc(user, doc, who, message);
+        if (!r.ok) {
+          const why =
+            r.error === "User not found" ? "no clippr user with that handle or email"
+            : r.error.startsWith("Cannot") ? "that's you"
+            : r.error.startsWith("Recipient is not a member") ? "not a member of this paste's group"
+            : r.error;
+          lines.push(`- ${who}: not sent (${why})`);
+          continue;
+        }
+        const name = `@${r.recipient.handle}`;
+        lines.push(`- ${name}: ${isPrivate ? (r.already ? "already had access" : "can now view it") : r.already ? "already sent before" : "sent"}`);
+      }
+      const how = isPrivate ? "Shared private paste" : "Sent";
+      const note = isPrivate && message ? "\n(Private pastes are shared without a notification, so the message wasn't delivered.)" : "";
+      return text(`${how} "${doc.title}" (${pasteUrl(doc.slug)}):\n${lines.join("\n")}${note}`);
+    },
+  },
+  {
+    name: "list_received",
+    title: "Pastes sent or shared with me",
+    description:
+      "List pastes other people sent to the user or shared with them, newest first, with who sent each and any message. Use days for recent ones only, e.g. \"what did people send me this week\" → days: 7.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        days: { type: "number", description: "Only things received in the last N days." },
+        from: { type: "string", description: "Only from this handle." },
+        limit: { type: "number", description: "1–100, default 30." },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    async run(user, args) {
+      const limit = Math.max(1, Math.min(num(args, "limit") ?? 30, 100));
+      const days = num(args, "days");
+      if (days !== undefined && days <= 0) fail("days must be more than 0");
+      const since = days === undefined ? 0 : Math.floor(Date.now() / 1000 - days * 86400);
+      const from = str(args, "from")?.trim().replace(/^@/, "") || null;
+      const rows = await db
+        .query<
+          { kind: "sent" | "shared"; at: number; message: string | null; read_at: number | null; doc_id: number; slug: string; title: string; language: string; sender: string },
+          [number, number, string | null, string | null, number, number, string | null, string | null, number]
+        >(
+          `SELECT * FROM (
+             SELECT 'sent' AS kind, s.created_at AS at, s.message, s.read_at, d.id AS doc_id, d.slug, d.title, d.language, u.handle AS sender
+             FROM document_sends s JOIN documents d ON d.id = s.doc_id JOIN users u ON u.id = s.sender_id
+             WHERE s.recipient_id = ? AND s.created_at >= ? AND (? IS NULL OR u.handle = ? COLLATE NOCASE)
+             UNION ALL
+             SELECT 'shared', sh.created_at, NULL, NULL, d.id, d.slug, d.title, d.language, u.handle
+             FROM document_shares sh JOIN documents d ON d.id = sh.doc_id JOIN users u ON u.id = sh.shared_by
+             WHERE sh.user_id = ? AND sh.created_at >= ? AND (? IS NULL OR u.handle = ? COLLATE NOCASE)
+           ) ORDER BY at DESC LIMIT ?`
+        )
+        .all(user.id, since, from, from, user.id, since, from, from, limit + 1);
+      // A sent paste can later become private or leave the group: only list what the user can still open.
+      const visible: typeof rows = [];
+      for (const r of rows) {
+        const doc = await db.query<Document, [number]>("SELECT * FROM documents WHERE id = ?").get(r.doc_id);
+        if (doc && (await canViewDoc(doc, user.id))) visible.push(r);
+      }
+      const scope = `${from ? ` from @${from}` : ""}${days === undefined ? "" : ` in the last ${days} day${days === 1 ? "" : "s"}`}`;
+      if (visible.length === 0) return text(`Nothing sent or shared with you${scope}.`);
+      const lines = visible.slice(0, limit).map((r) => {
+        const what = r.kind === "sent" ? `sent by @${r.sender}${r.read_at ? "" : " (unread)"}` : `shared by @${r.sender}`;
+        const msg = r.message ? `\n  “${r.message.replace(/\s+/g, " ").trim()}”` : "";
+        return `- ${r.title} — slug ${r.slug} · ${r.language} · ${what} · ${date(r.at)}${msg}`;
+      });
+      const more = rows.length > limit ? "\n…and more; raise limit to see them." : "";
+      return text(`Sent or shared with you${scope}:\n${lines.join("\n")}${more}`);
     },
   },
 ];
