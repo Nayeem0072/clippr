@@ -4,6 +4,7 @@ import { useNavigate, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { sendsApi } from "../../api/sends";
 import { groupsApi } from "../../api/groups";
+import { commentsApi } from "../../api/comments";
 import { useToast } from "../ui/Toast";
 import { formatRelative } from "../../lib/utils";
 
@@ -163,6 +164,47 @@ export function NotificationBell() {
               </div>
             ) : (
               notifications.map((n) => {
+                if (n.type === "comment") {
+                  const what = n.reason === "mention" ? "mentioned you" : n.reason === "reply" ? "replied" : "commented";
+                  return (
+                    <button
+                      key={`comment-${n.id}`}
+                      onClick={() => {
+                        if (n.read_at === null) {
+                          commentsApi.markNotificationRead(n.id).then(() => {
+                            qc.invalidateQueries({ queryKey: ["unread-count"] });
+                            qc.invalidateQueries({ queryKey: ["notifications"] });
+                          });
+                        }
+                        navigate(`/docs/${n.doc_slug}#comment-${n.comment_id}`);
+                        setIsOpen(false);
+                      }}
+                      style={{
+                        display: "flex", alignItems: "flex-start", gap: 10,
+                        width: "100%", padding: "12px 16px",
+                        background: n.read_at === null ? "var(--color-blue-dim)" : "none",
+                        border: "none", borderBottom: "1px solid var(--color-border)",
+                        cursor: "pointer", textAlign: "left",
+                      }}
+                    >
+                      <div style={{
+                        width: 6, height: 6, borderRadius: "50%", flexShrink: 0, marginTop: 5,
+                        background: n.read_at === null ? "var(--color-blue)" : "transparent",
+                      }} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <p style={{ fontSize: 13, color: "var(--color-ink)", margin: "0 0 2px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          <span style={{ fontFamily: "monospace" }}>@{n.sender_handle}</span> {what} on {n.doc_title}
+                        </p>
+                        <p style={{ fontSize: 11, color: "var(--color-ink-3)", margin: 0 }}>{formatRelative(n.created_at)}</p>
+                        {n.message && (
+                          <p style={{ fontSize: 11, color: "var(--color-ink-2)", margin: "3px 0 0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            {n.message}
+                          </p>
+                        )}
+                      </div>
+                    </button>
+                  );
+                }
                 if (n.type === "document_send") {
                   return (
                     <button

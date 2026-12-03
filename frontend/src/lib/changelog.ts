@@ -19,6 +19,13 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-03",
     kind: "new",
+    title: "Comments",
+    description:
+      "Discuss a paste right under it: reply in threads, @mention people to notify them, and resolve threads when they're done. Write \"@claude …\" to leave Claude a request it can pick up, do, and reply to.",
+  },
+  {
+    date: "2026-12-03",
+    kind: "new",
     title: "Version history",
     description:
       "Every paste keeps its recent versions. Open History on a paste to see who changed what, line by line, and restore an older version. Claude can answer \"what changed since Monday?\" too.",

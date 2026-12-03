@@ -35,6 +35,19 @@ export type NotificationItem =
       group_slug: string;
       group_name: string;
       inviter_handle: string;
+    }
+  | {
+      id: number;
+      type: "comment";
+      read_at: number | null;
+      created_at: number;
+      /** Start of the comment. */
+      message: string | null;
+      doc_slug: string;
+      doc_title: string;
+      sender_handle: string;
+      reason: "comment" | "reply" | "mention";
+      comment_id: number;
     };
 
 export const sendsApi = {
