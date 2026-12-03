@@ -12,6 +12,7 @@ export const MEMORY_INSTRUCTIONS = `## Memory (clippr)
 Use the clippr MCP server as long-term memory.
 - At the start of a substantive task, call memory_index, then memory_index with the topic for the current project (e.g. "projects/<repo>") and read the relevant notes.
 - After meaningful work (a feature, fix, decision, research, plan), call save_memory with a concise Markdown note: what was done, why, key files/commands, next steps. Use the topic "projects/<repo or folder name>"; prefer update_memory when a note on the subject exists.
+- For team projects, also read the group's shared memory (memory_index with group) and save what the whole team should know there (save_memory with group). Keep personal things in my private vault.
 - Never save secrets. Only publish a paste (publish_paste) when I ask.`;
 
 const sectionTitle: React.CSSProperties = {

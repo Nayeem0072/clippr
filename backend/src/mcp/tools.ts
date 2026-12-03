@@ -19,7 +19,9 @@ import { getDecisionLog, listDecisionLogs, recordDecision, splitEntries } from "
 import { buildDiagramScene, DIAGRAM_COLORS, DIAGRAM_SHAPES, parseDiagramSpec } from "../lib/diagramBuild.js";
 import { DIAGRAM_LANGUAGE, diagramText, isDiagram } from "../lib/diagram.js";
 import {
+  ensureGroupVault,
   ensureVault,
+  listGroupVaults,
   listMemories,
   matchTopics,
   renderIndex,
@@ -157,46 +159,58 @@ export const TOOLS: Tool[] = [
       "Read the directory of your memory vault: saved memory notes grouped by topic, with links, dates, summaries and tags. Call it first when starting a substantive task. " +
       `A small vault (up to ${FULL_INDEX_MAX} notes) comes back in full; a larger one comes back as an overview of topics with note counts. ` +
       "Then call it with `topic` (e.g. the project you're working on, \"projects/clippr\" or just \"clippr\") to list that topic's notes, and read_paste the ones that matter. " +
-      "Topic matching ignores case, \"-\", \"_\" and spaces.",
+      "Topic matching ignores case, \"-\", \"_\" and spaces. " +
+      "Pass `group` to read a group's shared memory instead (team conventions, decisions and context any member's Claude saved); the personal index lists the group vaults you can read.",
     inputSchema: {
       type: "object",
       properties: {
         topic: { type: "string", description: "Only list notes under this topic (and its sub-topics), e.g. \"projects/clippr\" or \"clippr\"." },
+        group: { type: ["string", "number"], description: "Group slug, name or id: read that group's shared memory." },
       },
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true },
     async run(user, args) {
-      const vault = await ensureVault(user);
+      const group = args.group !== undefined && args.group !== null && args.group !== "" ? await resolveGroup(user, args.group) : null;
+      const vault = group ? await ensureGroupVault(user, group.id) : await ensureVault(user);
       const header =
+        (group ? `Shared memory of group ${group.name} (${group.slug}). Notes are visible to every member.\n` : "") +
         `Memory collection: "${vault.collection.name}" (id ${vault.collection.id}) — ${siteUrl()}/collections/${vault.collection.id}\n` +
         `Index paste: ${pasteUrl(vault.indexDoc.slug)}\n\n`;
-      const query = str(args, "topic")?.trim();
-
-      if (!query) {
-        const items = await listMemories(user, vault);
-        return text(header + (items.length <= FULL_INDEX_MAX ? vault.indexDoc.content : renderOverview(items)));
+      // Point at shared vaults from the personal index, so Claude knows they exist.
+      let footer = "";
+      if (!group) {
+        const shared = await listGroupVaults(user);
+        if (shared.length) {
+          footer = `\n\nGroup memory you can read (memory_index with group): ${shared.map((g) => `${g.name} (${g.slug}, ${g.notes} note${g.notes === 1 ? "" : "s"})`).join(", ")}.`;
+        }
       }
+      const query = str(args, "topic")?.trim();
+      const showAuthor = !!group;
 
       const items = await listMemories(user, vault);
+      if (!query) {
+        return text(header + (items.length <= FULL_INDEX_MAX ? vault.indexDoc.content : renderOverview(items)) + footer);
+      }
+
       const uncategorized = query.toLowerCase() === UNCATEGORIZED.toLowerCase();
       const topics = uncategorized ? [] : matchTopics(query, topicsOf(items));
       const notes = uncategorized ? items.filter((i) => !i.topic) : items.filter((i) => i.topic && topics.includes(i.topic));
       if (notes.length === 0) {
-        return text(`${header}No topic matches "${query}".\n\n${renderOverview(items)}`);
+        return text(`${header}No topic matches "${query}".\n\n${renderOverview(items)}${footer}`);
       }
       // Several unrelated topics (e.g. "email" in projects/ and work/): name the roots that matched.
       const roots = topics.filter((t) => !topics.some((o) => o !== t && t.toLowerCase().startsWith(`${o.toLowerCase()}/`)));
       const intro = roots.length > 1 ? `"${query}" matches several topics: ${roots.join(", ")}.\n\n` : "";
       const title = uncategorized ? UNCATEGORIZED : roots.length === 1 ? `Memory: ${roots[0]}` : `Memory: ${query}`;
-      return text(header + intro + renderIndex(notes, undefined, { title }));
+      return text(header + intro + renderIndex(notes, undefined, { title, showAuthor }) + footer);
     },
   },
   {
     name: "save_memory",
     title: "Save a memory note",
     description:
-      "Save a new Markdown note to the user's private memory vault (the \"memory\" collection in clippr) and add it to the memory index. Use after meaningful work: what was done, decisions and why, key file paths/commands, open questions and next steps. Write it so a future session can pick up from it. Never include secrets (passwords, API keys, tokens). If a note on the same subject already exists, use update_memory instead.",
+      "Save a new Markdown note to the user's private memory vault (the \"memory\" collection in clippr), or with `group` to that group's shared vault, and add it to the memory index. Use after meaningful work: what was done, decisions and why, key file paths/commands, open questions and next steps. Write it so a future session can pick up from it. Never include secrets (passwords, API keys, tokens). If a note on the same subject already exists, use update_memory instead.",
     inputSchema: {
       type: "object",
       properties: {
@@ -205,17 +219,23 @@ export const TOOLS: Tool[] = [
         topic: TOPIC_SCHEMA,
         tags: TAGS_SCHEMA,
         summary: { type: "string", description: "One line (≤300 chars) shown in the index." },
+        group: {
+          type: ["string", "number"],
+          description: "Save to this group's shared memory (slug, name or id) instead of your private vault. Only for knowledge the whole team should have; never personal details.",
+        },
       },
       required: ["title", "content", "topic"],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     async run(user, args) {
-      const r = await saveMemory(user, args);
+      const group = args.group !== undefined && args.group !== null && args.group !== "" ? await resolveGroup(user, args.group) : null;
+      const r = await saveMemory(user, args, { groupId: group?.id ?? null });
       if (!r.ok) fail(r.error);
       const { doc, topicAdjusted } = r as Extract<typeof r, { ok: true }>;
+      const where = group ? ` to ${group.name}'s shared memory` : "";
       return text(
-        `Saved memory "${doc.title}" (slug ${doc.slug}): ${pasteUrl(doc.slug)}\n${adjustedNote(topicAdjusted)}The memory index was updated.`
+        `Saved memory "${doc.title}"${where} (slug ${doc.slug}): ${pasteUrl(doc.slug)}\n${adjustedNote(topicAdjusted)}The memory index was updated.`
       );
     },
   },

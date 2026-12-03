@@ -19,6 +19,14 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-03",
     kind: "new",
+    title: "Group memory",
+    description:
+      "Each group can now have a shared memory vault. Claude saves team knowledge there (conventions, architecture, how-tos), and every member's Claude can read and update it. Your personal memory stays private.",
+    link: { to: "/groups", label: "Open Groups" },
+  },
+  {
+    date: "2026-12-03",
+    kind: "new",
     title: "Comments",
     description:
       "Discuss a paste right under it: reply in threads, @mention people to notify them, and resolve threads when they're done. Write \"@claude …\" to leave Claude a request it can pick up, do, and reply to.",

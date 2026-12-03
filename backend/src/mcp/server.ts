@@ -24,7 +24,7 @@ Memory:
 - After finishing meaningful work (a feature, a fix, research, a decision, a plan, something the user taught you), call save_memory with a concise Markdown note a future session could pick up from: what was done, why, key files/commands/links, and open questions or next steps. Pick a topic (use / to nest): for project work use "projects/<repo or folder name>", and reuse topics already in the vault. A topic that matches an existing one apart from case or punctuation is filed under the existing spelling.
 - If a note on the same subject already exists, prefer update_memory (e.g. append a dated "## Update" section) over a new note.
 - Don't save trivial exchanges, and never save secrets (passwords, API keys, tokens, private keys).
-- Memory notes are always private.
+- Memory notes are private unless saved to a group. Groups have shared memory: memory_index lists the group vaults the user can read. When working on something that belongs to one of the user's groups (a team project), also read memory_index with that group, and save knowledge the whole team should have (conventions, architecture, how-tos, outcomes) with save_memory's group. Keep personal preferences and anything private in the personal vault. update_memory works on group notes too.
 
 Decisions:
 - When the user settles something worth keeping (a design choice, trade-off or policy, with its reasons), call record_decision with the project, the decision, why, and the options considered. Use group for a team's shared log when the work belongs to one of their groups.

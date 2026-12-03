@@ -60,6 +60,7 @@ describe("runMigrations", () => {
       "013_decision_logs.sql",
       "014_document_revisions.sql",
       "015_document_comments.sql",
+      "016_group_memory.sql",
     ]);
     expect(await runMigrations(db, false)).toEqual([]);
   });
