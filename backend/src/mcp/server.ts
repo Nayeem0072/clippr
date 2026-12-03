@@ -26,6 +26,10 @@ Memory:
 - Don't save trivial exchanges, and never save secrets (passwords, API keys, tokens, private keys).
 - Memory notes are always private.
 
+Decisions:
+- When the user settles something worth keeping (a design choice, trade-off or policy, with its reasons), call record_decision with the project, the decision, why, and the options considered. Use group for a team's shared log when the work belongs to one of their groups.
+- Before re-deciding something, or when asked "why did we…?", check list_decisions for that project.
+
 Other pastes:
 - search, read_paste, list_collections and list_collection reach every paste and collection the user can see.
 - The inbox hands things between the user's devices and sessions. When the user asks to save something "for later", "for my laptop" or "for Claude Code", use send_to_inbox. When they say they sent you something, or ask what's waiting, use read_inbox, then inbox_done for the items you handled.

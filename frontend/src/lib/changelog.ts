@@ -19,6 +19,13 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-03",
     kind: "new",
+    title: "Decision logs",
+    description:
+      "Claude keeps a log of what you decided and why, one paste per project, newest first. Keep it private or share it with a group, and ask Claude \"why did we choose X?\" later.",
+  },
+  {
+    date: "2026-12-03",
+    kind: "new",
     title: "What's new",
     description: "This page: every feature we ship, newest first.",
   },
