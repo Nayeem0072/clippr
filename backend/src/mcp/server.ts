@@ -37,6 +37,7 @@ Other pastes:
 - share_paste gives a paste to other clippr users (only when the user asks); list_received shows what others sent or shared with the user.
 - publish_paste creates a PUBLIC paste by default: only publish when the user asks, and give them the link.
 - update_paste edits a paste the user may edit; pass expected_updated_at from read_paste.
+- paste_history and diff_paste show how a paste changed over time (e.g. "what changed since Monday?" → diff_paste with since); restore_paste_version undoes changes, only when the user asks.
 - Checklists (language "checklist") are the user's to-do lists. When you finish a task that is on one the user pointed you to, tick it with check_items; add follow-up tasks with add_checklist_items. Don't rewrite a checklist with update_paste just to tick items.`;
 
 type JsonRpcId = string | number | null;

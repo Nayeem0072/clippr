@@ -7,6 +7,7 @@ import { canCheckDoc, canEditDoc, canViewDoc } from "../lib/docAccess.js";
 import { canFileInCollection, canViewCollection, getCollection } from "../lib/collections.js";
 import { isChecklist, parseChecklist, serializeChecklist } from "../lib/checklist.js";
 import { NEXT_VERSION, createDocument, publicDoc, updateDocument } from "../lib/documentWrites.js";
+import { diffVersions, ensureBaseline, getRevision, listRevisions, previousRevision, recordRevision } from "../lib/revisions.js";
 import type { Variables, AuthUser, Document } from "../types/index.js";
 
 type Vars = Variables & { user: AuthUser | null };
@@ -175,13 +176,77 @@ app.post("/:slug/check", requireAuth, async (c) => {
 
   if (items[index].checked !== checked) {
     items[index] = { ...items[index], checked };
+    await ensureBaseline(doc);
     await db
       .prepare(`UPDATE documents SET content = ?, updated_at = ${NEXT_VERSION} WHERE id = ?`)
       .run(serializeChecklist(items), doc.id);
+    await recordRevision(doc.id, me.id);
   }
 
   const updated = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(slug);
   return c.json({ doc: { ...publicDoc(updated!), can_check: true } });
+});
+
+// GET /api/documents/:slug/revisions — version history, newest first (anyone who can view it).
+app.get("/:slug/revisions", optionalAuth, async (c) => {
+  const me = c.var.user;
+  const doc = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(c.req.param("slug"));
+  if (!doc) return c.json({ error: "Not found" }, 404);
+  if (!(await canViewDoc(doc, me?.id ?? null))) return c.json({ error: "Forbidden" }, 403);
+  const revisions = (await listRevisions(doc.id)).map((r) => ({
+    version: r.version,
+    title: r.title,
+    created_at: r.created_at,
+    size: r.size,
+    editor: r.editor_handle ? { handle: r.editor_handle, display_name: r.editor_name } : null,
+    current: r.version === doc.updated_at,
+  }));
+  return c.json({ revisions, current_version: doc.updated_at, can_restore: await canEditDoc(doc, me?.id ?? null) });
+});
+
+// GET /api/documents/:slug/revisions/:version[?against=<version>] — one version's content and a
+// line diff from `against` (default: the version before it) to it.
+app.get("/:slug/revisions/:version", optionalAuth, async (c) => {
+  const me = c.var.user;
+  const doc = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(c.req.param("slug"));
+  if (!doc) return c.json({ error: "Not found" }, 404);
+  if (!(await canViewDoc(doc, me?.id ?? null))) return c.json({ error: "Forbidden" }, 403);
+  const version = Number(c.req.param("version"));
+  const rev = Number.isInteger(version) ? await getRevision(doc.id, version) : null;
+  if (!rev) return c.json({ error: "Version not found" }, 404);
+
+  const againstRaw = c.req.query("against");
+  let base;
+  if (againstRaw !== undefined) {
+    const against = Number(againstRaw);
+    base = Number.isInteger(against) ? await getRevision(doc.id, against) : null;
+    if (!base) return c.json({ error: "Version to compare against not found" }, 404);
+  } else {
+    base = await previousRevision(doc.id, rev.version);
+  }
+  return c.json({
+    revision: { version: rev.version, title: rev.title, content: rev.content, language: rev.language, created_at: rev.created_at },
+    against: base ? base.version : null,
+    diff: diffVersions(base, rev),
+  });
+});
+
+// POST /api/documents/:slug/revisions/:version/restore { expected_updated_at? } — make an old
+// version current again (as a new version, so the restore itself can be undone). Editors only;
+// it goes through updateDocument, so the same rules and 409 check apply.
+app.post("/:slug/revisions/:version/restore", requireAuth, async (c) => {
+  const me = c.var.user!;
+  const slug = c.req.param("slug");
+  const doc = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(slug);
+  if (!doc) return c.json({ error: "Not found" }, 404);
+  if (!(await canViewDoc(doc, me.id))) return c.json({ error: "Forbidden" }, 403);
+  const version = Number(c.req.param("version"));
+  const rev = Number.isInteger(version) ? await getRevision(doc.id, version) : null;
+  if (!rev) return c.json({ error: "Version not found" }, 404);
+  const body = await c.req.json().catch(() => ({}));
+  const r = await updateDocument(me, slug, { title: rev.title, content: rev.content, expected_updated_at: body?.expected_updated_at }, { separateRevision: true });
+  if (!r.ok) return c.json(r.doc ? { error: r.error, doc: publicDoc(r.doc) } : { error: r.error }, r.status);
+  return c.json({ doc: publicDoc(r.doc) });
 });
 
 // PUT /api/documents/:slug/collection { collection_id: number | null } — move a paste into a

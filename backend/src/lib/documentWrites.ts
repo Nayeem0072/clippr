@@ -5,6 +5,7 @@ import { canCheckDoc, canEditDoc } from "./docAccess.js";
 import { canFileInCollection, getCollection, stillFits } from "./collections.js";
 import { isDiagram, sanitizePreviewSvg, validateDiagram } from "./diagram.js";
 import { isChecklist, parseChecklist, serializeChecklist, validateChecklist, type ChecklistItem } from "./checklist.js";
+import { ensureBaseline, recordRevision } from "./revisions.js";
 import type { AuthUser, Document } from "../types/index.js";
 
 /**
@@ -104,6 +105,7 @@ export async function createDocument(
   ).run(slug, title ?? "Untitled", storedContent, language, highlighted_html, searchText, previewSvg, privacy, privacy === "group" ? group_id : null, me.id, collectionId);
 
   const doc = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(slug);
+  await recordRevision(doc!.id, me.id);
   return { ok: true, doc: doc! };
 }
 
@@ -120,7 +122,8 @@ export type UpdateInput = {
 export async function updateDocument(
   me: AuthUser,
   slug: string,
-  input: UpdateInput
+  input: UpdateInput,
+  opts: { separateRevision?: boolean } = {}
 ): Promise<{ ok: true; doc: Document } | WriteError> {
   const doc = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(slug);
   if (!doc) return { ok: false, status: 404, error: "Not found" };
@@ -223,7 +226,10 @@ export async function updateDocument(
   if (updates.length === 0) return { ok: false, status: 400, error: "Nothing to update" };
   updates.push(`updated_at = ${NEXT_VERSION}`);
 
+  const touchesHistory = title !== undefined || content !== undefined;
+  if (touchesHistory) await ensureBaseline(doc);
   await db.prepare(`UPDATE documents SET ${updates.join(", ")} WHERE slug = ?`).run(...values, slug);
+  if (touchesHistory) await recordRevision(doc.id, me.id, { fold: !opts.separateRevision });
 
   const updated = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(slug);
   return { ok: true, doc: updated! };
@@ -254,10 +260,12 @@ export async function changeChecklist(
     if (!check.ok) return { ok: false, status: 400, error: check.error };
     if (check.content === doc.content) return { ok: true, doc, items: check.items, changed: false };
 
+    await ensureBaseline(doc);
     const res = await db
       .prepare(`UPDATE documents SET content = ?, search_text = ?, updated_at = ${NEXT_VERSION} WHERE id = ? AND updated_at = ?`)
       .run(check.content, check.text, doc.id, doc.updated_at);
     if (res.changes === 0) continue; // saved elsewhere in the meantime: re-apply to the new version
+    await recordRevision(doc.id, me.id);
 
     const updated = await db.query<Document, [number]>("SELECT * FROM documents WHERE id = ?").get(doc.id);
     return { ok: true, doc: updated!, items: check.items, changed: true };
