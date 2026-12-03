@@ -1,10 +1,10 @@
 import { db } from "../db/client.js";
 import { generateSlug } from "./slug.js";
 import { highlightCode } from "./highlight.js";
-import { canEditDoc } from "./docAccess.js";
+import { canCheckDoc, canEditDoc } from "./docAccess.js";
 import { canFileInCollection, getCollection, stillFits } from "./collections.js";
 import { isDiagram, sanitizePreviewSvg, validateDiagram } from "./diagram.js";
-import { isChecklist, validateChecklist } from "./checklist.js";
+import { isChecklist, parseChecklist, serializeChecklist, validateChecklist, type ChecklistItem } from "./checklist.js";
 import type { AuthUser, Document } from "../types/index.js";
 
 /**
@@ -227,4 +227,40 @@ export async function updateDocument(
 
   const updated = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(slug);
   return { ok: true, doc: updated! };
+}
+
+export type ChecklistChange = (items: ChecklistItem[]) => { ok: true; items: ChecklistItem[] } | { ok: false; error: string };
+
+/**
+ * Change a checklist's items in place (tick, untick, add) without a whole-paste edit. Works on
+ * the latest content: if someone else saved in between, the change is re-applied to their
+ * version rather than overwriting it. Allowed for whoever may tick items (canCheckDoc).
+ */
+export async function changeChecklist(
+  me: AuthUser,
+  slug: string,
+  change: ChecklistChange
+): Promise<{ ok: true; doc: Document; items: ChecklistItem[]; changed: boolean } | WriteError> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const doc = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(slug);
+    if (!doc) return { ok: false, status: 404, error: "Not found" };
+    if (!isChecklist(doc.language)) return { ok: false, status: 400, error: "This paste isn't a checklist" };
+    if (!(await canCheckDoc(doc, me.id))) return { ok: false, status: 403, error: "Forbidden" };
+
+    const current = parseChecklist(doc.content) ?? [];
+    const r = change(current.map((i) => ({ ...i })));
+    if (!r.ok) return { ok: false, status: 400, error: r.error };
+    const check = validateChecklist(serializeChecklist(r.items));
+    if (!check.ok) return { ok: false, status: 400, error: check.error };
+    if (check.content === doc.content) return { ok: true, doc, items: check.items, changed: false };
+
+    const res = await db
+      .prepare(`UPDATE documents SET content = ?, search_text = ?, updated_at = ${NEXT_VERSION} WHERE id = ? AND updated_at = ?`)
+      .run(check.content, check.text, doc.id, doc.updated_at);
+    if (res.changes === 0) continue; // saved elsewhere in the meantime: re-apply to the new version
+
+    const updated = await db.query<Document, [number]>("SELECT * FROM documents WHERE id = ?").get(doc.id);
+    return { ok: true, doc: updated!, items: check.items, changed: true };
+  }
+  return { ok: false, status: 409, error: "This checklist keeps changing; try again" };
 }

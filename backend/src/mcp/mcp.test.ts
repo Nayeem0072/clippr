@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from "bun:test";
-import { call, rpc, signupWithToken, slugFrom, tool, uid } from "../test/helpers.js";
+import { call, rpc, signupWithToken, slugFrom, tool, uid, type Json } from "../test/helpers.js";
 import { canonicalTopic, matchTopics, renderIndex, renderOverview, topicKey, type MemoryListItem } from "../lib/memory.js";
 import { FULL_INDEX_MAX } from "./tools.js";
 
@@ -61,7 +61,7 @@ describe("MCP transport", () => {
   it("lists the tools with input schemas", async () => {
     const r = await rpc(alice.pat, "tools/list");
     const names = r.data.result.tools.map((t: any) => t.name);
-    for (const n of ["memory_index", "save_memory", "update_memory", "search", "read_paste", "list_collections", "list_collection", "publish_paste", "update_paste"]) {
+    for (const n of ["memory_index", "save_memory", "update_memory", "search", "read_paste", "list_collections", "list_collection", "publish_paste", "update_paste", "check_items", "add_checklist_items"]) {
       expect(names).toContain(n);
     }
     for (const t of r.data.result.tools) expect(t.inputSchema.type).toBe("object");
@@ -430,6 +430,92 @@ describe("paste tools", () => {
   it("lists recent pastes", async () => {
     const r = await tool(alice.pat, "list_recent_pastes", { limit: 3 });
     expect(r.text.split("\n")).toHaveLength(3);
+  });
+});
+
+describe("checklist tools", () => {
+  const list = "- [ ] Write tests\n- [ ] Rate-limit forwarding per account\n- [ ] Rate-limit logins\n- [x] Ship it";
+  const newList = async (token: string, extra: Json = {}) =>
+    (await call("POST", "/api/documents", { title: "Todo", content: list, language: "checklist", privacy: "private", ...extra }, token)).data.slug as string;
+  const content = async (slug: string, token: string) => (await call("GET", `/api/documents/${slug}`, undefined, token)).data.doc;
+
+  it("ticks items by number and by text, and reports progress", async () => {
+    const slug = await newList(alice.token);
+    const r = await tool(alice.pat, "check_items", { slug, items: [1, "forwarding"] });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain("Ticked 2 items");
+    expect(r.text).toContain("3 of 4 done");
+    expect(r.text).toContain("2. [x] Rate-limit forwarding per account");
+    const doc = await content(slug, alice.token);
+    expect(doc.content).toBe("- [x] Write tests\n- [x] Rate-limit forwarding per account\n- [ ] Rate-limit logins\n- [x] Ship it");
+
+    const un = await tool(alice.pat, "check_items", { slug, items: ["SHIP IT"], checked: false });
+    expect(un.text).toContain("Unticked 1 item");
+    expect((await content(slug, alice.token)).content).toContain("- [ ] Ship it");
+  });
+
+  it("refuses ambiguous or unknown items without changing anything", async () => {
+    const slug = await newList(alice.token);
+    const before = (await content(slug, alice.token)).updated_at;
+    const amb = await tool(alice.pat, "check_items", { slug, items: [1, "rate-limit"] });
+    expect(amb.isError).toBe(true);
+    expect(amb.text).toContain("matches several items");
+    expect((await tool(alice.pat, "check_items", { slug, items: [9] })).text).toContain("no item 9");
+    expect((await tool(alice.pat, "check_items", { slug, items: ["nothing like it"] })).isError).toBe(true);
+    expect((await tool(alice.pat, "check_items", { slug, items: [] })).isError).toBe(true);
+    const doc = await content(slug, alice.token);
+    expect(doc.updated_at).toBe(before);
+    expect(doc.content).toBe(list);
+  });
+
+  it("ticking an already-ticked item doesn't bump the version", async () => {
+    const slug = await newList(alice.token);
+    const before = (await content(slug, alice.token)).updated_at;
+    expect((await tool(alice.pat, "check_items", { slug, items: ["Ship it"] })).isError).toBe(false);
+    expect((await content(slug, alice.token)).updated_at).toBe(before);
+  });
+
+  it("adds items to the end and makes them searchable", async () => {
+    const slug = await newList(alice.token);
+    const word = `walrus${uid()}`;
+    const r = await tool(alice.pat, "add_checklist_items", { slug, items: [`Feed the ${word}`, "  Clean   up  "] });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain("Added 2 items");
+    expect(r.text).toContain("1 of 6 done");
+    expect((await content(slug, alice.token)).content.endsWith(`- [ ] Feed the ${word}\n- [ ] Clean up`)).toBe(true);
+    expect((await tool(alice.pat, "search", { query: word })).text).toContain("1 result");
+
+    expect((await tool(alice.pat, "add_checklist_items", { slug, items: ["  "] })).isError).toBe(true);
+    expect((await tool(alice.pat, "add_checklist_items", { slug, items: ["x".repeat(501)] })).isError).toBe(true);
+  });
+
+  it("only works on checklists the user may change", async () => {
+    const slug = await newList(alice.token);
+    const hidden = await tool(bob.pat, "check_items", { slug, items: [1] });
+    expect(hidden.isError).toBe(true);
+    expect(hidden.text).toContain("not found");
+
+    const pub = await newList(alice.token, { privacy: "public" });
+    expect((await tool(bob.pat, "check_items", { slug: pub, items: [1] })).text).toContain("can't change");
+    expect((await tool(bob.pat, "add_checklist_items", { slug: pub, items: ["x"] })).text).toContain("can't change");
+
+    const md = await call("POST", "/api/documents", { title: "Notes", content: "- [ ] looks like a list" }, alice.token);
+    expect((await tool(alice.pat, "check_items", { slug: md.data.slug, items: [1] })).text).toContain("isn't a checklist");
+  });
+
+  it("group members can tick a group checklist", async () => {
+    const gslug = `todo-${uid()}`;
+    const g = await call("POST", "/api/groups", { name: "Todo", slug: gslug }, alice.token);
+    const inv = await call("POST", `/api/groups/${gslug}/invites`, {}, alice.token);
+    expect((await call("POST", `/api/groups/join/${inv.data.code}`, undefined, bob.token)).status).toBe(200);
+    const slug = await newList(alice.token, { privacy: "group", group_id: g.data.group.id });
+    expect((await tool(bob.pat, "check_items", { slug, items: ["write tests"] })).isError).toBe(false);
+    expect((await content(slug, alice.token)).content).toContain("- [x] Write tests");
+  });
+
+  it("read_paste shows checklist progress", async () => {
+    const slug = await newList(alice.token);
+    expect((await tool(alice.pat, "read_paste", { slug })).text).toContain("Checklist: 1 of 4 done");
   });
 });
 
