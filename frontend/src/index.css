@@ -1806,3 +1806,5 @@
 @media (max-width: 768px) {
   .comment-replies { margin-left: 4px; padding-left: 10px; }
 }
+.comment-actions button.comment-ask-claude { color: var(--color-blue); font-weight: 600; }
+.comment-actions button.comment-ask-claude:hover { text-decoration: underline; }

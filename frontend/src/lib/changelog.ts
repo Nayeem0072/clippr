@@ -19,6 +19,13 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-03",
     kind: "improved",
+    title: "Ask Claude from a comment",
+    description:
+      "An \"Ask Claude\" button on @claude comments opens Claude with the request ready to send, using your own Claude. Claude also mentions open requests when you next start working with it.",
+  },
+  {
+    date: "2026-12-03",
+    kind: "improved",
     title: "Homepage: Clippr works with Claude",
     description:
       "The homepage now shows what Clippr can do with Claude: connect it to Claude.ai or Claude Code, give Claude a memory, and leave @claude requests in comments.",
