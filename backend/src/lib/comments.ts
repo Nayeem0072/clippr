@@ -6,8 +6,10 @@ import type { AuthUser, Document } from "../types/index.js";
  * Comments on pastes, shared by the REST routes and the MCP tools.
  * - Anyone signed in who can view a paste can comment on it.
  * - Threads are one level deep: replying to a reply attaches to its thread.
- * - Resolving is per thread (stored on the top-level comment). The comment's author and the
- *   paste's editors (canEditDoc) may resolve; authors edit their own; authors and editors delete.
+ * - Authors edit their own comments; authors and the paste's editors (canEditDoc) delete.
+ * - There is no resolving: an @claude request counts as answered once Claude has replied after it
+ *   in the same thread (see isAnswered). resolved_at / resolved_by are legacy columns from the
+ *   old resolve feature; a thread resolved after a request was made still counts as answered.
  * - "@claude" in a comment marks it as a request for Claude (mentions_claude); other @handles
  *   notify those people if they can view the paste.
  */
@@ -105,11 +107,6 @@ export async function addComment(
     .run(doc.id, user.id, parentId, v.body, input.via ?? "web", mentionsClaude(v.body) ? 1 : 0);
   const id = Number(res.lastInsertRowid);
 
-  // A reply reopens a resolved thread: someone has more to say.
-  if (parent?.resolved_at) {
-    await db.prepare("UPDATE document_comments SET resolved_at = NULL, resolved_by = NULL WHERE id = ?").run(parent.id);
-  }
-
   await notify(user, doc, id, v.body, parent, input.via ?? "web");
   return { ok: true, comment: (await getComment(id))! };
 }
@@ -181,19 +178,15 @@ export async function editComment(user: AuthUser, id: number, body: unknown): Pr
   return { ok: true, comment: (await getComment(id))! };
 }
 
-/** Resolve or reopen the thread a comment belongs to. */
-export async function resolveThread(user: AuthUser, id: number, resolved: boolean): Promise<{ ok: true; comment: CommentView } | Fail> {
-  const found = await loadComment(user, id);
-  if (!found.ok) return found;
-  const root = await threadRoot(found.comment);
-  const allowed = root.author_id === user.id || found.comment.author_id === user.id || (await canEditDoc(found.doc, user.id));
-  if (!allowed) return { ok: false, status: 403, error: "Only the author or people who can edit the paste can resolve comments" };
-  if (resolved) {
-    await db.prepare("UPDATE document_comments SET resolved_at = unixepoch(), resolved_by = ? WHERE id = ?").run(user.id, root.id);
-  } else {
-    await db.prepare("UPDATE document_comments SET resolved_at = NULL, resolved_by = NULL WHERE id = ?").run(root.id);
-  }
-  return { ok: true, comment: (await getComment(root.id))! };
+/**
+ * An @claude request is answered once Claude has posted in its thread after it. (Legacy: a thread
+ * resolved with the old resolve feature after the request was made also counts.)
+ */
+export function isAnswered(c: Comment, thread: Comment[]): boolean {
+  const rootId = c.parent_id ?? c.id;
+  const root = thread.find((x) => x.id === rootId);
+  if (root?.resolved_at && root.resolved_at >= c.created_at) return true;
+  return thread.some((x) => (x.id === rootId || x.parent_id === rootId) && x.via === "claude" && x.id > c.id);
 }
 
 export async function deleteComment(user: AuthUser, id: number): Promise<{ ok: true } | Fail> {
@@ -209,7 +202,7 @@ export async function deleteComment(user: AuthUser, id: number): Promise<{ ok: t
 export type ClaudeRequest = CommentView & { doc_slug: string; doc_title: string };
 
 /**
- * Open requests for Claude: comments mentioning @claude in unresolved threads, on pastes the
+ * Open requests for Claude: comments mentioning @claude that Claude hasn't replied to yet, on pastes the
  * user can edit (their own, and group pastes in their groups), oldest first.
  */
 export async function claudeRequests(user: AuthUser, since = 0): Promise<ClaudeRequest[]> {
@@ -222,7 +215,10 @@ export async function claudeRequests(user: AuthUser, since = 0): Promise<ClaudeR
        JOIN documents d ON d.id = c.doc_id
        LEFT JOIN document_comments root ON root.id = c.parent_id
        WHERE c.mentions_claude = 1
-         AND c.resolved_at IS NULL AND (root.id IS NULL OR root.resolved_at IS NULL)
+         AND COALESCE(root.resolved_at, c.resolved_at, 0) < c.created_at
+         AND NOT EXISTS (
+           SELECT 1 FROM document_comments x
+           WHERE x.via = 'claude' AND x.id > c.id AND (x.id = COALESCE(c.parent_id, c.id) OR x.parent_id = COALESCE(c.parent_id, c.id)))
          AND c.created_at >= ?
          AND (d.owner_id = ?
               OR (d.privacy = 'group' AND d.group_id IN (SELECT group_id FROM group_members WHERE user_id = ?)))
@@ -257,7 +253,7 @@ export async function pendingRequestsNote(user: AuthUser, max = 5): Promise<stri
     parts.push(
       `@claude requests the user left in clippr comments (${mine.length}):\n${list(mine)}\n` +
         "The user wrote these and expects a reply in the comment thread. Handle them without asking first: read each thread with list_comments, do what it asks within clippr, " +
-        "reply with add_comment (reply_to the comment) and resolve_comment, then tell the user in one line what you did. Still check with them before anything destructive or outside clippr. " +
+        "reply with add_comment (reply_to the comment), then tell the user in one line what you did. Still check with them before anything destructive or outside clippr. " +
         "If they've just asked you for something else, do that first."
     );
   }

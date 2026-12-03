@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll } from "bun:test";
 import { call, signupWithToken, tool, uid, type Json } from "../test/helpers.js";
 import { mentionedHandles, mentionsClaude } from "./comments.js";
+import { db } from "../db/client.js";
 
 describe("mention parsing", () => {
   it("finds @claude as a word only", () => {
@@ -76,7 +77,7 @@ describe("comments (REST)", () => {
     expect((await post(slug, ben.token, { body: "now I can" })).status).toBe(201);
   });
 
-  it("edit is author-only; resolve and delete are author or editors", async () => {
+  it("edit is author-only; delete is author or editors; there is no resolving", async () => {
     const slug = await paste(ann.token);
     const c = (await post(slug, ben.token, { body: "typo" })).data.comment;
     expect((await call("PATCH", `/api/comments/${c.id}`, { body: "fixed" }, cat.token)).status).toBe(403);
@@ -85,19 +86,8 @@ describe("comments (REST)", () => {
     expect(e.data.comment).toMatchObject({ body: "fixed @claude", mentions_claude: 1 });
     expect(e.data.comment.edited_at).not.toBeNull();
 
-    expect((await call("POST", `/api/comments/${c.id}/resolve`, {}, cat.token)).status).toBe(403);
-    const res = await call("POST", `/api/comments/${c.id}/resolve`, {}, ann.token);
-    expect(res.data.comment.resolved_at).not.toBeNull();
-    expect(res.data.comment.resolver_handle).toBe(h(ann));
-    // a reply reopens the thread
-    await post(slug, cat.token, { body: "one more thing", parent_id: c.id });
-    expect((await comments(slug, ann.token)).data.comments[0].resolved_at).toBeNull();
-    // resolving through a reply resolves the thread
-    const reply = (await comments(slug, ann.token)).data.comments[1];
-    await call("POST", `/api/comments/${reply.id}/resolve`, {}, ann.token);
-    expect((await comments(slug, ann.token)).data.comments[0].resolved_at).not.toBeNull();
-    await call("POST", `/api/comments/${c.id}/resolve`, { resolved: false }, ben.token);
-    expect((await comments(slug, ann.token)).data.comments[0].resolved_at).toBeNull();
+    expect((await call("POST", `/api/comments/${c.id}/resolve`, {}, ann.token)).status).toBe(404);
+    expect("resolved_at" in (await comments(slug, ann.token)).data.comments[0]).toBe(false);
 
     expect((await call("DELETE", `/api/comments/${c.id}`, undefined, cat.token)).status).toBe(403);
     expect((await call("DELETE", `/api/comments/${c.id}`, undefined, ann.token)).status).toBe(200);
@@ -162,7 +152,6 @@ describe("comments (REST)", () => {
     // a comment the user writes themselves still doesn't notify them
     const own = (await post(slug, ann.token, { body: "thanks", parent_id: req.id })).data.comment;
     expect((await notifications(ann.token)).find((x: Json) => x.comment_id === own.id)).toBeUndefined();
-    await call("POST", `/api/comments/${req.id}/resolve`, {}, ann.token); // keep later request counts clean
   });
 
   it("@claude is a reserved handle", async () => {
@@ -171,7 +160,7 @@ describe("comments (REST)", () => {
 });
 
 describe("comments (MCP)", () => {
-  it("finds @claude requests on pastes the user can edit, replies and resolves", async () => {
+  it("finds @claude requests on pastes the user can edit; Claude's reply answers them", async () => {
     const gslug = `cm-${uid()}`;
     const g = await call("POST", "/api/groups", { name: "Comments", slug: gslug }, ann.token);
     const inv = await call("POST", `/api/groups/${gslug}/invites`, { max_uses: 1 }, ann.token);
@@ -199,24 +188,44 @@ describe("comments (MCP)", () => {
     expect(listed[1]).toMatchObject({ via: "claude", parent_id: req.id });
     expect((await notifications(ben.token)).some((n: Json) => n.comment_id === listed[1].id && n.reason === "reply")).toBe(true);
 
-    expect((await tool(ann.pat, "resolve_comment", { id: req.id })).text).toContain(`Resolved thread ${req.id}`);
-    expect((await tool(ann.pat, "list_comments", { for_claude: true })).text).toContain("1 open @claude request:");
+    // Claude's reply answered the request
+    expect((await tool(ann.pat, "list_comments", { for_claude: true })).text).toContain("open @claude request");
+    expect((await tool(ann.pat, "list_comments", { for_claude: true })).text).not.toContain("DKIM rotation");
+    expect((await comments(team, ann.token)).data.comments[0]).toMatchObject({ mentions_claude: true, answered: true });
 
     const thread = await tool(ben.pat, "list_comments", { slug: team });
-    expect(thread.text).toContain("No open comments");
-    expect(thread.text).toContain("1 resolved");
-    const all = await tool(ben.pat, "list_comments", { slug: team, include_resolved: true });
-    expect(all.text).toContain(`[${req.id}] @${h(ben)}`);
-    expect(all.text).toContain("(via Claude)");
-    expect(all.text).toContain(`(resolved by @${h(ann)})`);
+    expect(thread.text).toContain(`[${req.id}] @${h(ben)}`);
+    expect(thread.text).toContain("@claude request (answered)");
+    expect(thread.text).toContain("(via Claude)");
+
+    // a follow-up @claude in the same thread is a new open request
+    const follow = (await post(team, ben.token, { body: "@claude also add SPF flattening", parent_id: req.id })).data.comment;
+    const open = await tool(ann.pat, "list_comments", { for_claude: true });
+    expect(open.text).toContain(`comment ${follow.id} on "Mail tasks"`);
+    expect(open.text).toContain(`reply in thread ${req.id}`);
+    expect((await tool(ben.pat, "list_comments", { slug: team })).text).toContain("@claude request (open)");
+    await tool(ann.pat, "add_comment", { slug: team, body: "Added.", reply_to: follow.id });
+    expect((await tool(ann.pat, "list_comments", { for_claude: true })).text).not.toContain("SPF flattening");
 
     // outsiders
     expect((await tool(cat.pat, "list_comments", { slug: team })).isError).toBe(true);
     expect((await tool(cat.pat, "add_comment", { slug: team, body: "hi" })).isError).toBe(true);
-    expect((await tool(cat.pat, "resolve_comment", { id: req.id })).isError).toBe(true);
     expect((await tool(ann.pat, "list_comments", {})).isError).toBe(true);
     // a request on cat's own paste is cat's, whoever wrote it
     expect((await tool(cat.pat, "list_comments", { for_claude: true, days: 1 })).text).toContain("@claude not yours");
     expect((await tool(cat.pat, "list_comments", { for_claude: true, days: 0 })).isError).toBe(true);
+  });
+
+  it("requests in threads resolved before resolving was removed stay answered", async () => {
+    const slug = await paste(ben.token, { title: "Legacy" });
+    const old = (await post(slug, ben.token, { body: "@claude old request" })).data.comment;
+    await db.prepare("UPDATE document_comments SET resolved_at = created_at + 1 WHERE id = ?").run(old.id);
+    expect((await tool(ben.pat, "list_comments", { for_claude: true })).text).not.toContain("old request");
+    expect((await comments(slug, ben.token)).data.comments[0].answered).toBe(true);
+    // a request written after that resolution is open
+    const later = (await post(slug, ben.token, { body: "@claude new one", parent_id: old.id })).data.comment;
+    await db.prepare("UPDATE document_comments SET created_at = created_at + 10 WHERE id = ?").run(later.id);
+    expect((await tool(ben.pat, "list_comments", { for_claude: true })).text).toContain("new one");
+    await tool(ben.pat, "add_comment", { slug, body: "ok", reply_to: later.id });
   });
 });

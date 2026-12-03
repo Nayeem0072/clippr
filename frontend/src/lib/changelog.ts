@@ -19,6 +19,13 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-03",
     kind: "improved",
+    title: "Simpler comments",
+    description:
+      "Long comments show a three-line preview; click one to read it all. Threads no longer need resolving: every comment stays visible, and @claude requests show \"Claude replied\" once Claude has answered.",
+  },
+  {
+    date: "2026-12-03",
+    kind: "improved",
     title: "Reply notifications",
     description:
       "Get a notification whenever someone replies in a comment thread you've written in, including when Claude replies to your @claude request. It takes you straight to the reply.",

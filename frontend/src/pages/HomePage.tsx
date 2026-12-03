@@ -234,7 +234,6 @@ export default function HomePage() {
               <span className="home-comment-reply">
                 <span className="home-comment-via">via Claude</span>
                 <span>Added it to the list.</span>
-                <span className="home-comment-resolved"><Check />Resolved</span>
               </span>
             </div>
           </Tile>

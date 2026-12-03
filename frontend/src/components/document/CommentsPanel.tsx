@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { commentsApi, type PasteComment } from "../../api/comments";
@@ -21,6 +21,64 @@ function renderBody(body: string) {
   }
   parts.push(body.slice(last));
   return parts;
+}
+
+/**
+ * A comment's text, cut to a 3-line preview when it's longer; clicking (or Enter) shows all of it,
+ * and "Show less" folds it again. Short comments render as-is.
+ */
+function CommentBody({ body, expandInitially = false }: { body: string; expandInitially?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState(expandInitially);
+  const [long, setLong] = useState(false);
+
+  // Measure while folded: does the text run past three lines? Re-check when the width changes.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || expanded) return;
+    const check = () => setLong(el.scrollHeight > el.clientHeight + 1);
+    check();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(check) : null;
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, [body, expanded]);
+
+  const preview = !expanded;
+  const expand = () => {
+    if (window.getSelection()?.toString()) return; // selecting text, not clicking
+    setExpanded(true);
+  };
+
+  return (
+    <div className="comment-body-wrap">
+      <div
+        ref={ref}
+        className={`comment-body${preview ? " comment-body-preview" : ""}${preview && long ? " comment-body-more" : ""}`}
+        {...(preview && long
+          ? {
+              role: "button",
+              tabIndex: 0,
+              "aria-expanded": false,
+              title: "Show the whole comment",
+              onClick: expand,
+              onKeyDown: (e: React.KeyboardEvent) => {
+                if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setExpanded(true); }
+              },
+            }
+          : {})}
+      >
+        {renderBody(body)}
+      </div>
+      {preview && long && (
+        <button type="button" className="comment-more" onClick={() => setExpanded(true)} aria-hidden="true" tabIndex={-1}>
+          Show more
+        </button>
+      )}
+      {expanded && long && (
+        <button type="button" className="comment-more" onClick={() => setExpanded(false)}>Show less</button>
+      )}
+    </div>
+  );
 }
 
 function Composer({
@@ -86,7 +144,6 @@ export function CommentsPanel({ slug }: { slug: string }) {
   const { toast } = useToast();
   const [replyTo, setReplyTo] = useState<number | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
-  const [showResolved, setShowResolved] = useState(false);
 
   const { data } = useQuery({
     queryKey: ["comments", slug],
@@ -112,11 +169,6 @@ export function CommentsPanel({ slug }: { slug: string }) {
     onSuccess: () => { setEditing(null); refresh(); },
     onError,
   });
-  const resolve = useMutation({
-    mutationFn: ({ id, resolved }: { id: number; resolved: boolean }) => commentsApi.resolve(id, resolved),
-    onSuccess: refresh,
-    onError,
-  });
   const remove = useMutation({ mutationFn: (id: number) => commentsApi.remove(id), onSuccess: refresh, onError });
 
   const comments = data?.comments ?? [];
@@ -124,17 +176,15 @@ export function CommentsPanel({ slug }: { slug: string }) {
     const roots = comments.filter((c) => c.parent_id === null);
     return roots.map((r) => ({ root: r, replies: comments.filter((c) => c.parent_id === r.id) }));
   }, [comments]);
-  const open = threads.filter((t) => !t.root.resolved_at);
-  const resolved = threads.filter((t) => t.root.resolved_at);
-
-  // Scroll to #comment-<id> when arriving from a notification.
-  useEffect(() => {
+  // Arriving from a notification (#comment-<id>): show that comment in full and scroll to it.
+  const hashId = (() => {
     const m = window.location.hash.match(/^#comment-(\d+)$/);
-    if (!m || !comments.length) return;
-    const id = Number(m[1]);
-    if (resolved.some((t) => t.root.id === id || t.replies.some((r) => r.id === id))) setShowResolved(true);
-    requestAnimationFrame(() => document.getElementById(`comment-${id}`)?.scrollIntoView({ block: "center" }));
-  }, [comments.length]); // eslint-disable-line react-hooks/exhaustive-deps
+    return m ? Number(m[1]) : null;
+  })();
+  useEffect(() => {
+    if (hashId === null || !comments.length) return;
+    requestAnimationFrame(() => document.getElementById(`comment-${hashId}`)?.scrollIntoView({ block: "center" }));
+  }, [comments.length, hashId]);
 
   if (!data) return null;
   const canModerate = data.can_moderate;
@@ -147,7 +197,9 @@ export function CommentsPanel({ slug }: { slug: string }) {
           <Link to={`/${c.author.handle}`} className="comment-author">@{c.author.handle}</Link>
           {c.via === "claude" && <span className="comment-badge">via Claude</span>}
           {c.mentions_claude && c.via !== "claude" && (
-            <span className="comment-badge comment-badge-request" title={claudeNote}>Request for Claude</span>
+            c.answered
+              ? <span className="comment-badge comment-badge-answered">Claude replied</span>
+              : <span className="comment-badge comment-badge-request" title={claudeNote}>Request for Claude</span>
           )}
           <span className="comment-meta" title={formatDate(c.created_at)}>
             {formatRelative(c.created_at)}{c.edited_at ? " · edited" : ""}
@@ -165,7 +217,7 @@ export function CommentsPanel({ slug }: { slug: string }) {
             onSubmit={(body) => edit.mutateAsync({ id: c.id, body })}
           />
         ) : (
-          <p className="comment-body">{renderBody(c.body)}</p>
+          <CommentBody body={c.body} expandInitially={c.id === hashId} />
         )}
         {user && editing !== c.id && (
           <div className="comment-actions">
@@ -187,63 +239,36 @@ export function CommentsPanel({ slug }: { slug: string }) {
     );
   };
 
-  const renderThread = ({ root, replies }: { root: PasteComment; replies: PasteComment[] }) => {
-    const canResolve = !!user && (canModerate || user.id === root.author.id);
-    return (
-      <li key={root.id} className={`pp-card comment-thread${root.resolved_at ? " resolved" : ""}`}>
-        {renderComment(root, root.id)}
-        {replies.length > 0 && <div className="comment-replies">{replies.map((r) => renderComment(r, root.id))}</div>}
-        {replyTo === root.id && (
-          <div className="comment-replies">
-            <Composer
-              placeholder="Reply…"
-          claudeHint={claudeNote}
-              submitLabel="Reply"
-              autoFocus
-              pending={add.isPending}
-              onCancel={() => setReplyTo(null)}
-              onSubmit={(body) => add.mutateAsync({ body, parent: root.id })}
-            />
-          </div>
-        )}
-        {(canResolve || root.resolved_at) && (
-          <div className="comment-thread-foot">
-            {root.resolved_at && (
-              <span className="comment-meta">Resolved{root.resolved_by ? ` by @${root.resolved_by}` : ""}</span>
-            )}
-            {canResolve && (
-              <button
-                type="button"
-                className="comment-resolve"
-                onClick={() => resolve.mutate({ id: root.id, resolved: !root.resolved_at })}
-              >
-                {root.resolved_at ? "Reopen" : "Resolve"}
-              </button>
-            )}
-          </div>
-        )}
-      </li>
-    );
-  };
+  const renderThread = ({ root, replies }: { root: PasteComment; replies: PasteComment[] }) => (
+    <li key={root.id} className="pp-card comment-thread">
+      {renderComment(root, root.id)}
+      {replies.length > 0 && <div className="comment-replies">{replies.map((r) => renderComment(r, root.id))}</div>}
+      {replyTo === root.id && (
+        <div className="comment-replies">
+          <Composer
+            placeholder="Reply…"
+            claudeHint={claudeNote}
+            submitLabel="Reply"
+            autoFocus
+            pending={add.isPending}
+            onCancel={() => setReplyTo(null)}
+            onSubmit={(body) => add.mutateAsync({ body, parent: root.id })}
+          />
+        </div>
+      )}
+    </li>
+  );
 
   return (
     <section className="comments" aria-labelledby="comments-title">
       <h2 id="comments-title" className="comments-title">
-        Comments{open.length > 0 && <span className="comments-count">{open.length}</span>}
+        Comments{comments.length > 0 && <span className="comments-count">{comments.length}</span>}
       </h2>
 
-      {open.length > 0 && <ul className="comment-list">{open.map(renderThread)}</ul>}
-      {open.length === 0 && resolved.length === 0 && (
+      {threads.length > 0 ? (
+        <ul className="comment-list">{threads.map(renderThread)}</ul>
+      ) : (
         <p className="comment-meta" style={{ margin: 0 }}>No comments yet.</p>
-      )}
-
-      {resolved.length > 0 && (
-        <>
-          <button type="button" className="comment-toggle" onClick={() => setShowResolved((s) => !s)} aria-expanded={showResolved}>
-            {showResolved ? "Hide" : "Show"} {resolved.length} resolved
-          </button>
-          {showResolved && <ul className="comment-list">{resolved.map(renderThread)}</ul>}
-        </>
       )}
 
       {data.can_comment ? (

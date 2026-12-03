@@ -8,7 +8,7 @@ import { canFileInCollection, canViewCollection, getCollection } from "../lib/co
 import { isChecklist, parseChecklist, serializeChecklist } from "../lib/checklist.js";
 import { NEXT_VERSION, createDocument, publicDoc, updateDocument } from "../lib/documentWrites.js";
 import { diffVersions, ensureBaseline, getRevision, listRevisions, previousRevision, recordRevision } from "../lib/revisions.js";
-import { addComment, commentPermissions, listComments } from "../lib/comments.js";
+import { addComment, commentPermissions, isAnswered, listComments } from "../lib/comments.js";
 import type { Variables, AuthUser, Document } from "../types/index.js";
 
 type Vars = Variables & { user: AuthUser | null };
@@ -256,7 +256,8 @@ app.get("/:slug/comments", optionalAuth, async (c) => {
   const doc = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(c.req.param("slug"));
   if (!doc) return c.json({ error: "Not found" }, 404);
   if (!(await canViewDoc(doc, me?.id ?? null))) return c.json({ error: "Forbidden" }, 403);
-  const comments = (await listComments(doc.id)).map(commentJson);
+  const all = await listComments(doc.id);
+  const comments = all.map((x) => commentJson(x, all));
   return c.json({ comments, ...(await commentPermissions(doc, me?.id ?? null)) });
 });
 
@@ -268,10 +269,10 @@ app.post("/:slug/comments", requireAuth, async (c) => {
   const body = await c.req.json().catch(() => null);
   const r = await addComment(me, doc, { body: body?.body, parent_id: body?.parent_id });
   if (!r.ok) return c.json({ error: r.error }, r.status);
-  return c.json({ comment: commentJson(r.comment) }, 201);
+  return c.json({ comment: commentJson(r.comment, [r.comment]) }, 201);
 });
 
-function commentJson(x: Awaited<ReturnType<typeof listComments>>[number]) {
+function commentJson(x: Awaited<ReturnType<typeof listComments>>[number], all: Awaited<ReturnType<typeof listComments>>) {
   return {
     id: x.id,
     parent_id: x.parent_id,
@@ -281,8 +282,8 @@ function commentJson(x: Awaited<ReturnType<typeof listComments>>[number]) {
     author: { id: x.author_id, handle: x.author_handle, display_name: x.author_name },
     created_at: x.created_at,
     edited_at: x.edited_at,
-    resolved_at: x.resolved_at,
-    resolved_by: x.resolver_handle,
+    /** @claude requests: Claude has replied after it in the thread. */
+    answered: x.mentions_claude ? isAnswered(x, all) : false,
   };
 }
 
