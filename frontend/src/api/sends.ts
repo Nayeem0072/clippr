@@ -48,6 +48,8 @@ export type NotificationItem =
       sender_handle: string;
       reason: "comment" | "reply" | "mention";
       comment_id: number;
+      /** "claude" when Claude posted it (for sender_handle). */
+      via: "web" | "claude";
     };
 
 export const sendsApi = {

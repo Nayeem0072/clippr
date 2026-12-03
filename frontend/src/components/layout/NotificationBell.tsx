@@ -166,6 +166,7 @@ export function NotificationBell() {
               notifications.map((n) => {
                 if (n.type === "comment") {
                   const what = n.reason === "mention" ? "mentioned you" : n.reason === "reply" ? "replied" : "commented";
+                  const byClaude = n.via === "claude";
                   return (
                     <button
                       key={`comment-${n.id}`}
@@ -193,7 +194,7 @@ export function NotificationBell() {
                       }} />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <p style={{ fontSize: 13, color: "var(--color-ink)", margin: "0 0 2px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                          <span style={{ fontFamily: "monospace" }}>@{n.sender_handle}</span> {what} on {n.doc_title}
+                          {byClaude ? "Claude" : <span style={{ fontFamily: "monospace" }}>@{n.sender_handle}</span>} {what} on {n.doc_title}
                         </p>
                         <p style={{ fontSize: 11, color: "var(--color-ink-3)", margin: 0 }}>{formatRelative(n.created_at)}</p>
                         {n.message && (

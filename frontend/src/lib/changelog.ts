@@ -19,6 +19,13 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-03",
     kind: "improved",
+    title: "Reply notifications",
+    description:
+      "Get a notification whenever someone replies in a comment thread you've written in, including when Claude replies to your @claude request. It takes you straight to the reply.",
+  },
+  {
+    date: "2026-12-03",
+    kind: "improved",
     title: "Claude picks up @claude comments",
     description:
       "Write @claude in a comment and Claude replies to it the next time you chat with Claude (with clippr connected), using your own Claude.",
