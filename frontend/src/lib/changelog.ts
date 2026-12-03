@@ -19,9 +19,9 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-03",
     kind: "improved",
-    title: "Ask Claude from a comment",
+    title: "Claude picks up @claude comments",
     description:
-      "An \"Ask Claude\" button on @claude comments opens Claude with the request ready to send, using your own Claude. Claude also mentions open requests when you next start working with it.",
+      "Write @claude in a comment and Claude replies to it the next time you open a Claude session connected to clippr, using your own Claude.",
   },
   {
     date: "2026-12-03",

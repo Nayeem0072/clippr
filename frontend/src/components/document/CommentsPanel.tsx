@@ -6,8 +6,7 @@ import { useAuth } from "../../hooks/useAuth";
 import { Button } from "../ui/Button";
 import { useToast } from "../ui/Toast";
 import { formatDate, formatRelative } from "../../lib/utils";
-import { askClaudePrompt, askClaudeUrl } from "../../lib/askClaude";
-import { copyText } from "../../lib/clipboard";
+import { claudeReplyNote, mentionsClaude } from "../../lib/claudeRequest";
 
 /** Split a comment into text and @mentions, so mentions can be styled (no HTML is injected). */
 function renderBody(body: string) {
@@ -32,6 +31,7 @@ function Composer({
   onCancel,
   initial = "",
   submitLabel = "Comment",
+  claudeHint,
 }: {
   onSubmit: (body: string) => Promise<unknown>;
   pending: boolean;
@@ -40,6 +40,8 @@ function Composer({
   onCancel?: () => void;
   initial?: string;
   submitLabel?: string;
+  /** Shown under the box while the text mentions @claude. */
+  claudeHint?: string;
 }) {
   const [body, setBody] = useState(initial);
   const submit = async () => {
@@ -66,6 +68,9 @@ function Composer({
           if (e.key === "Escape" && onCancel) onCancel();
         }}
       />
+      {claudeHint && mentionsClaude(body) && (
+        <p className="comment-claude-hint" role="status">{claudeHint}</p>
+      )}
       <div className="comment-composer-actions">
         {onCancel && <Button variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>}
         <Button size="sm" loading={pending} disabled={!body.trim()} onClick={submit}>{submitLabel}</Button>
@@ -75,7 +80,7 @@ function Composer({
 }
 
 /** Comment threads under a paste. Mention @claude to leave a request Claude picks up over MCP. */
-export function CommentsPanel({ slug, title }: { slug: string; title: string }) {
+export function CommentsPanel({ slug }: { slug: string }) {
   const { user } = useAuth();
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -89,11 +94,17 @@ export function CommentsPanel({ slug, title }: { slug: string; title: string }) 
     refetchInterval: 15_000,
   });
   const refresh = () => qc.invalidateQueries({ queryKey: ["comments", slug] });
+  // Whose Claude answers @claude requests: the commenter's if they can edit the paste, else the owner's.
+  const claudeNote = claudeReplyNote(!!data?.can_moderate);
   const onError = (err: any) => toast(err?.message ?? "Something went wrong", "error");
 
   const add = useMutation({
     mutationFn: ({ body, parent }: { body: string; parent?: number }) => commentsApi.add(slug, body, parent),
-    onSuccess: () => { setReplyTo(null); refresh(); },
+    onSuccess: (r) => {
+      setReplyTo(null);
+      refresh();
+      if (r.comment.mentions_claude) toast(claudeNote, "success");
+    },
     onError,
   });
   const edit = useMutation({
@@ -128,27 +139,16 @@ export function CommentsPanel({ slug, title }: { slug: string; title: string }) 
   if (!data) return null;
   const canModerate = data.can_moderate;
 
-  /** Open a new claude.ai chat with this request typed in; the user's own Claude handles it. */
-  const askClaude = (c: PasteComment) => {
-    const prompt = askClaudePrompt({ site: window.location.origin, slug, title, commentId: c.id });
-    // Open first, while we're still in the click: browsers block popups opened after an await.
-    window.open(askClaudeUrl(prompt), "_blank", "noopener,noreferrer");
-    copyText(prompt).then(
-      () => toast("Opened Claude. The request is also on your clipboard if it isn't filled in.", "success"),
-      () => {},
-    );
-  };
-
-  const renderComment = (c: PasteComment, rootId: number, threadOpen: boolean) => {
+  const renderComment = (c: PasteComment, rootId: number) => {
     const mine = user?.id === c.author.id;
-    // Whoever may act on the paste can hand a request to their own Claude.
-    const canAsk = !!user && c.mentions_claude && c.via !== "claude" && threadOpen && (mine || canModerate);
     return (
       <div key={c.id} id={`comment-${c.id}`} className="comment">
         <div className="comment-head">
           <Link to={`/${c.author.handle}`} className="comment-author">@{c.author.handle}</Link>
           {c.via === "claude" && <span className="comment-badge">via Claude</span>}
-          {c.mentions_claude && c.via !== "claude" && <span className="comment-badge comment-badge-request">Request for Claude</span>}
+          {c.mentions_claude && c.via !== "claude" && (
+            <span className="comment-badge comment-badge-request" title={claudeNote}>Request for Claude</span>
+          )}
           <span className="comment-meta" title={formatDate(c.created_at)}>
             {formatRelative(c.created_at)}{c.edited_at ? " · edited" : ""}
           </span>
@@ -157,6 +157,7 @@ export function CommentsPanel({ slug, title }: { slug: string; title: string }) 
           <Composer
             initial={c.body}
             placeholder="Edit comment"
+          claudeHint={claudeNote}
             submitLabel="Save"
             autoFocus
             pending={edit.isPending}
@@ -168,11 +169,6 @@ export function CommentsPanel({ slug, title }: { slug: string; title: string }) 
         )}
         {user && editing !== c.id && (
           <div className="comment-actions">
-            {canAsk && (
-              <button type="button" className="comment-ask-claude" onClick={() => askClaude(c)}>
-                Ask Claude ↗
-              </button>
-            )}
             {data.can_comment && (
               <button type="button" onClick={() => setReplyTo(rootId)}>Reply</button>
             )}
@@ -195,12 +191,13 @@ export function CommentsPanel({ slug, title }: { slug: string; title: string }) 
     const canResolve = !!user && (canModerate || user.id === root.author.id);
     return (
       <li key={root.id} className={`pp-card comment-thread${root.resolved_at ? " resolved" : ""}`}>
-        {renderComment(root, root.id, !root.resolved_at)}
-        {replies.length > 0 && <div className="comment-replies">{replies.map((r) => renderComment(r, root.id, !root.resolved_at))}</div>}
+        {renderComment(root, root.id)}
+        {replies.length > 0 && <div className="comment-replies">{replies.map((r) => renderComment(r, root.id))}</div>}
         {replyTo === root.id && (
           <div className="comment-replies">
             <Composer
               placeholder="Reply…"
+          claudeHint={claudeNote}
               submitLabel="Reply"
               autoFocus
               pending={add.isPending}
@@ -252,6 +249,7 @@ export function CommentsPanel({ slug, title }: { slug: string; title: string }) 
       {data.can_comment ? (
         <Composer
           placeholder="Add a comment… mention @claude to ask Claude to do something"
+          claudeHint={claudeNote}
           pending={add.isPending && replyTo === null}
           onSubmit={(body) => add.mutateAsync({ body })}
         />
