@@ -78,8 +78,12 @@ const SharedIcon = () => (
   </svg>
 );
 
-
-
+const SparkleIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+    <path d="M8 1.5l1.6 4.1 4.1 1.6-4.1 1.6L8 12.9 6.4 8.8 2.3 7.2l4.1-1.6L8 1.5z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"/>
+    <path d="M13 11.5v3M11.5 13h3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/>
+  </svg>
+);
 
 const COLLAPSED_KEY = "clippr-sidebar-collapsed";
 
@@ -160,6 +164,7 @@ export function Sidebar() {
       <nav aria-label="Account" style={{ display: "flex", flexDirection: "column", gap: 2 }}>
         <NavLink to="/groups" label="Groups" icon={<OrgsIcon />} />
         <NavLink to="/settings" label="Settings" icon={<SettingsIcon />} />
+        <NavLink to="/whats-new" label="What's new" icon={<SparkleIcon />} />
       </nav>
 
       {/* Bottom: collapse toggle + user card */}
@@ -250,6 +255,7 @@ const MORE_ITEMS = [
   { to: "/mux", label: "Mux", icon: <MuxIcon /> },
   { to: "/groups", label: "Groups", icon: <OrgsIcon /> },
   { to: "/settings", label: "Settings", icon: <SettingsIcon /> },
+  { to: "/whats-new", label: "What's new", icon: <SparkleIcon /> },
 ];
 
 export function MobileNav() {

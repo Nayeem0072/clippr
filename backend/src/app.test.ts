@@ -86,6 +86,7 @@ describe("auth", () => {
     expect(r.status).toBe(400);
     expect((await call("GET", "/api/auth/check-handle?handle=mux")).data.available).toBe(false);
     expect((await call("GET", "/api/auth/check-handle?handle=settings")).data.available).toBe(false);
+    expect((await call("GET", "/api/auth/check-handle?handle=whats-new")).data.available).toBe(false);
   });
 
   it("check-handle reports availability", async () => {

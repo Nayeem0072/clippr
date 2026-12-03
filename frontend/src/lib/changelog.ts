@@ -1,0 +1,256 @@
+/**
+ * The "What's new" page (/whats-new). Add an entry here whenever a feature ships:
+ * put it at the top, with the date it reached production (YYYY-MM-DD).
+ * The page groups entries by date, newest first, so order within the file
+ * only matters for entries that share a date (first listed shows first).
+ */
+export type ChangeKind = "new" | "improved" | "fixed";
+
+export interface ChangelogEntry {
+  date: string; // YYYY-MM-DD
+  kind: ChangeKind;
+  title: string;
+  description: string;
+  /** Optional in-app link to try the feature. */
+  link?: { to: string; label: string };
+}
+
+export const CHANGELOG: ChangelogEntry[] = [
+  {
+    date: "2026-12-03",
+    kind: "new",
+    title: "What's new",
+    description: "This page: every feature we ship, newest first.",
+  },
+  {
+    date: "2026-12-03",
+    kind: "new",
+    title: "Claude inbox",
+    description:
+      "Hand things between devices and Claude sessions: ask Claude to send something to your inbox, then pick it up from another device or Claude Code.",
+  },
+  {
+    date: "2026-12-03",
+    kind: "new",
+    title: "Share pastes from Claude",
+    description:
+      "Claude can send or share a paste with other clippr users, and tell you what people have sent you.",
+  },
+  {
+    date: "2026-12-03",
+    kind: "new",
+    title: "Groups in Claude",
+    description: "Ask Claude what's new in one of your groups; it lists recent group pastes and can read them.",
+  },
+  {
+    date: "2026-12-03",
+    kind: "new",
+    title: "Checklists in Claude",
+    description: "Claude can tick items on your checklists and add follow-up tasks as it works.",
+  },
+  {
+    date: "2026-12-03",
+    kind: "new",
+    title: "Diagrams from Claude",
+    description: "Describe boxes and arrows and Claude draws an editable diagram paste, laid out for you.",
+  },
+  {
+    date: "2026-12-02",
+    kind: "improved",
+    title: "Memory topics",
+    description:
+      "The memory index shows an overview of topics for large vaults, filters by topic, and matches topics regardless of case or punctuation.",
+  },
+  {
+    date: "2026-12-02",
+    kind: "new",
+    title: "Connect Claude",
+    description:
+      "clippr is now an MCP server: connect Claude with an API token or OAuth and use clippr as its long-term memory vault, search and pastebin.",
+    link: { to: "/settings", label: "Connect in Settings" },
+  },
+  {
+    date: "2026-12-02",
+    kind: "new",
+    title: "Live refresh and who's editing",
+    description:
+      "Open pastes update by themselves when someone else saves, and you can see who else is editing right now.",
+  },
+  {
+    date: "2026-12-01",
+    kind: "new",
+    title: "Group members can edit group pastes",
+    description: "Anyone in a group can now edit the title and content of the group's pastes.",
+  },
+  {
+    date: "2026-12-01",
+    kind: "new",
+    title: "Android app",
+    description: "clippr as an Android app, with native file saving, clipboard and pull-to-refresh.",
+  },
+  {
+    date: "2026-11-27",
+    kind: "improved",
+    title: "Mux pane menu",
+    description: "Each Mux pane has a \"More actions\" menu.",
+    link: { to: "/mux", label: "Open Mux" },
+  },
+  {
+    date: "2026-11-27",
+    kind: "new",
+    title: "Collections",
+    description: "Folders for pastes, personal or shared with a group.",
+    link: { to: "/collections", label: "Open Collections" },
+  },
+  {
+    date: "2026-11-25",
+    kind: "new",
+    title: "Markdown pastes",
+    description: "Markdown is its own paste type, with Write and Preview tabs.",
+    link: { to: "/new", label: "New paste" },
+  },
+  {
+    date: "2026-11-24",
+    kind: "improved",
+    title: "Save more pastes",
+    description: "Save your own pastes and private pastes shared with you.",
+    link: { to: "/saved", label: "Open Saved" },
+  },
+  {
+    date: "2026-11-24",
+    kind: "new",
+    title: "Colour themes",
+    description: "Pick from a set of dark and light colour themes with the palette menu.",
+  },
+  {
+    date: "2026-11-22",
+    kind: "new",
+    title: "Checklist pastes",
+    description: "To-do lists you can tick straight from view mode, without editing.",
+    link: { to: "/new", label: "New paste" },
+  },
+  {
+    date: "2026-11-22",
+    kind: "improved",
+    title: "Search and trending together",
+    description: "One Search page with trending pastes underneath, and rank badges for the top three.",
+    link: { to: "/search", label: "Open Search" },
+  },
+  {
+    date: "2026-11-21",
+    kind: "improved",
+    title: "Home page redesign",
+    description: "A new home page, a collapsible sidebar and a less crowded phone nav.",
+  },
+  {
+    date: "2026-11-21",
+    kind: "improved",
+    title: "Full-width editors",
+    description: "New and edit pages use the full width, with a sticky Save header.",
+  },
+  {
+    date: "2026-11-21",
+    kind: "new",
+    title: "Diagram pastes",
+    description: "Draw diagrams with Excalidraw and save them as pastes.",
+    link: { to: "/new", label: "New paste" },
+  },
+  {
+    date: "2026-11-20",
+    kind: "improved",
+    title: "Mux: split left and minimum pane size",
+    description: "Split a pane to the left, and panes can't be squeezed below a usable size.",
+  },
+  {
+    date: "2026-11-19",
+    kind: "new",
+    title: "Mux panel",
+    description: "tmux-style split panes: view and edit several pastes side by side.",
+    link: { to: "/mux", label: "Open Mux" },
+  },
+  {
+    date: "2026-11-19",
+    kind: "improved",
+    title: "Faster hosting",
+    description: "clippr moved to Vercel with a Turso database close to its servers.",
+  },
+  {
+    date: "2026-05-23",
+    kind: "new",
+    title: "Link previews",
+    description: "Pastes and group invite links show a rich preview when shared in chat apps.",
+  },
+  {
+    date: "2026-05-21",
+    kind: "new",
+    title: "Code editor upgrade",
+    description:
+      "A CodeMirror editor with vim mode, automatic language detection, a copy button, hotkeys and recent pastes.",
+  },
+  {
+    date: "2026-05-21",
+    kind: "new",
+    title: "Trending pastes",
+    description: "See which public pastes are getting the most views.",
+  },
+  {
+    date: "2026-05-21",
+    kind: "new",
+    title: "Light theme and paste defaults",
+    description: "A light theme, and default language and privacy for new pastes.",
+  },
+  {
+    date: "2026-05-19",
+    kind: "new",
+    title: "Saved pastes",
+    description: "Bookmark pastes to find them again later.",
+  },
+  {
+    date: "2026-05-19",
+    kind: "new",
+    title: "Groups and invites",
+    description: "Groups with handle-based invites and join requests.",
+    link: { to: "/groups", label: "Open Groups" },
+  },
+  {
+    date: "2026-05-19",
+    kind: "new",
+    title: "Send pastes",
+    description: "Send a paste to someone with a message; it shows up in their Shared list.",
+  },
+  {
+    date: "2026-05-18",
+    kind: "new",
+    title: "clippr launches",
+    description: "Pastes with syntax highlighting, public, group or private, with full-text search.",
+  },
+];
+
+export interface ChangelogDay {
+  date: string;
+  entries: ChangelogEntry[];
+}
+
+/** Entries grouped by date, newest date first; entries keep their listed order within a day. */
+export function groupByDate(entries: ChangelogEntry[]): ChangelogDay[] {
+  const byDate = new Map<string, ChangelogEntry[]>();
+  for (const e of entries) {
+    const list = byDate.get(e.date);
+    if (list) list.push(e);
+    else byDate.set(e.date, [e]);
+  }
+  return [...byDate.entries()]
+    .sort(([a], [b]) => (a < b ? 1 : a > b ? -1 : 0))
+    .map(([date, entries]) => ({ date, entries }));
+}
+
+/** "3 December 2026" for a YYYY-MM-DD date, independent of the viewer's time zone. */
+export function formatChangelogDate(date: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}

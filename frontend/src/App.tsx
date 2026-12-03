@@ -27,6 +27,7 @@ import CollectionsPage from "./pages/collections/CollectionsPage";
 import CollectionPage from "./pages/collections/CollectionPage";
 import NotFoundPage from "./pages/errors/NotFoundPage";
 import OAuthConsentPage from "./pages/oauth/OAuthConsentPage";
+import WhatsNewPage from "./pages/whatsnew/WhatsNewPage";
 
 function HomeRedirect() {
   const { isLoggedIn, isLoading } = useAuth();
@@ -47,6 +48,7 @@ export default function App() {
         <Route path="/trending" element={<Navigate to="/search" replace />} />
         <Route path="/docs/:slug" element={<DocPage />} />
         <Route path="/join/:code" element={<JoinGroupPage />} />
+        <Route path="/whats-new" element={<WhatsNewPage />} />
 
         {/* Auth required */}
         <Route path="/new" element={<ProtectedRoute><NewDocPage /></ProtectedRoute>} />

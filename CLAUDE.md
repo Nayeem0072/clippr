@@ -56,7 +56,8 @@ docker compose logs -f backend # Tail logs
 When instructed to add a feature, always:
 1. Create a new branch off `main`: `git checkout -b feature/<short-name>`
 2. Implement the feature with tests
-3. Commit and push the branch
+3. Add an entry at the top of `frontend/src/lib/changelog.ts` (the public **What's new** page, `/whats-new`): date it shipped, `kind` (`new` / `improved` / `fixed`), a short user-facing title and description, and an optional in-app `link`
+4. Commit and push the branch
 Never implement features directly on `main`.
 
 ### Bug fixes

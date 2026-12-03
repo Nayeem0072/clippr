@@ -1661,3 +1661,40 @@
 @keyframes editors-badge-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 .editors-badge-dot { animation: editors-badge-pulse 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .editors-badge-dot { animation: none; } }
+
+/* What's new (/whats-new): a timeline of dated feature cards. */
+.whatsnew { max-width: 760px; margin: 0 auto; }
+.whatsnew-days, .whatsnew-entries { list-style: none; margin: 0; padding: 0; }
+.whatsnew-day {
+  position: relative;
+  padding: 0 0 28px 22px;
+  border-left: 2px solid var(--color-border-subtle);
+  margin-left: 5px;
+}
+.whatsnew-day:last-child { padding-bottom: 0; }
+.whatsnew-day::before {
+  content: "";
+  position: absolute; left: -7px; top: 3px;
+  width: 12px; height: 12px; border-radius: 50%;
+  background: var(--color-blue);
+  box-shadow: 0 0 0 3px var(--color-bg);
+}
+.whatsnew-date { font-size: 13px; font-weight: 600; color: var(--color-ink-2); margin: 0 0 12px; }
+.whatsnew-entries { display: flex; flex-direction: column; gap: 10px; }
+.whatsnew-entry { padding: 14px 16px; }
+.whatsnew-entry-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.whatsnew-title { font-size: 15px; font-weight: 600; color: var(--color-ink); margin: 0; }
+.whatsnew-desc { font-size: 13.5px; line-height: 1.55; color: var(--color-ink-2); margin: 0; }
+.whatsnew-link { display: inline-block; margin-top: 8px; font-size: 13px; font-weight: 500; color: var(--color-blue); text-decoration: none; }
+.whatsnew-link:hover { text-decoration: underline; }
+.whatsnew-kind {
+  font-size: 11px; font-weight: 600; letter-spacing: 0.02em;
+  padding: 2px 8px; border-radius: 999px; border: 1px solid currentColor;
+}
+.whatsnew-kind-new { color: var(--color-blue); }
+.whatsnew-kind-improved { color: var(--color-green); }
+.whatsnew-kind-fixed { color: var(--color-ink-3); }
+@media (max-width: 768px) {
+  .whatsnew-day { padding-left: 16px; }
+  .whatsnew-entry { padding: 12px 14px; }
+}
