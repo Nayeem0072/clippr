@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-03",
+    kind: "improved",
+    title: "Homepage: Clippr works with Claude",
+    description:
+      "The homepage now shows what Clippr can do with Claude: connect it to Claude.ai or Claude Code, give Claude a memory, and leave @claude requests in comments.",
+    link: { to: "/settings", label: "Connect Claude" },
+  },
+  {
+    date: "2026-12-03",
     kind: "new",
     title: "Group memory",
     description:
