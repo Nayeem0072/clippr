@@ -37,12 +37,17 @@ const Check = () => (
   </svg>
 );
 
-function Tile({ title, text, wide, children }: { title: string; text: string; wide?: boolean; children: React.ReactNode }) {
+function Tile({ title, text, wide, isNew, action, children }: {
+  title: string; text: string; wide?: boolean; isNew?: boolean; action?: React.ReactNode; children: React.ReactNode;
+}) {
   return (
     <div className={`home-tile${wide ? " home-tile--wide" : ""}`}>
       <div className="home-tile-head">
-        <h3>{title}</h3>
-        <p>{text}</p>
+        <div>
+          <h3>{title}{isNew && <span className="home-new">New</span>}</h3>
+          <p>{text}</p>
+        </div>
+        {action}
       </div>
       {children}
     </div>
@@ -87,6 +92,19 @@ function TodoDemo() {
   );
 }
 
+const ToolIcon = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+  </svg>
+);
+
+const MEMORY_TOPICS = [
+  { topic: "projects/mail", notes: 4 },
+  { topic: "projects/clippr", notes: 7 },
+  { topic: "how-tos", notes: 2 },
+];
+
 const MEMBERS = [
   { initial: "M", color: "var(--home-c1)" },
   { initial: "A", color: "var(--home-c2)" },
@@ -106,6 +124,7 @@ export default function HomePage() {
             <li><Check />Search every paste by title, code, diagram label or to-do</li>
             <li><Check />Send a paste straight to a teammate</li>
             <li><Check />Save the ones you keep coming back to</li>
+            <li><Check />Connect it to Claude.ai or Claude Code</li>
           </ul>
           <div className="home-ctas">
             <Link to="/signup" className="btn-primary btn-lg">Get started free</Link>
@@ -179,6 +198,43 @@ export default function HomePage() {
               <span className="home-preview-text">
                 <b>deploy.yml · Clippr</b>
                 <span>name: deploy on: push jobs: build …</span>
+              </span>
+            </div>
+          </Tile>
+
+          <Tile title="Works with Claude" isNew wide
+            text="Connect Clippr to Claude.ai or Claude Code, then ask Claude to find, save or update your pastes."
+            action={<Link to="/settings" className="home-link home-tile-action">How to connect →</Link>}>
+            <div className="home-well home-claude-chat" aria-hidden="true">
+              <span className="home-claude-ask">Remember how we deploy the mail relay</span>
+              <span className="home-claude-reply">
+                <b>Claude</b>
+                <span className="home-claude-tool"><ToolIcon />save_memory</span>
+                <span className="home-muted">Saved to <span className="home-claude-topic">projects/mail</span></span>
+              </span>
+            </div>
+          </Tile>
+
+          <Tile title="A memory for Claude" isNew
+            text="Claude saves what it learns as private notes and reads them back next session.">
+            <div className="home-well home-memory" aria-hidden="true">
+              <span className="home-memory-head">Memory Index</span>
+              {MEMORY_TOPICS.map((m) => (
+                <span key={m.topic} className="home-memory-row">
+                  <span>{m.topic}</span>
+                  <span className="home-muted">{m.notes} notes</span>
+                </span>
+              ))}
+            </div>
+          </Tile>
+
+          <Tile title="Ask @claude" isNew text="Leave a request in a paste's comments. Claude does it and replies.">
+            <div className="home-well home-comment" aria-hidden="true">
+              <span><b>@ana</b> <span className="home-claude-topic">@claude</span> add an item for DKIM key rotation</span>
+              <span className="home-comment-reply">
+                <span className="home-comment-via">via Claude</span>
+                <span>Added it to the list.</span>
+                <span className="home-comment-resolved"><Check />Resolved</span>
               </span>
             </div>
           </Tile>
