@@ -21,7 +21,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     kind: "improved",
     title: "Claude picks up @claude comments",
     description:
-      "Write @claude in a comment and Claude replies to it the next time you open a Claude session connected to clippr, using your own Claude.",
+      "Write @claude in a comment and Claude replies to it the next time you chat with Claude (with clippr connected), using your own Claude.",
   },
   {
     date: "2026-12-03",
