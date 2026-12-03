@@ -58,3 +58,42 @@ export function validateChecklist(content: unknown): ChecklistResult {
   }
   return { ok: true, items, content: serializeChecklist(items), text: items.map((i) => i.text).join("\n") };
 }
+
+/** Numbered lines for showing a checklist to a person or to Claude: "1. [x] Buy milk". */
+export function renderChecklist(items: ChecklistItem[]): string {
+  return items.map((i, n) => `${n + 1}. [${i.checked ? "x" : " "}] ${i.text}`).join("\n");
+}
+
+export function checklistProgress(items: ChecklistItem[]): string {
+  return `${items.filter((i) => i.checked).length} of ${items.length} done`;
+}
+
+/**
+ * Find one item by its 1-based number or by its text. Text matches exactly first, then ignoring
+ * case, then as a unique case-insensitive substring, so "rate-limit forwarding" finds
+ * "Rate-limit forwarding per account". Several matches is an error, never a guess.
+ */
+export function findChecklistItem(items: ChecklistItem[], ref: unknown): { ok: true; index: number } | { ok: false; error: string } {
+  if (typeof ref === "number") {
+    if (!Number.isInteger(ref) || ref < 1 || ref > items.length) {
+      return { ok: false, error: `There is no item ${ref} (the list has ${items.length})` };
+    }
+    return { ok: true, index: ref - 1 };
+  }
+  if (typeof ref !== "string" || !ref.trim()) return { ok: false, error: "Each item must be a number or some of its text" };
+  const want = ref.trim();
+  const lower = want.toLowerCase();
+  const passes: ((t: string) => boolean)[] = [
+    (t) => t === want,
+    (t) => t.toLowerCase() === lower,
+    (t) => t.toLowerCase().includes(lower),
+  ];
+  for (const pass of passes) {
+    const hits = items.flatMap((i, n) => (pass(i.text) ? [n] : []));
+    if (hits.length === 1) return { ok: true, index: hits[0] };
+    if (hits.length > 1) {
+      return { ok: false, error: `"${want}" matches several items: ${hits.map((n) => `${n + 1}. ${items[n].text}`).join("; ")}. Use the item number.` };
+    }
+  }
+  return { ok: false, error: `No item matches "${want}"` };
+}

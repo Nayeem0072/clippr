@@ -29,7 +29,8 @@ Memory:
 Other pastes:
 - search, read_paste, list_collections and list_collection reach every paste and collection the user can see.
 - publish_paste creates a PUBLIC paste by default: only publish when the user asks, and give them the link.
-- update_paste edits a paste the user may edit; pass expected_updated_at from read_paste.`;
+- update_paste edits a paste the user may edit; pass expected_updated_at from read_paste.
+- Checklists (language "checklist") are the user's to-do lists. When you finish a task that is on one the user pointed you to, tick it with check_items; add follow-up tasks with add_checklist_items. Don't rewrite a checklist with update_paste just to tick items.`;
 
 type JsonRpcId = string | number | null;
 type JsonRpcRequest = { jsonrpc?: string; id?: JsonRpcId; method?: unknown; params?: any };

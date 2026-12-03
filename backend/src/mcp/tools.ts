@@ -7,7 +7,8 @@ import {
   listVisibleCollections,
   type VisibleCollection,
 } from "../lib/collections.js";
-import { createDocument, updateDocument } from "../lib/documentWrites.js";
+import { changeChecklist, createDocument, updateDocument, type ChecklistChange } from "../lib/documentWrites.js";
+import { checklistProgress, findChecklistItem, isChecklist, parseChecklist, renderChecklist } from "../lib/checklist.js";
 import { searchDocs } from "../lib/searchDocs.js";
 import {
   ensureVault,
@@ -274,6 +275,7 @@ export const TOOLS: Tool[] = [
         `Language: ${doc.language} · Privacy: ${doc.privacy} · Owner: @${owner?.handle ?? "?"}`,
         `Collection: ${colName}`,
         `Updated: ${date(doc.updated_at)} (updated_at=${doc.updated_at}) · Can edit: ${(await canEditDoc(doc, user.id)) ? "yes" : "no"}`,
+        ...(isChecklist(doc.language) ? [`Checklist: ${checklistProgress(parseChecklist(doc.content) ?? [])} (tick items with check_items)`] : []),
       ].join("\n");
       return text(`${header}\n\n---\n\n${doc.content}`);
     },
@@ -341,7 +343,7 @@ export const TOOLS: Tool[] = [
     name: "publish_paste",
     title: "Publish a paste",
     description:
-      "Create a new paste in clippr and return its link. Public by default — only do this when the user asks to publish or share something. Use privacy \"private\" for a private paste or \"group\" (with group) to share with a group. Markdown by default; pass a language (e.g. typescript, python, json) for code.",
+      "Create a new paste in clippr and return its link. Public by default — only do this when the user asks to publish or share something. Use privacy \"private\" for a private paste or \"group\" (with group) to share with a group. Markdown by default; pass a language (e.g. typescript, python, json) for code, or \"checklist\" for a to-do list (one \"- [ ] item\" line per item).",
     inputSchema: {
       type: "object",
       properties: {
@@ -416,4 +418,91 @@ export const TOOLS: Tool[] = [
       return text(`Updated "${updated.title}" (updated_at=${updated.updated_at}): ${pasteUrl(updated.slug)}`);
     },
   },
+  {
+    name: "check_items",
+    title: "Tick checklist items",
+    description:
+      "Tick (or untick) items in a checklist paste without rewriting it, e.g. after finishing a task that's on the user's to-do list. " +
+      "Name items by number (1 = first) or by their text; text matches ignoring case, and a unique part of the text is enough. " +
+      "Works on the latest version, so other people's ticks aren't lost. Returns the updated list.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        slug: { type: "string", description: "Checklist slug or URL." },
+        items: {
+          type: "array",
+          items: { type: ["string", "number"] },
+          description: "Items to change: numbers (1-based) and/or text, e.g. [2, \"rate-limit forwarding\"].",
+        },
+        checked: { type: "boolean", description: "true ticks (default), false unticks." },
+      },
+      required: ["slug", "items"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    async run(user, args) {
+      const refs = args.items;
+      if (!Array.isArray(refs) || refs.length === 0) fail("items must be a non-empty array");
+      if (args.checked !== undefined && typeof args.checked !== "boolean") fail("checked must be true or false");
+      const checked = args.checked !== false;
+      let touched: number[] = [];
+      const change: ChecklistChange = (items) => {
+        touched = [];
+        for (const ref of refs as unknown[]) {
+          const hit = findChecklistItem(items, ref);
+          if (!hit.ok) return hit;
+          items[hit.index].checked = checked;
+          touched.push(hit.index);
+        }
+        return { ok: true, items };
+      };
+      const r = await checklistWrite(user, slugOf(args), change);
+      const names = [...new Set(touched)].map((n) => `${n + 1}. ${r.items[n].text}`);
+      return text(
+        `${checked ? "Ticked" : "Unticked"} ${names.length} item${names.length === 1 ? "" : "s"} in "${r.doc.title}" (${checklistProgress(r.items)}): ${pasteUrl(r.doc.slug)}\n` +
+          `${names.map((n) => `- ${n}`).join("\n")}\n\n${renderChecklist(r.items)}`
+      );
+    },
+  },
+  {
+    name: "add_checklist_items",
+    title: "Add checklist items",
+    description:
+      "Add new unticked items to the end of a checklist paste, e.g. follow-up tasks that came up while working. Returns the updated list.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        slug: { type: "string", description: "Checklist slug or URL." },
+        items: { type: "array", items: { type: "string" }, description: "The new items' text, one per item." },
+      },
+      required: ["slug", "items"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    async run(user, args) {
+      const raw = args.items;
+      if (!Array.isArray(raw) || raw.length === 0) fail("items must be a non-empty array");
+      const added = (raw as unknown[]).map((t) => (typeof t === "string" ? t.replace(/\s+/g, " ").trim() : fail("items must be strings")));
+      if (added.some((t) => !t)) fail("Checklist items can't be empty");
+      const r = await checklistWrite(user, slugOf(args), (items) => ({
+        ok: true,
+        items: [...items, ...added.map((t) => ({ checked: false, text: t }))],
+      }));
+      return text(
+        `Added ${added.length} item${added.length === 1 ? "" : "s"} to "${r.doc.title}" (${checklistProgress(r.items)}): ${pasteUrl(r.doc.slug)}\n\n${renderChecklist(r.items)}`
+      );
+    },
+  },
 ];
+
+async function checklistWrite(user: AuthUser, slug: string, change: ChecklistChange) {
+  const doc = await loadDoc(slug);
+  if (!(await canViewDoc(doc, user.id))) fail(`Paste ${slug} not found`);
+  const r = await changeChecklist(user, slug, change);
+  if (!r.ok) {
+    if (r.status === 403) fail("You can't change this checklist.");
+    if (r.status === 400 && r.error === "This paste isn't a checklist") fail(`"${doc.title}" isn't a checklist (it's ${doc.language}). Use update_paste for other pastes.`);
+    fail(r.error);
+  }
+  return r as Extract<typeof r, { ok: true }>;
+}
