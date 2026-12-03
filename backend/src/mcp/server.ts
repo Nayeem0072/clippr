@@ -1,6 +1,7 @@
 import { Hono, type Context } from "hono";
 import { authenticate } from "../middleware/auth.js";
 import { apiOrigin } from "../lib/siteUrl.js";
+import { pendingRequestsNote } from "../lib/comments.js";
 import { TOOLS, ToolError, type ToolResult } from "./tools.js";
 import type { AuthUser } from "../types/index.js";
 
@@ -40,6 +41,17 @@ Other pastes:
 - update_paste edits a paste the user may edit; pass expected_updated_at from read_paste.
 - paste_history and diff_paste show how a paste changed over time (e.g. "what changed since Monday?" → diff_paste with since); restore_paste_version undoes changes, only when the user asks.
 - Checklists (language "checklist") are the user's to-do lists. When you finish a task that is on one the user pointed you to, tick it with check_items; add follow-up tasks with add_checklist_items. Don't rewrite a checklist with update_paste just to tick items.`;
+
+/** The fixed instructions, plus anything waiting for this user right now (open @claude requests). */
+async function instructionsFor(user: AuthUser): Promise<string> {
+  try {
+    const note = await pendingRequestsNote(user);
+    return note ? `${INSTRUCTIONS}\n\nRight now:\n${note}` : INSTRUCTIONS;
+  } catch (err) {
+    console.error("[mcp] pending requests note failed", err);
+    return INSTRUCTIONS;
+  }
+}
 
 type JsonRpcId = string | number | null;
 type JsonRpcRequest = { jsonrpc?: string; id?: JsonRpcId; method?: unknown; params?: any };
@@ -86,7 +98,7 @@ async function handleMessage(user: AuthUser, msg: JsonRpcRequest): Promise<JsonR
           protocolVersion,
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: SERVER_NAME, title: "clippr", version: SERVER_VERSION },
-          instructions: INSTRUCTIONS,
+          instructions: await instructionsFor(user),
         },
       };
     }

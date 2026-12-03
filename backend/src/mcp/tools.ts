@@ -14,7 +14,7 @@ import { ensureInbox, listInbox, markInboxDone } from "../lib/inbox.js";
 import { sendDoc, shareDoc } from "../lib/sharing.js";
 import { diffVersions, getRevision, listRevisions, previousRevision, revisionAt } from "../lib/revisions.js";
 import { formatUnified } from "../lib/diff.js";
-import { addComment, claudeRequests, getComment, listComments, resolveThread, type CommentView } from "../lib/comments.js";
+import { addComment, claudeRequests, pendingRequestsNote, getComment, listComments, resolveThread, type CommentView } from "../lib/comments.js";
 import { getDecisionLog, listDecisionLogs, recordDecision, splitEntries } from "../lib/decisions.js";
 import { buildDiagramScene, DIAGRAM_COLORS, DIAGRAM_SHAPES, parseDiagramSpec } from "../lib/diagramBuild.js";
 import { DIAGRAM_LANGUAGE, diagramText, isDiagram } from "../lib/diagram.js";
@@ -180,9 +180,11 @@ export const TOOLS: Tool[] = [
       // Point at shared vaults from the personal index, so Claude knows they exist.
       let footer = "";
       if (!group) {
+        const requests = await pendingRequestsNote(user);
+        if (requests) footer += `\n\n${requests}`;
         const shared = await listGroupVaults(user);
         if (shared.length) {
-          footer = `\n\nGroup memory you can read (memory_index with group): ${shared.map((g) => `${g.name} (${g.slug}, ${g.notes} note${g.notes === 1 ? "" : "s"})`).join(", ")}.`;
+          footer += `\n\nGroup memory you can read (memory_index with group): ${shared.map((g) => `${g.name} (${g.slug}, ${g.notes} note${g.notes === 1 ? "" : "s"})`).join(", ")}.`;
         }
       }
       const query = str(args, "topic")?.trim();
