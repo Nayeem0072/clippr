@@ -131,6 +131,40 @@ describe("comments (REST)", () => {
     expect((await notifications(cat.token)).every((x: Json) => x.read_at !== null)).toBe(true);
   });
 
+  it("notifies everyone who has written in the thread, not just its starter", async () => {
+    const slug = await paste(ann.token, { title: `Thread ${uid()}` });
+    const root = (await post(slug, ben.token, { body: "question" })).data.comment;
+    await post(slug, cat.token, { body: "me too", parent_id: root.id });
+    const r = (await post(slug, ann.token, { body: "answer", parent_id: root.id })).data.comment;
+    expect((await notifications(ben.token)).find((n: Json) => n.comment_id === r.id)?.reason).toBe("reply");
+    expect((await notifications(cat.token)).find((n: Json) => n.comment_id === r.id)?.reason).toBe("reply");
+    expect((await notifications(ann.token)).find((n: Json) => n.comment_id === r.id)).toBeUndefined();
+    // the notification points at the reply itself
+    const n = (await notifications(cat.token)).find((x: Json) => x.comment_id === r.id);
+    expect(n).toMatchObject({ doc_slug: slug, sender_handle: h(ann), via: "web" });
+
+    // people who lost access to the paste aren't notified
+    await call("PATCH", `/api/documents/${slug}`, { privacy: "private" }, ann.token);
+    const later = (await post(slug, ann.token, { body: "private now", parent_id: root.id })).data.comment;
+    expect((await notifications(cat.token)).find((x: Json) => x.comment_id === later.id)).toBeUndefined();
+  });
+
+  it("tells the user when their Claude replies on their comment", async () => {
+    const slug = await paste(ann.token, { title: `Claude reply ${uid()}` });
+    const req = (await post(slug, ann.token, { body: "@claude plan this" })).data.comment;
+    const r = await tool(ann.pat, "add_comment", { slug, body: "Here's a plan", reply_to: req.id });
+    expect(r.isError).toBe(false);
+    const listed = (await comments(slug, ann.token)).data.comments;
+    const reply = listed.find((c: Json) => c.parent_id === req.id);
+    const n = (await notifications(ann.token)).find((x: Json) => x.comment_id === reply.id);
+    expect(n).toMatchObject({ reason: "reply", via: "claude", read_at: null, doc_slug: slug });
+
+    // a comment the user writes themselves still doesn't notify them
+    const own = (await post(slug, ann.token, { body: "thanks", parent_id: req.id })).data.comment;
+    expect((await notifications(ann.token)).find((x: Json) => x.comment_id === own.id)).toBeUndefined();
+    await call("POST", `/api/comments/${req.id}/resolve`, {}, ann.token); // keep later request counts clean
+  });
+
   it("@claude is a reserved handle", async () => {
     expect((await call("GET", "/api/auth/check-handle?handle=claude")).data.available).toBe(false);
   });

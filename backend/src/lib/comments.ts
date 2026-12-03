@@ -110,11 +110,19 @@ export async function addComment(
     await db.prepare("UPDATE document_comments SET resolved_at = NULL, resolved_by = NULL WHERE id = ?").run(parent.id);
   }
 
-  await notify(user, doc, id, v.body, parent);
+  await notify(user, doc, id, v.body, parent, input.via ?? "web");
   return { ok: true, comment: (await getComment(id))! };
 }
 
-async function notify(user: AuthUser, doc: Document, commentId: number, body: string, parent: Comment | null) {
+/**
+ * Bell notifications for a new comment, one per person:
+ * - @mentioned people who can view the paste → "mention"
+ * - everyone who has written in the thread (its starter and earlier repliers) → "reply"
+ * - the paste's owner → "comment"
+ * The writer isn't notified of their own comment, except when Claude posted it for them
+ * (via = 'claude'): then they hear that Claude replied, like anyone else in the thread.
+ */
+async function notify(user: AuthUser, doc: Document, commentId: number, body: string, parent: Comment | null, via: "web" | "claude") {
   const targets = new Map<number, "comment" | "reply" | "mention">();
   const handles = mentionedHandles(body);
   if (handles.length) {
@@ -123,9 +131,21 @@ async function notify(user: AuthUser, doc: Document, commentId: number, body: st
       .all(...handles);
     for (const r of rows) if (await canViewDoc(doc, r.id)) targets.set(r.id, "mention");
   }
-  if (parent && !targets.has(parent.author_id)) targets.set(parent.author_id, "reply");
+  if (parent) {
+    const participants = await db
+      .query<{ author_id: number }, [number, number, number]>(
+        "SELECT DISTINCT author_id FROM document_comments WHERE (id = ? OR parent_id = ?) AND id != ?"
+      )
+      .all(parent.id, parent.id, commentId);
+    for (const p of participants) {
+      // People who have since lost access to the paste don't hear about it.
+      if (!targets.has(p.author_id) && (await canViewDoc(doc, p.author_id))) targets.set(p.author_id, "reply");
+    }
+  }
   if (!targets.has(doc.owner_id)) targets.set(doc.owner_id, "comment");
-  targets.delete(user.id);
+  if (via !== "claude") targets.delete(user.id);
+  // Claude answering in a thread for the user: tell them it replied, not that someone commented.
+  else if (parent && targets.get(user.id) === "comment") targets.set(user.id, "reply");
   for (const [userId, reason] of targets) {
     await db
       .prepare("INSERT INTO comment_notifications (comment_id, user_id, reason) VALUES (?, ?, ?) ON CONFLICT DO NOTHING")

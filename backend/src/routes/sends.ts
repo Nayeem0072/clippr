@@ -107,6 +107,7 @@ app.get("/notifications", requireAuth, async (c) => {
     inviter_handle: string | null;
     reason?: "comment" | "reply" | "mention";
     comment_id?: number;
+    via?: "web" | "claude";
   };
 
   // Split into two queries to work around bun:sqlite's ? binding limitation across UNION ALL
@@ -172,6 +173,7 @@ app.get("/notifications", requireAuth, async (c) => {
          NULL               AS inviter_handle,
          n.reason           AS reason,
          cm.id              AS comment_id,
+         cm.via             AS via,
          d.id               AS doc_id
        FROM comment_notifications n
        JOIN document_comments cm ON cm.id = n.comment_id
