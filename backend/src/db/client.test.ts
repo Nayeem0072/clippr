@@ -57,6 +57,7 @@ describe("runMigrations", () => {
       "010_document_editors.sql",
       "011_memory_vault.sql",
       "012_oauth.sql",
+      "013_decision_logs.sql",
     ]);
     expect(await runMigrations(db, false)).toEqual([]);
   });

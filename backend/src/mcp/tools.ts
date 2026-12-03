@@ -12,6 +12,7 @@ import { checklistProgress, findChecklistItem, isChecklist, parseChecklist, rend
 import { searchDocs } from "../lib/searchDocs.js";
 import { ensureInbox, listInbox, markInboxDone } from "../lib/inbox.js";
 import { sendDoc, shareDoc } from "../lib/sharing.js";
+import { getDecisionLog, listDecisionLogs, recordDecision, splitEntries } from "../lib/decisions.js";
 import { buildDiagramScene, DIAGRAM_COLORS, DIAGRAM_SHAPES, parseDiagramSpec } from "../lib/diagramBuild.js";
 import { DIAGRAM_LANGUAGE, diagramText, isDiagram } from "../lib/diagram.js";
 import {
@@ -892,6 +893,84 @@ export const TOOLS: Tool[] = [
       });
       const more = rows.length > limit ? "\n…and more; raise limit to see them." : "";
       return text(`Sent or shared with you${scope}:\n${lines.join("\n")}${more}`);
+    },
+  },
+  {
+    name: "record_decision",
+    title: "Record a decision",
+    description:
+      "Add a decision to a project's decision log: what was decided, why, the context and the options considered. " +
+      "Call it when the user settles something worth remembering (a design choice, a trade-off, a policy), not for routine steps. " +
+      "Each project has one log paste (\"Decisions: <project>\"), newest entry first; it's created on first use. " +
+      "Personal logs are private; pass group to add to a group's shared log that every member can read.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        project: { type: "string", description: "Project or area, e.g. the repo name \"clippr\" or \"mail hardening\". Matching ignores case, \"-\", \"_\" and spaces." },
+        title: { type: "string", description: "Short name for the decision, e.g. \"Send risky mail through a secondary relay\"." },
+        decision: { type: "string", description: "What was decided." },
+        why: { type: "string", description: "The reasons." },
+        context: { type: "string", description: "Optional: the situation or problem that led to it." },
+        options: { type: "array", items: { type: "string" }, description: "Optional: alternatives that were considered (including the chosen one)." },
+        group: { type: ["string", "number"], description: "Group slug, name or id for a shared group log. Omit for a personal log." },
+      },
+      required: ["project", "title", "decision", "why"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    async run(user, args) {
+      const group = args.group !== undefined && args.group !== null && args.group !== "" ? await resolveGroup(user, args.group) : null;
+      const r = await recordDecision(user, args.project, args, group?.id ?? null);
+      if (!r.ok) fail(r.status === 403 ? "You can't add to this decision log." : r.error);
+      const { doc, created, count } = r as Extract<typeof r, { ok: true }>;
+      const where = group ? `${group.name}'s shared log` : "your private log";
+      return text(
+        `${created ? "Started" : "Added to"} ${where} "${doc.title}" (${count} decision${count === 1 ? "" : "s"}): ${pasteUrl(doc.slug)}`
+      );
+    },
+  },
+  {
+    name: "list_decisions",
+    title: "List decisions",
+    description:
+      "Read decision logs. Without project: list every log the user can read (personal and their groups') with decision counts. " +
+      "With project: the latest decisions on it, newest first. Check this before re-deciding something, e.g. \"why did we choose X?\".",
+    inputSchema: {
+      type: "object",
+      properties: {
+        project: { type: "string", description: "Project to read, e.g. \"clippr\"." },
+        group: { type: ["string", "number"], description: "With project: read that group's shared log instead of the personal one." },
+        limit: { type: "number", description: "Max decisions, 1–50, default 10." },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    async run(user, args) {
+      const project = str(args, "project")?.trim();
+      if (!project) {
+        const logs = await listDecisionLogs(user);
+        if (logs.length === 0) return text("No decision logs yet. record_decision starts one.");
+        const lines = logs.map((l) => {
+          const n = splitEntries(l.content).length;
+          const scope = l.group_name ? `group ${l.group_name} (${l.group_slug})` : "personal";
+          return `- ${l.project_name} — ${scope} · ${n} decision${n === 1 ? "" : "s"} · updated ${date(l.updated_at)} · ${pasteUrl(l.slug)}`;
+        });
+        return text(`Decision logs:\n${lines.join("\n")}`);
+      }
+      const group = args.group !== undefined && args.group !== null && args.group !== "" ? await resolveGroup(user, args.group) : null;
+      const found = await getDecisionLog(user, project, group?.id ?? null);
+      if (!found || !(await canViewDoc(found.doc, user.id))) {
+        const others = (await listDecisionLogs(user)).map((l) => `${l.project_name}${l.group_slug ? ` (group ${l.group_slug})` : ""}`);
+        return text(
+          `No ${group ? `${group.name} ` : "personal "}decision log for "${project}".` +
+            (others.length ? ` Logs you have: ${others.join(", ")}.` : "")
+        );
+      }
+      const limit = Math.max(1, Math.min(num(args, "limit") ?? 10, 50));
+      const entries = splitEntries(found.doc.content);
+      if (entries.length === 0) return text(`"${found.doc.title}" has no decisions yet: ${pasteUrl(found.doc.slug)}`);
+      const more = entries.length > limit ? `\n\n…and ${entries.length - limit} older; raise limit or read_paste ${found.doc.slug}.` : "";
+      return text(`${found.doc.title} (${entries.length} decision${entries.length === 1 ? "" : "s"}, newest first) — ${pasteUrl(found.doc.slug)}\n\n${entries.slice(0, limit).join("\n\n---\n\n")}${more}`);
     },
   },
 ];
