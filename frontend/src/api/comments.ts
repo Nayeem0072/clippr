@@ -10,9 +10,8 @@ export interface PasteComment {
   author: { id: number; handle: string; display_name: string | null };
   created_at: number;
   edited_at: number | null;
-  resolved_at: number | null;
-  /** Handle of who resolved the thread. */
-  resolved_by: string | null;
+  /** @claude requests: Claude has replied after it in the thread. */
+  answered: boolean;
 }
 
 export const commentsApi = {
@@ -27,9 +26,6 @@ export const commentsApi = {
 
   edit: (id: number, body: string) =>
     apiFetch<{ comment: unknown }>(`/api/comments/${id}`, { method: "PATCH", body: JSON.stringify({ body }) }),
-
-  resolve: (id: number, resolved: boolean) =>
-    apiFetch<{ comment: unknown }>(`/api/comments/${id}/resolve`, { method: "POST", body: JSON.stringify({ resolved }) }),
 
   remove: (id: number) => apiFetch<{ ok: true }>(`/api/comments/${id}`, { method: "DELETE" }),
 

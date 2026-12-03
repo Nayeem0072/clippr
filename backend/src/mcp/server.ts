@@ -35,7 +35,7 @@ Other pastes:
 - search, read_paste, list_collections and list_collection reach every paste and collection the user can see.
 - The inbox hands things between the user's devices and sessions. When the user asks to save something "for later", "for my laptop" or "for Claude Code", use send_to_inbox. When they say they sent you something, or ask what's waiting, use read_inbox, then inbox_done for the items you handled.
 - list_groups and list_group_pastes show the user's groups and what members have shared in them (e.g. "what's new in my team").
-- Comments: people can ask Claude for things in a paste's comments ("@claude add an item for …"). When the user asks you to check or handle comments/requests, call list_comments with for_claude: true, do each request (e.g. add_checklist_items, update_paste), then reply with add_comment (reply_to the comment) saying what you did and resolve_comment. Read a paste's discussion with list_comments({ slug }).
+- Comments: people can ask Claude for things in a paste's comments ("@claude add an item for …"). When the user asks you to check or handle comments/requests, call list_comments with for_claude: true, do each request (e.g. add_checklist_items, update_paste), then reply with add_comment (reply_to the comment) saying what you did; Claude's reply marks the request as answered. Read a paste's discussion with list_comments({ slug }).
 - share_paste gives a paste to other clippr users (only when the user asks); list_received shows what others sent or shared with the user.
 - publish_paste creates a PUBLIC paste by default: only publish when the user asks, and give them the link.
 - update_paste edits a paste the user may edit; pass expected_updated_at from read_paste.
