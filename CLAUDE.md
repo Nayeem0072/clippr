@@ -111,6 +111,8 @@ This is a monorepo with a Bun workspace (`package.json` at root) containing `bac
 - **Clipboard**: use `copyText` (`frontend/src/lib/clipboard.ts`), never `navigator.clipboard` directly: in the app it goes to the native `ClipprClipboard` plugin (`ClipboardPlugin.java`), and it rejects on failure so callers can show an error. Both helpers find plugins with `nativePlugin` (`lib/nativeBridge.ts`).
 - **Links**: other sites open in the phone's browser (Capacitor's `launchIntent`). `MainActivity` also catches `target="_blank"` / `window.open` (e.g. diagram element links) via `onCreateWindow`.
 
+- **Sending vs sharing** (`backend/src/lib/sharing.ts`, used by `POST /api/sends`, `POST /api/documents/:slug/shares` and the MCP `share_paste`): public/group pastes are *sent* (`document_sends`, a notification + optional message; group pastes only to members); private pastes are *shared* (`document_shares`, grants view access, owner only, no notification). MCP `list_received` merges both, hiding pastes the user can no longer view.
+
 ### Key data model notes
 - Documents have three privacy levels: `public`, `group` (group members only), `private` (owner + explicitly shared users)
 - **Who may edit**: `canEditDoc` (`backend/src/lib/docAccess.ts`): the owner, plus group members on `group` pastes. GET returns it as `can_edit`, and the frontend gates Edit buttons on it. Members change title/content only: a PATCH from a non-owner that changes `privacy`/`group_id` gets 403 (resending the current values is fine). Delete and filing into collections stay owner-only.

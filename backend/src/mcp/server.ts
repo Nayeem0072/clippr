@@ -30,6 +30,7 @@ Other pastes:
 - search, read_paste, list_collections and list_collection reach every paste and collection the user can see.
 - The inbox hands things between the user's devices and sessions. When the user asks to save something "for later", "for my laptop" or "for Claude Code", use send_to_inbox. When they say they sent you something, or ask what's waiting, use read_inbox, then inbox_done for the items you handled.
 - list_groups and list_group_pastes show the user's groups and what members have shared in them (e.g. "what's new in my team").
+- share_paste gives a paste to other clippr users (only when the user asks); list_received shows what others sent or shared with the user.
 - publish_paste creates a PUBLIC paste by default: only publish when the user asks, and give them the link.
 - update_paste edits a paste the user may edit; pass expected_updated_at from read_paste.
 - Checklists (language "checklist") are the user's to-do lists. When you finish a task that is on one the user pointed you to, tick it with check_items; add follow-up tasks with add_checklist_items. Don't rewrite a checklist with update_paste just to tick items.`;
