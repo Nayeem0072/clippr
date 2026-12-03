@@ -519,6 +519,74 @@ describe("checklist tools", () => {
   });
 });
 
+describe("group tools", () => {
+  let carol: Awaited<ReturnType<typeof signupWithToken>>;
+  let slug: string;
+  let groupId: number;
+
+  beforeAll(async () => {
+    carol = await signupWithToken("carol");
+    slug = `sit-${uid()}`;
+    const g = await call("POST", "/api/groups", { name: "SIT Team", slug, description: "Mail work" }, alice.token);
+    groupId = g.data.group.id;
+    const inv = await call("POST", `/api/groups/${slug}/invites`, {}, alice.token);
+    expect((await call("POST", `/api/groups/join/${inv.data.code}`, undefined, bob.token)).status).toBe(200);
+  });
+
+  it("lists the user's groups with role and counts", async () => {
+    await call("POST", "/api/documents", { title: "Count me", content: "x", privacy: "group", group_id: groupId }, alice.token);
+    const a = await tool(alice.pat, "list_groups");
+    expect(a.text).toContain(`SIT Team — slug ${slug}`);
+    expect(a.text).toMatch(new RegExp(`slug ${slug} · \\w+ · you: owner · 2 members · \\d+ pastes? · last change`));
+    expect(a.text).toContain("Mail work");
+    expect((await tool(bob.pat, "list_groups")).text).toContain("you: member");
+    expect((await tool(carol.pat, "list_groups")).text).toBe("You're not in any groups.");
+  });
+
+  it("lists pastes members shared with the group, newest first, and nothing else", async () => {
+    const word = uid();
+    await call("POST", "/api/documents", { title: `Alice ${word}`, content: "a", privacy: "group", group_id: groupId }, alice.token);
+    await call("POST", "/api/documents", { title: `Bob ${word}`, content: "b", privacy: "group", group_id: groupId }, bob.token);
+    await call("POST", "/api/documents", { title: `Public ${word}`, content: "p" }, bob.token);
+
+    const r = await tool(alice.pat, "list_group_pastes", { group: slug });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain(`Bob ${word}`);
+    expect(r.text).toContain("by @");
+    expect(r.text).not.toContain(`Public ${word}`);
+    expect(r.text.indexOf(`Bob ${word}`)).toBeLessThan(r.text.indexOf(`Alice ${word}`));
+
+    // by name (any case) or id too
+    expect((await tool(bob.pat, "list_group_pastes", { group: "sit team" })).text).toContain(`Alice ${word}`);
+    expect((await tool(bob.pat, "list_group_pastes", { group: groupId })).text).toContain(`Alice ${word}`);
+    expect((await tool(alice.pat, "list_group_pastes", { group: slug, limit: 1 })).text).toContain("…and more");
+  });
+
+  it("days limits to recent changes", async () => {
+    const old = await call("POST", "/api/documents", { title: "Ancient", content: "x", privacy: "group", group_id: groupId }, alice.token);
+    const { db } = await import("../db/client.js");
+    await db.prepare("UPDATE documents SET updated_at = unixepoch() - 30 * 86400 WHERE slug = ?").run(old.data.slug);
+    expect((await tool(alice.pat, "list_group_pastes", { group: slug })).text).toContain("Ancient");
+    const recent = await tool(alice.pat, "list_group_pastes", { group: slug, days: 7 });
+    expect(recent.text).toContain("changed in the last 7 days");
+    expect(recent.text).not.toContain("Ancient");
+    expect((await tool(alice.pat, "list_group_pastes", { group: slug, days: 0 })).isError).toBe(true);
+  });
+
+  it("non-members can't list a group's pastes", async () => {
+    const r = await tool(carol.pat, "list_group_pastes", { group: slug });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("not in a group");
+    expect((await tool(alice.pat, "list_group_pastes", {})).isError).toBe(true);
+  });
+
+  it("publish_paste accepts a group name", async () => {
+    const r = await tool(bob.pat, "publish_paste", { title: "By name", content: "x", privacy: "group", group: "SIT team" });
+    expect(r.isError).toBe(false);
+    expect((await tool(carol.pat, "publish_paste", { title: "n", content: "x", privacy: "group", group: slug })).isError).toBe(true);
+  });
+});
+
 describe("REST search filters", () => {
   it("collection_id needs a collection the caller can see", async () => {
     const col = await call("POST", "/api/collections", { name: "c" }, alice.token);

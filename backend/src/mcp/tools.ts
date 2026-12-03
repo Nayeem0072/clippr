@@ -99,6 +99,32 @@ async function loadDoc(slug: string): Promise<Document> {
   return doc ?? fail(`Paste ${slug} not found`);
 }
 
+/** One of the user's groups, by slug, id or (case-insensitive) name. Only groups they're a member of. */
+async function resolveGroup(user: AuthUser, ref: unknown): Promise<MyGroup> {
+  if (ref === undefined || ref === null || (typeof ref === "string" && !ref.trim())) return fail("group is required");
+  if (typeof ref !== "string" && typeof ref !== "number") return fail("group must be a slug, name or id");
+  const want = String(ref).trim();
+  const groups = await myGroups(user);
+  const exact = groups.filter((g) => g.slug === want || String(g.id) === want);
+  if (exact.length === 1) return exact[0];
+  const named = groups.filter((g) => g.name.toLowerCase() === want.toLowerCase() || g.slug.toLowerCase() === want.toLowerCase());
+  if (named.length === 1) return named[0];
+  if (named.length > 1) return fail(`Several of your groups are named "${want}": ${named.map((g) => g.slug).join(", ")}. Pass the slug instead.`);
+  return fail(`You're not in a group called "${want}". Use list_groups to see your groups.`);
+}
+
+type MyGroup = { id: number; slug: string; name: string; description: string | null; visibility: string; role: string };
+
+function myGroups(user: AuthUser) {
+  return db
+    .query<MyGroup, [number]>(
+      `SELECT g.id, g.slug, g.name, g.description, g.visibility, gm.role
+       FROM groups g JOIN group_members gm ON gm.group_id = g.id
+       WHERE gm.user_id = ? ORDER BY g.name COLLATE NOCASE`
+    )
+    .all(user.id);
+}
+
 function collectionLabel(c: VisibleCollection) {
   return `${c.name} (id ${c.id}, ${c.group_name ? `group: ${c.group_name}` : "personal"}, ${c.doc_count} paste${c.doc_count === 1 ? "" : "s"})`;
 }
@@ -351,7 +377,7 @@ export const TOOLS: Tool[] = [
         content: { type: "string" },
         language: { type: "string", description: "Default \"markdown\". Code languages get syntax highlighting." },
         privacy: { type: "string", enum: ["public", "private", "group"], description: "Default \"public\"." },
-        group: { type: ["string", "number"], description: "Group slug or id, required when privacy is \"group\"." },
+        group: { type: ["string", "number"], description: "Group slug, name or id (one you're in), required when privacy is \"group\"." },
         collection: { type: ["string", "number"], description: "Optional collection (name or id) to file it in." },
       },
       required: ["title", "content"],
@@ -364,11 +390,7 @@ export const TOOLS: Tool[] = [
       if (privacy === "group") {
         const g = args.group;
         if (g === undefined || g === null || g === "") fail("group is required when privacy is \"group\"");
-        const row = await db
-          .query<{ id: number }, [string, string]>("SELECT id FROM groups WHERE slug = ? OR CAST(id AS TEXT) = ?")
-          .get(String(g), String(g));
-        if (!row) fail(`Group ${g} not found`);
-        groupId = row!.id;
+        groupId = (await resolveGroup(user, g)).id;
       }
       const collection = args.collection !== undefined && args.collection !== null ? await resolveCollection(user, args.collection) : null;
       const r = await createDocument(user, {
@@ -491,6 +513,78 @@ export const TOOLS: Tool[] = [
       return text(
         `Added ${added.length} item${added.length === 1 ? "" : "s"} to "${r.doc.title}" (${checklistProgress(r.items)}): ${pasteUrl(r.doc.slug)}\n\n${renderChecklist(r.items)}`
       );
+    },
+  },
+  {
+    name: "list_groups",
+    title: "List my groups",
+    description: "List the groups the user is a member of, with their role, member count, number of group pastes and when a group paste last changed.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true },
+    async run(user) {
+      const groups = await db
+        .query<MyGroup & { members: number; pastes: number; last_update: number | null }, [number]>(
+          `SELECT g.id, g.slug, g.name, g.description, g.visibility, gm.role,
+                  (SELECT COUNT(*) FROM group_members m WHERE m.group_id = g.id) AS members,
+                  (SELECT COUNT(*) FROM documents d WHERE d.group_id = g.id AND d.privacy = 'group') AS pastes,
+                  (SELECT MAX(d.updated_at) FROM documents d WHERE d.group_id = g.id AND d.privacy = 'group') AS last_update
+           FROM groups g JOIN group_members gm ON gm.group_id = g.id
+           WHERE gm.user_id = ? ORDER BY g.name COLLATE NOCASE`
+        )
+        .all(user.id);
+      if (groups.length === 0) return text("You're not in any groups.");
+      return text(
+        groups
+          .map((g) => {
+            const line = `- ${g.name} — slug ${g.slug} · ${g.visibility} · you: ${g.role} · ${g.members} member${g.members === 1 ? "" : "s"} · ${g.pastes} paste${g.pastes === 1 ? "" : "s"}${g.last_update ? ` · last change ${date(g.last_update)}` : ""}`;
+            return g.description ? `${line}\n  ${g.description}` : line;
+          })
+          .join("\n")
+      );
+    },
+  },
+  {
+    name: "list_group_pastes",
+    title: "List a group's pastes",
+    description:
+      "List the pastes shared with one of the user's groups (by everyone in it), most recently changed first. Use days to see only recent activity, e.g. \"what's new in SIT this week\" → days: 7. Use read_paste for the content.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        group: { type: ["string", "number"], description: "Group slug, name or id." },
+        days: { type: "number", description: "Only pastes changed in the last N days." },
+        limit: { type: "number", description: "1–100, default 30." },
+      },
+      required: ["group"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    async run(user, args) {
+      const group = await resolveGroup(user, args.group);
+      const limit = Math.max(1, Math.min(num(args, "limit") ?? 30, 100));
+      const days = num(args, "days");
+      if (days !== undefined && days <= 0) fail("days must be more than 0");
+      const since = days === undefined ? 0 : Math.floor(Date.now() / 1000 - days * 86400);
+      const docs = await db
+        .query<
+          { slug: string; title: string; language: string; owner_handle: string; updated_at: number; collection: string | null },
+          [number, number, number]
+        >(
+          `SELECT d.slug, d.title, d.language, u.handle AS owner_handle, d.updated_at, c.name AS collection
+           FROM documents d
+           JOIN users u ON u.id = d.owner_id
+           LEFT JOIN collections c ON c.id = d.collection_id
+           WHERE d.group_id = ? AND d.privacy = 'group' AND d.updated_at >= ?
+           ORDER BY d.updated_at DESC, d.id DESC LIMIT ?`
+        )
+        .all(group.id, since, limit + 1);
+      const window = days === undefined ? "" : ` changed in the last ${days} day${days === 1 ? "" : "s"}`;
+      if (docs.length === 0) return text(`No pastes in ${group.name} (${group.slug})${window}.`);
+      const lines = docs
+        .slice(0, limit)
+        .map((d) => `- ${d.title} — slug ${d.slug} · ${d.language} · by @${d.owner_handle} · updated ${date(d.updated_at)}${d.collection ? ` · in "${d.collection}"` : ""}`);
+      const more = docs.length > limit ? `\n…and more; raise limit to see them.` : "";
+      return text(`${group.name} (${group.slug}) pastes${window}:\n${lines.join("\n")}${more}`);
     },
   },
 ];
