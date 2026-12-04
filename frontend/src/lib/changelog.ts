@@ -18,6 +18,13 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-04",
+    kind: "improved",
+    title: "See the sum of selected cells in sheets",
+    description:
+      "Select a few cells in a sheet and a bar under it shows their sum, average, min, max and count, like in Google Sheets. Click a figure to copy it. Click a column letter or row number to select the whole column or row, which also works on phones (Shift+click selects several).",
+  },
+  {
+    date: "2026-12-04",
     kind: "new",
     title: "Sheets: spreadsheets in a paste",
     description:

@@ -2,7 +2,7 @@
 //   { "type": "clippr-sheet", "version": 1, "header": true, "rows": [["Name", "Qty"], ["Bolts", "4"]] }
 // Mirrors backend/src/lib/sheet.ts. Formulas are in ./sheetFormula (an identical copy of the backend's).
 
-import { SHEET_MAX_COLS, SHEET_MAX_ROWS, displayValue, evaluateSheet, type CellValue } from "./sheetFormula";
+import { SHEET_MAX_COLS, SHEET_MAX_ROWS, displayValue, evaluateSheet, formatNumber, isError, type CellValue } from "./sheetFormula";
 
 export const SHEET_LANGUAGE = "sheet";
 export const SHEET_TYPE = "clippr-sheet";
@@ -227,4 +227,54 @@ export function sortByColumn(sheet: Sheet, col: number, dir: "asc" | "desc"): st
     return (dir === "asc" ? d : -d) || a - b;
   });
   return [...rows.slice(0, start), ...idx.map((i) => rows[i])];
+}
+
+export interface SelectionStats {
+  /** Non-empty cells in the selection (text, numbers and errors). */
+  count: number;
+  /** How many of them are numbers (formulas count by their result). */
+  numbers: number;
+  sum: number;
+  average: number;
+  min: number;
+  max: number;
+}
+
+/**
+ * What a spreadsheet shows for a selected range, like Google Sheets' corner box: the sum,
+ * average, min and max of its numbers, and how many cells it has. Null for a single cell or an
+ * all-empty selection. The range is clipped to the data, so a selection running into the blank
+ * spare rows doesn't walk empty cells.
+ */
+export function selectionStats(values: CellValue[][], top: number, left: number, bottom: number, right: number): SelectionStats | null {
+  if (top === bottom && left === right) return null;
+  const lastRow = Math.min(bottom, values.length - 1);
+  let count = 0;
+  let numbers = 0;
+  let sum = 0;
+  let min = Infinity;
+  let max = -Infinity;
+  for (let r = top; r <= lastRow; r++) {
+    const row = values[r];
+    const lastCol = Math.min(right, row.length - 1);
+    for (let c = left; c <= lastCol; c++) {
+      const v = row[c];
+      if (v === "") continue;
+      count++;
+      if (typeof v === "number" && !isError(v)) {
+        numbers++;
+        sum += v;
+        if (v < min) min = v;
+        if (v > max) max = v;
+      }
+    }
+  }
+  if (count === 0) return null;
+  return { count, numbers, sum, average: numbers ? sum / numbers : 0, min: numbers ? min : 0, max: numbers ? max : 0 };
+}
+
+/** A figure for the selection bar: float noise removed, averages to at most 2 decimals. */
+export function formatStat(n: number, decimals?: number): string {
+  if (decimals !== undefined && !Number.isInteger(n)) return formatNumber(Math.round(n * 10 ** decimals) / 10 ** decimals);
+  return formatNumber(n);
 }

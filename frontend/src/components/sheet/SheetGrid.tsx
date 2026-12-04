@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { colName, displayValue, evaluateSheet, isError, refName, SHEET_MAX_COLS, SHEET_MAX_ROWS, type CellValue } from "../../lib/sheetFormula";
-import { MAX_SHEET_CELL_LENGTH, parsePastedGrid, toTsv, type CellChange } from "../../lib/sheet";
+import { MAX_SHEET_CELL_LENGTH, formatStat, parsePastedGrid, selectionStats, toTsv, type CellChange } from "../../lib/sheet";
+import { copyText } from "../../lib/clipboard";
 
 export interface CellPos {
   row: number;
@@ -78,7 +79,13 @@ export function SheetGrid({
 
   useEffect(() => onSelect?.(focus), [focus.row, focus.col]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Whole-row/column selections put the cursor on the far edge: don't scroll there.
+  const skipScroll = useRef(false);
   useLayoutEffect(() => {
+    if (skipScroll.current) {
+      skipScroll.current = false;
+      return;
+    }
     gridRef.current
       ?.querySelector(`[data-cell="${focus.row}:${focus.col}"]`)
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -94,6 +101,26 @@ export function SheetGrid({
     const next = { row: clamp(p.row, 0, nRows - 1), col: clamp(p.col, 0, nCols - 1) };
     setFocus(next);
     if (!extend) setAnchor(next);
+  }
+
+  /** A click on a column letter selects the whole column (Shift extends across columns). */
+  function selectColumns(c: number, extend: boolean) {
+    if (editing) finishEdit();
+    gridRef.current?.focus({ preventScroll: true });
+    const from = extend ? anchor.col : c;
+    skipScroll.current = true;
+    setAnchor({ row: 0, col: from });
+    setFocus({ row: nRows - 1, col: c });
+  }
+
+  /** A click on a row number selects the whole row (Shift extends across rows). */
+  function selectRows(r: number, extend: boolean) {
+    if (editing) finishEdit();
+    gridRef.current?.focus({ preventScroll: true });
+    const from = extend ? anchor.row : r;
+    skipScroll.current = true;
+    setAnchor({ row: from, col: 0 });
+    setFocus({ row: r, col: nCols - 1 });
   }
 
   function commit(changes: CellChange[]) {
@@ -223,6 +250,30 @@ export function SheetGrid({
     commit(changes);
   }
 
+  const stats = useMemo(() => selectionStats(values, top, left, bottom, right), [values, top, left, bottom, right]);
+  const [copiedStat, setCopiedStat] = useState<string | null>(null);
+  const figures: { label: string; value: string }[] = !stats
+    ? []
+    : stats.numbers
+      ? [
+          { label: "Sum", value: formatStat(stats.sum) },
+          { label: "Average", value: formatStat(stats.average, 2) },
+          { label: "Min", value: formatStat(stats.min) },
+          { label: "Max", value: formatStat(stats.max) },
+          { label: "Count", value: String(stats.numbers) },
+        ]
+      : [{ label: "Count", value: String(stats.count) }];
+
+  async function copyFigure(label: string, value: string) {
+    try {
+      await copyText(value);
+      setCopiedStat(label);
+      setTimeout(() => setCopiedStat((c) => (c === label ? null : c)), 1500);
+    } catch {
+      /* the figure is on screen anyway */
+    }
+  }
+
   const barValue = editing ? editing.value : raw(focus.row, focus.col);
   const rangeLabel = top === bottom && left === right ? refName(focus.row, focus.col) : `${refName(top, left)}:${refName(bottom, right)}`;
 
@@ -276,14 +327,35 @@ export function SheetGrid({
             <tr>
               <th className="sheet-corner" aria-hidden="true" />
               {Array.from({ length: nCols }, (_, c) => (
-                <th key={c} scope="col" className={`sheet-colhead${c >= left && c <= right ? " active" : ""}`}>{colName(c)}</th>
+                <th
+                  key={c}
+                  scope="col"
+                  className={`sheet-colhead${c >= left && c <= right ? " active" : ""}`}
+                  title={`Select column ${colName(c)}`}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    selectColumns(c, e.shiftKey);
+                  }}
+                >
+                  {colName(c)}
+                </th>
               ))}
             </tr>
           </thead>
           <tbody>
             {Array.from({ length: nRows }, (_, r) => (
               <tr key={r} className={header && r === 0 ? "sheet-head-row" : undefined}>
-                <th scope="row" className={`sheet-rowhead${r >= top && r <= bottom ? " active" : ""}`}>{r + 1}</th>
+                <th
+                  scope="row"
+                  className={`sheet-rowhead${r >= top && r <= bottom ? " active" : ""}`}
+                  title={`Select row ${r + 1}`}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    selectRows(r, e.shiftKey);
+                  }}
+                >
+                  {r + 1}
+                </th>
                 {Array.from({ length: nCols }, (_, c) => {
                   const v = value(r, c);
                   const isFocus = r === focus.row && c === focus.col;
@@ -359,6 +431,30 @@ export function SheetGrid({
           </tbody>
         </table>
       </div>
+
+      {figures.length > 0 && (
+        <div
+          className="sheet-stats"
+          role="status"
+          aria-live="polite"
+          aria-label={`Selection ${rangeLabel}: ${figures.map((f) => `${f.label} ${f.value}`).join(", ")}`}
+        >
+          {figures.map((f) => (
+            <button
+              key={f.label}
+              type="button"
+              className="sheet-stat"
+              title={`Copy ${f.label.toLowerCase()}`}
+              // Keep the grid's selection: don't move focus off it.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => copyFigure(f.label, f.value)}
+            >
+              <span className="sheet-stat-label">{f.label}</span>
+              <span className="sheet-stat-value">{copiedStat === f.label ? "Copied" : f.value}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
