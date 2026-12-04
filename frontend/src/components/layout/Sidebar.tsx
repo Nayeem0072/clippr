@@ -122,7 +122,7 @@ const CollapseIcon = ({ collapsed }: { collapsed: boolean }) => (
   </svg>
 );
 
-/** With unread sends, the Library link opens Shared with me, where they sit at the top. */
+/** With unread sends or shares, the Library link opens Shared with me, where they sit at the top. */
 const libraryHref = (unread: number) => (unread > 0 ? "/library?view=shared" : "/library");
 
 export function Sidebar() {

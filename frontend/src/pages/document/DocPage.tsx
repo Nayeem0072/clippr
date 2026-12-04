@@ -92,7 +92,7 @@ const [sendOpen, setSendOpen] = useState(false);
     },
   });
 
-  // Opening a paste marks any sends of it to you read (server side): update the Library badge and bell.
+  // Opening a paste marks any sends and shares of it to you read (server side): update the Library badge and bell.
   const loadedId = data?.doc?.id;
   useEffect(() => {
     if (!loadedId || !user) return;

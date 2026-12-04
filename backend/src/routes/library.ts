@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { requireAuth } from "../middleware/auth.js";
-import { LIBRARY_VIEWS, getLibrary, libraryUnreadCount, markAllSendsRead, type LibraryView } from "../lib/library.js";
+import { LIBRARY_VIEWS, getLibrary, libraryUnreadCount, markAllLibraryRead, type LibraryView } from "../lib/library.js";
 import type { Variables } from "../types/index.js";
 
 const app = new Hono<{ Variables: Variables }>();
@@ -23,10 +23,10 @@ app.get("/", requireAuth, async (c) => {
   );
 });
 
-// GET /api/library/unread — how many pastes have an unread send (the nav badge).
+// GET /api/library/unread — how many pastes have an unread send or share (the nav badge).
 app.get("/unread", requireAuth, async (c) => c.json({ count: await libraryUnreadCount(c.var.user!.id) }));
 
-// POST /api/library/read-all — mark every send to the user read.
-app.post("/read-all", requireAuth, async (c) => c.json({ ok: true, updated: await markAllSendsRead(c.var.user!.id) }));
+// POST /api/library/read-all — mark every send and share to the user read.
+app.post("/read-all", requireAuth, async (c) => c.json({ ok: true, updated: await markAllLibraryRead(c.var.user!.id) }));
 
 export default app;
