@@ -1,4 +1,4 @@
-import type { FocusItem, FocusReasons } from "../api/focus";
+import type { ActivityEvent, FocusItem, FocusReasons } from "../api/focus";
 
 /**
  * Helpers for the Focus list (pages/focus, components/focus). The server ranks pastes by recent
@@ -100,4 +100,27 @@ export const SEEN_EVERY_MS = 30 * 60 * 1000;
 /** Whether a pane interaction should report a view, given when the last one was sent (null = never). */
 export function seenDue(lastSentAt: number | null, now: number): boolean {
   return lastSentAt === null || now - lastSentAt >= SEEN_EVERY_MS;
+}
+
+// ── Importance meter tooltip ───────────────────────────────────────────────
+
+const YOU: Record<ActivityEvent["kind"], string> = {
+  view: "You opened it",
+  edit: "You edited it",
+  comment: "You commented",
+  mention: "You were mentioned",
+  reply: "You got a reply",
+};
+const THEY: Record<ActivityEvent["kind"], string> = {
+  view: "opened it",
+  edit: "edited it",
+  comment: "commented",
+  mention: "mentioned you",
+  reply: "replied to you",
+};
+
+/** One line of the meter's tooltip: "@rahim edited it · 2h ago", "You opened it · 3d ago", "Claude replied to you · 5m ago". */
+export function activityLine(e: ActivityEvent, nowS = Math.floor(Date.now() / 1000)): string {
+  const what = e.by === null ? YOU[e.kind] : e.by === "claude" ? `Claude ${THEY[e.kind]}` : `@${e.by} ${THEY[e.kind]}`;
+  return `${what} · ${ago(e.at, nowS)}`;
 }

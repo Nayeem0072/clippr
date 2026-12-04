@@ -124,6 +124,16 @@ export type FocusReasons = {
   updated_since_seen: boolean;
 };
 
+/** One event behind a paste's score, newest first. `by` null = the user; teammates' views are never listed. */
+export type ActivityEvent = {
+  by: string | null;
+  kind: "view" | "edit" | "comment" | "mention" | "reply";
+  at: number;
+};
+
+/** How many events each focus item lists (the tooltip on the importance meter). */
+export const ACTIVITY_MAX = 6;
+
 export type FocusItem = {
   slug: string;
   title: string;
@@ -135,6 +145,8 @@ export type FocusItem = {
   score: number;
   pin: Pin | null;
   reasons: FocusReasons;
+  /** The latest events that count toward the score (at most ACTIVITY_MAX), and how many there are in all. */
+  activity: { events: ActivityEvent[]; total: number };
 };
 
 type DocRow = {
@@ -179,8 +191,8 @@ export async function getFocus(userId: number, limit = 8): Promise<FocusItem[]> 
     .all(userId, since, userId, since, userId, userId);
 
   const mentions = await db
-    .query<{ doc_id: number; at: number }, [number, number]>(
-      `SELECT c.doc_id, n.created_at AS at FROM comment_notifications n
+    .query<{ doc_id: number; at: number; reason: "mention" | "reply"; author_id: number; via: string }, [number, number]>(
+      `SELECT c.doc_id, n.created_at AS at, n.reason, c.author_id, c.via FROM comment_notifications n
          JOIN document_comments c ON c.id = n.comment_id
         WHERE n.user_id = ? AND n.reason IN ('mention', 'reply') AND n.created_at > ?`
     )
@@ -237,7 +249,14 @@ export async function getFocus(userId: number, limit = 8): Promise<FocusItem[]> 
     const cur = lastOther.get(o.doc_id);
     if (!cur || o.at > cur.at) lastOther.set(o.doc_id, o);
   }
-  const otherIds = [...new Set([...lastOther.values()].map((o) => o.user_id))];
+  const chosenSet = new Set(chosen);
+  const otherIds = [
+    ...new Set([
+      ...[...lastOther.values()].map((o) => o.user_id),
+      ...teammateEvents.filter((o) => chosenSet.has(o.doc_id)).map((o) => o.user_id),
+      ...mentions.filter((m) => chosenSet.has(m.doc_id) && m.author_id !== userId).map((m) => m.author_id),
+    ]),
+  ];
   const people = otherIds.length
     ? await db
         .query<{ id: number; handle: string; display_name: string | null }, number[]>(
@@ -258,6 +277,24 @@ export async function getFocus(userId: number, limit = 8): Promise<FocusItem[]> 
       .get(id, userId, Math.max(seenAt(id), since));
     newComments.set(id, row?.n ?? 0);
   }
+
+  // The events behind each score, newest first: the user's own, teammates' that counted, mentions/replies.
+  const handleOf = (uid: number) => personById.get(uid)?.handle ?? "someone";
+  const activityByDoc = new Map<number, ActivityEvent[]>();
+  const push = (docId: number, e: ActivityEvent) => {
+    if (!chosenSet.has(docId)) return;
+    const list = activityByDoc.get(docId) ?? [];
+    list.push(e);
+    activityByDoc.set(docId, list);
+  };
+  for (const e of mine) push(e.doc_id, { by: null, kind: e.kind, at: e.at });
+  for (const o of teammateEvents) push(o.doc_id, { by: handleOf(o.user_id), kind: o.kind, at: o.at });
+  for (const m of mentions) {
+    // A reply the user's own Claude posted for them reads as Claude's.
+    const by = m.author_id === userId ? (m.via === "claude" ? "claude" : null) : handleOf(m.author_id);
+    push(m.doc_id, { by, kind: m.reason, at: m.at });
+  }
+  for (const list of activityByDoc.values()) list.sort((a, b) => b.at - a.at);
 
   return chosen.map((id) => {
     const d = docById.get(id)!;
@@ -280,6 +317,10 @@ export async function getFocus(userId: number, limit = 8): Promise<FocusItem[]> 
         last_other: lo && person ? { handle: person.handle, display_name: person.display_name, kind: lo.kind, at: lo.at } : null,
         new_comments: newComments.get(id) ?? 0,
         updated_since_seen: others.some((o) => o.doc_id === id && o.kind === "edit" && o.at > seen),
+      },
+      activity: {
+        events: (activityByDoc.get(id) ?? []).slice(0, ACTIVITY_MAX),
+        total: activityByDoc.get(id)?.length ?? 0,
       },
     };
   });

@@ -8,6 +8,13 @@ export interface FocusReasons {
   updated_since_seen: boolean;
 }
 
+/** One event behind a paste's score. `by` null = you; "claude" = a reply your Claude posted for you. */
+export interface ActivityEvent {
+  by: string | null;
+  kind: "view" | "edit" | "comment" | "mention" | "reply";
+  at: number;
+}
+
 export interface FocusItem {
   slug: string;
   title: string;
@@ -19,6 +26,8 @@ export interface FocusItem {
   score: number;
   pin: { pinned_at: number; expires_at: number | null } | null;
   reasons: FocusReasons;
+  /** The latest events behind the score (at most 6), and how many there are in all. */
+  activity: { events: ActivityEvent[]; total: number };
 }
 
 export interface PinState {

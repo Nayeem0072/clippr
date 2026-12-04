@@ -281,3 +281,52 @@ describe("focus list: views that don't come from opening a paste", () => {
     expect((await call("POST", `/api/documents/${secret}/seen`)).status).toBe(401);
   });
 });
+
+describe("focus list: activity behind each paste", () => {
+  it("lists the user's own events and teammates' edits, comments and mentions, newest first", async () => {
+    const alice = await signup("aa");
+    const bob = await signup("ab");
+    const g = await groupWith(alice, bob);
+    const slug = await paste(alice, { privacy: "group", group_id: g.id, title: "Shared" });
+    await backdate(alice, 600); // Alice created it 10 min ago
+    await open(bob, slug); // a teammate's view: never shown
+    await call("PATCH", `/api/documents/${slug}`, { content: "bob's change" }, bob.token);
+    await db.prepare("UPDATE document_activity SET at = at - 60 WHERE user_id = ?").run(bob.user.id);
+    await call("POST", `/api/documents/${slug}/comments`, { body: `@${alice.user.handle} take a look` }, bob.token);
+
+    const item = (await focus(alice)).find((i) => i.slug === slug)!;
+    const events = item.activity.events.map((e: Json) => `${e.by ?? "you"} ${e.kind}`);
+    expect(events).toHaveLength(4);
+    expect(events).toContain("you edit");
+    expect(events).toContain(`${bob.user.handle} edit`);
+    expect(events).toContain(`${bob.user.handle} comment`);
+    expect(events).toContain(`${bob.user.handle} mention`);
+    expect(events.some((e: string) => e.endsWith(" view") && !e.startsWith("you"))).toBe(false);
+    expect(events[events.length - 1]).toBe("you edit"); // the oldest
+    const ats = item.activity.events.map((e: Json) => e.at);
+    expect([...ats].sort((x, y) => y - x)).toEqual(ats);
+    expect(item.activity.total).toBe(events.length);
+  });
+
+  it("lists at most 6 events but counts them all", async () => {
+    const alice = await signup("ac");
+    const slug = await paste(alice);
+    for (let i = 0; i < 8; i++) {
+      await open(alice, slug);
+      await backdate(alice, 3600); // a new 30-minute session each time
+    }
+    const item = (await focus(alice))[0];
+    expect(item.activity.events).toHaveLength(6);
+    expect(item.activity.total).toBe(9); // 8 views + creating it
+  });
+
+  it("shows a reply Claude posted for the user as Claude's", async () => {
+    const alice = await signupWithToken("ad");
+    const bob = await signup("ae");
+    const slug = await paste(alice, { privacy: "public" });
+    const c = await call("POST", `/api/documents/${slug}/comments`, { body: "@claude summarise this" }, bob.token);
+    await tool(alice.pat, "add_comment", { slug, body: "Done.", reply_to: c.data.comment.id });
+    const item = (await focus(alice)).find((i) => i.slug === slug)!;
+    expect(item.activity.events.some((e: Json) => e.by === "claude" && e.kind === "reply")).toBe(true);
+  });
+});
