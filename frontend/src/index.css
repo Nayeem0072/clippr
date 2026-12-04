@@ -1031,21 +1031,16 @@
   border-bottom: 1px solid transparent;
   transition: border-color 150ms, padding 150ms;
 }
-.editor-header.stuck {
-  border-bottom-color: var(--color-border-subtle);
-  padding-top: 12px;
-  padding-bottom: 12px;
-}
+/* Only the divider changes when stuck: changing the size makes slow scrolling jump (see
+   StickyEditorHeader). */
+.editor-header.stuck { border-bottom-color: var(--color-border-subtle); }
 .editor-header-actions { display: flex; gap: 8px; flex-shrink: 0; }
 .editor-header-title { font-size: 20px; font-weight: 700; color: var(--color-ink); margin: 0 0 4px; white-space: nowrap; }
 .editor-header-title:only-child { margin: 0; }
 .editor-header-sub { font-size: 13px; color: var(--color-ink-3); margin: 0; }
-.editor-header.stuck .editor-header-sub { display: none; }
-.editor-header.stuck .editor-header-title { margin: 0; font-size: 17px; }
 
 @media (max-width: 768px) {
   .editor-header { margin: -20px -16px 16px; padding: 14px 16px 12px; gap: 8px; }
-  .editor-header.stuck { padding-top: 10px; padding-bottom: 10px; }
   .editor-header-title { font-size: 18px; margin: 0; }
   .editor-header-sub { display: none; }
 }
@@ -2131,6 +2126,7 @@
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
 }
 .editor-header-lead { min-width: 0; }
+.editor-header-lead-row { display: none; }
 .editor-kind-tabs {
   display: inline-flex; gap: 2px; padding: 3px; border-radius: 11px;
   background: var(--color-card); border: 1px solid var(--color-border);
@@ -2195,10 +2191,10 @@
 @media (prefers-reduced-motion: reduce) { .bottom-sheet, .bottom-sheet-backdrop { animation: none; } }
 
 @media (max-width: 768px) {
-  .editor-header.has-lead { flex-wrap: wrap; }
+  .editor-header.has-lead { margin-bottom: 12px; }
   .editor-header.has-lead .editor-header-text { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
-  .editor-header-lead { order: 3; flex-basis: 100%; }
-  .editor-header.stuck .editor-header-lead { display: none; }
+  .editor-header .editor-header-lead { display: none; }
+  .editor-header-lead-row { display: block; margin-bottom: 16px; }
   .editor-kind-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); width: 100%; box-sizing: border-box; }
   .editor-kind-tab { height: 38px; padding: 0 2px; font-size: 12px; }
   .editor-kind-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
