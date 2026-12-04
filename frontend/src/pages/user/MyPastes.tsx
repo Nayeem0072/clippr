@@ -9,7 +9,7 @@ import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { PageLoader, Spinner } from "../../components/ui/Spinner";
-import { formatRelative } from "../../lib/utils";
+import { formatRelative, shortWhen } from "../../lib/utils";
 import {
   focusReason,
   isFading,
@@ -179,14 +179,6 @@ export function MyPastes({ handle }: { handle: string }) {
       )}
     </div>
   );
-}
-
-/** "32m ago", "3d ago", then "Nov 26" (year only when it isn't this year): fits the narrow date column. */
-function shortWhen(ts: number): string {
-  if (Date.now() / 1000 - ts < 7 * 86400) return formatRelative(ts);
-  const d = new Date(ts * 1000);
-  const sameYear = d.getFullYear() === new Date().getFullYear();
-  return d.toLocaleDateString("en-US", sameYear ? { month: "short", day: "numeric" } : { month: "short", year: "numeric" });
 }
 
 function PasteRow({ row, me, fading }: { row: Row; me: string; fading: boolean }) {

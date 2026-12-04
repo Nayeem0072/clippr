@@ -1,0 +1,48 @@
+import { apiFetch } from "./client";
+
+export type LibraryView = "all" | "unread" | "shared" | "saved";
+
+/** One paste in the Library: sent to you, shared privately with you, and/or saved by you. */
+export interface LibraryItem {
+  slug: string;
+  title: string;
+  language: string;
+  privacy: string;
+  owner_handle: string;
+  owner_display: string | null;
+  /** Newest of sent.at, shared.at and saved_at. */
+  at: number;
+  /** The newest send of it to you. */
+  sent: { by_handle: string; by_display: string | null; message: string | null; at: number } | null;
+  /** How many people sent it to you. */
+  senders: number;
+  shared: { by_handle: string; by_display: string | null; at: number } | null;
+  saved_at: number | null;
+  unread: boolean;
+}
+
+export interface LibraryPage {
+  items: LibraryItem[];
+  counts: Record<LibraryView, number>;
+  total: number;
+  page: number;
+  limit: number;
+  has_more: boolean;
+}
+
+export const libraryApi = {
+  list: (view: LibraryView, page = 1, limit = 30, q?: string) => {
+    const params = new URLSearchParams({ view, page: String(page), limit: String(limit) });
+    if (q) params.set("q", q);
+    return apiFetch<LibraryPage>(`/api/library?${params}`);
+  },
+  unread: () => apiFetch<{ count: number }>("/api/library/unread"),
+  readAll: () => apiFetch<{ ok: true; updated: number }>("/api/library/read-all", { method: "POST" }),
+};
+
+/** The nav badge: pastes with an unread send. */
+export const libraryUnreadQuery = {
+  queryKey: ["library-unread"],
+  queryFn: libraryApi.unread,
+  refetchInterval: 30_000,
+} as const;

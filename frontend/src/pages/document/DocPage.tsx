@@ -73,6 +73,7 @@ const [sendOpen, setSendOpen] = useState(false);
     onSuccess: () => {
       qc.setQueryData(["saved-check", slug], { is_saved: true });
       qc.invalidateQueries({ queryKey: ["saved"] });
+      qc.invalidateQueries({ queryKey: ["library"] });
       toast("Paste saved", "success");
     },
     onError: (err: any) => toast(err.message ?? "Could not save", "error"),
@@ -83,9 +84,19 @@ const [sendOpen, setSendOpen] = useState(false);
     onSuccess: () => {
       qc.setQueryData(["saved-check", slug], { is_saved: false });
       qc.invalidateQueries({ queryKey: ["saved"] });
+      qc.invalidateQueries({ queryKey: ["library"] });
       toast("Removed from saved", "success");
     },
   });
+
+  // Opening a paste marks any sends of it to you read (server side): update the Library badge and bell.
+  const loadedId = data?.doc?.id;
+  useEffect(() => {
+    if (!loadedId || !user) return;
+    qc.invalidateQueries({ queryKey: ["library-unread"] });
+    qc.invalidateQueries({ queryKey: ["unread-count"] });
+    qc.invalidateQueries({ queryKey: ["notifications"] });
+  }, [loadedId, user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (data?.doc) {

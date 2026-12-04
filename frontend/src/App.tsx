@@ -20,8 +20,7 @@ import GroupRequestsPage from "./pages/group/GroupRequestsPage";
 import GroupSettingsPage from "./pages/group/GroupSettingsPage";
 import JoinGroupPage from "./pages/group/JoinGroupPage";
 import GroupListPage from "./pages/group/GroupListPage";
-import SharedPage from "./pages/shared/SharedPage";
-import SavedPage from "./pages/saved/SavedPage";
+import LibraryPage from "./pages/library/LibraryPage";
 import MuxPage from "./pages/mux/MuxPage";
 import CollectionsPage from "./pages/collections/CollectionsPage";
 import CollectionPage from "./pages/collections/CollectionPage";
@@ -69,8 +68,10 @@ export default function App() {
         <Route path="/groups/:slug/settings" element={<ProtectedRoute><GroupSettingsPage /></ProtectedRoute>} />
         <Route path="/groups/:slug" element={<GroupPage />} />
 
-        <Route path="/shared" element={<ProtectedRoute><SharedPage /></ProtectedRoute>} />
-        <Route path="/saved"  element={<ProtectedRoute><SavedPage /></ProtectedRoute>} />
+        <Route path="/library" element={<ProtectedRoute><LibraryPage /></ProtectedRoute>} />
+        {/* Shared with me and Saved are tabs of the Library now; keep old links working. */}
+        <Route path="/shared" element={<Navigate to="/library?view=shared" replace />} />
+        <Route path="/saved"  element={<Navigate to="/library?view=saved" replace />} />
         <Route path="/focus"  element={<ProtectedRoute><FocusRedirect /></ProtectedRoute>} />
         <Route path="/mux"    element={<ProtectedRoute><MuxPage /></ProtectedRoute>} />
         <Route path="/collections" element={<ProtectedRoute><CollectionsPage /></ProtectedRoute>} />

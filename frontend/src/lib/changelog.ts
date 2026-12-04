@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-04",
+    kind: "new",
+    title: "Library: Shared with me and Saved in one place",
+    description:
+      "Pastes people send you, pastes shared privately with you, and pastes you save are now one list, with tabs for All, Unread, Shared with me and Saved. Each paste shows how it reached you and the sender's message, and you can save it straight from the list. Unread pastes stay unread until you open them (or press Mark all read), and privately shared pastes now show up too.",
+    link: { to: "/library", label: "Open Library" },
+  },
+  {
+    date: "2026-12-04",
     kind: "improved",
     title: "See what's behind a paste's importance",
     description:
