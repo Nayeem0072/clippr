@@ -4,7 +4,7 @@ import { focusApi, type FocusItem } from "../../api/focus";
 import { usePagedList } from "../../hooks/usePagedList";
 import { LoadMore } from "../../components/ui/LoadMore";
 import { PinButton } from "../../components/focus/PinButton";
-import { HeatMeter } from "../../components/focus/HeatMeter";
+import { ActivityStrip, ActivityStripLegend } from "../../components/focus/ActivityStrip";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
 import { EmptyState } from "../../components/ui/EmptyState";
@@ -21,7 +21,7 @@ import {
 } from "../../lib/focus";
 
 const HINTS: Record<PastesView, string> = {
-  focus: "Ranked by what you and your teammates did lately. Pinned pastes come first; bars drop a step every few quiet days.",
+  focus: "Ranked by what you and your teammates did lately. Pinned pastes come first. The bars show your last 3 weeks on each paste.",
   team: "Pastes where a teammate edited or commented lately.",
 };
 
@@ -128,6 +128,7 @@ export function Activities({ handle }: { handle: string }) {
           ))}
         </div>
       )}
+      {!focusQ.isLoading && rows.length > 0 && <ActivityStripLegend />}
       {!focusQ.isLoading && (
         <LoadMore hasNextPage={focusQ.hasNextPage} isFetchingNextPage={focusQ.isFetchingNextPage} fetchNextPage={focusQ.fetchNextPage} />
       )}
@@ -157,7 +158,7 @@ function PasteRow({ item: f, me, fading }: { item: FocusItem; me: string; fading
         <span className="paste-row-why mobile">{reason}</span>
       </div>
       <span className="paste-row-why desktop">{reason}</span>
-      <HeatMeter item={f} />
+      <ActivityStrip item={f} />
       <span className="paste-row-when" title={new Date(f.updated_at * 1000).toLocaleString()}>{shortWhen(f.updated_at)}</span>
       <PinButton slug={f.slug} compact known={f.pin ?? null} title={f.title} />
     </div>

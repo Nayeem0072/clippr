@@ -19,6 +19,14 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-04",
     kind: "improved",
+    title: "See the last 3 weeks of each paste on Activities",
+    description:
+      "The importance bars on Activities are now an activity strip: one bar per day for the last 3 weeks (3 days a bar on phones), darker on days you worked on the paste, with an amber dot on days someone else edited or commented. Hover or tap it to see your busiest day and what happened.",
+    link: { to: "/focus", label: "Open Activities" },
+  },
+  {
+    date: "2026-12-04",
+    kind: "improved",
     title: "Long lists load as you go",
     description:
       "Collections, group pastes and members, invites and join requests, comments, version history, shares, notifications, trending, profiles, API tokens and Activities now load a page at a time with a Load more button, so big teams and busy pastes open quickly. A link to a comment further down a long discussion still jumps straight to it.",

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { SEEN_EVERY_MS, activityLine, focusReason, heatLevel, seenDue, isFading, itemsForView, matchesFilter, parseView, pinExpiry, pinLabel } from "./focus";
+import { SEEN_EVERY_MS, activityLine, barShade, focusReason, stripBars, stripSummary, heatLevel, seenDue, isFading, itemsForView, matchesFilter, parseView, pinExpiry, pinLabel } from "./focus";
 import type { FocusItem } from "../api/focus";
 import type { FocusReasons } from "../api/focus";
 
@@ -51,7 +51,7 @@ describe("focusReason", () => {
 
 const item = (over: Partial<FocusItem>): FocusItem => ({
   slug: "s", title: "T", language: "bash", privacy: "private", owner_handle: "me", owner_display: null,
-  updated_at: NOW_S, score: 1, pin: null, reasons: base, activity: { events: [], total: 0 }, ...over,
+  updated_at: NOW_S, score: 1, pin: null, reasons: base, activity: { events: [], total: 0, days: { you: [], team: [] } }, ...over,
 });
 
 describe("heatLevel / isFading", () => {
@@ -104,5 +104,38 @@ describe("activityLine", () => {
     expect(activityLine({ by: "rahim", kind: "comment", at: NOW_S - 300 }, NOW_S)).toBe("@rahim commented · 5m ago");
     expect(activityLine({ by: "rahim", kind: "mention", at: NOW_S - 30 }, NOW_S)).toBe("@rahim mentioned you · just now");
     expect(activityLine({ by: "claude", kind: "reply", at: NOW_S - 600 }, NOW_S)).toBe("Claude replied to you · 10m ago");
+  });
+});
+
+describe("activity strip", () => {
+  const days = (you: Record<number, number>, team: Record<number, number> = {}) => ({
+    you: Array.from({ length: 21 }, (_, i) => you[i] ?? 0),
+    team: Array.from({ length: 21 }, (_, i) => team[i] ?? 0),
+  });
+
+  it("one bar per day on desktop, the last one today", () => {
+    const bars = stripBars(days({ 0: 1, 20: 4 }, { 19: 2 }), 21);
+    expect(bars).toHaveLength(21);
+    expect(bars[0]).toEqual({ you: 1, team: 0, today: false });
+    expect(bars[19]).toEqual({ you: 0, team: 2, today: false });
+    expect(bars[20]).toEqual({ you: 4, team: 0, today: true });
+  });
+
+  it("7 bars of 3 days each on phones", () => {
+    const bars = stripBars(days({ 0: 1, 1: 1, 2: 1, 18: 2, 20: 1 }, { 3: 1 }), 7);
+    expect(bars.map((b) => b.you)).toEqual([3, 0, 0, 0, 0, 0, 3]);
+    expect(bars.map((b) => b.team)).toEqual([0, 1, 0, 0, 0, 0, 0]);
+    expect(bars.map((b) => b.today)).toEqual([false, false, false, false, false, false, true]);
+  });
+
+  it("shades by your events, capped at 3", () => {
+    expect([0, 1, 2, 3, 9].map(barShade)).toEqual([0, 1, 2, 3, 3]);
+  });
+
+  it("summarises the busiest day and active days; ties go to the most recent", () => {
+    expect(stripSummary(days({}))).toBeNull();
+    expect(stripSummary(days({ 20: 2 }))).toBe("Busiest day: today · active 1 of 21 days");
+    expect(stripSummary(days({ 5: 3, 19: 1 }, { 19: 2 }))).toBe("Busiest day: yesterday · active 2 of 21 days");
+    expect(stripSummary(days({ 5: 3, 10: 3 }))).toBe("Busiest day: 10 days ago · active 2 of 21 days");
   });
 });

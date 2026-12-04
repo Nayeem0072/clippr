@@ -131,8 +131,30 @@ export type ActivityEvent = {
   at: number;
 };
 
-/** How many events each focus item lists (the tooltip on the importance meter). */
+/** How many events each focus item lists (the tooltip on the activity strip). */
 export const ACTIVITY_MAX = 6;
+
+/** How many days the activity strip covers: the scoring window. */
+export const STRIP_DAYS = WINDOW_S / 86400;
+
+/** Events per day for the activity strip, oldest first; the last entry is the last 24 hours. */
+export type DayCounts = { you: number[]; team: number[] };
+
+/**
+ * Count a paste's events per day over the last STRIP_DAYS days (rolling 24-hour days ending now).
+ * `you` = the user's own events; `team` = everyone else's (teammates' edits and comments, mentions,
+ * replies, and replies Claude posted). Older events are dropped. Pure, for tests.
+ */
+export function dayCounts(events: ActivityEvent[], now: number): DayCounts {
+  const you = new Array<number>(STRIP_DAYS).fill(0);
+  const team = new Array<number>(STRIP_DAYS).fill(0);
+  for (const e of events) {
+    const daysAgo = Math.floor(Math.max(0, now - e.at) / 86400);
+    if (daysAgo >= STRIP_DAYS) continue;
+    (e.by === null ? you : team)[STRIP_DAYS - 1 - daysAgo]++;
+  }
+  return { you, team };
+}
 
 export type FocusItem = {
   slug: string;
@@ -145,8 +167,11 @@ export type FocusItem = {
   score: number;
   pin: Pin | null;
   reasons: FocusReasons;
-  /** The latest events that count toward the score (at most ACTIVITY_MAX), and how many there are in all. */
-  activity: { events: ActivityEvent[]; total: number };
+  /**
+   * The latest events that count toward the score (at most ACTIVITY_MAX), how many there are in all,
+   * and all of them counted per day (the activity strip).
+   */
+  activity: { events: ActivityEvent[]; total: number; days: DayCounts };
 };
 
 type DocRow = {
@@ -326,6 +351,7 @@ export async function getFocusPage(userId: number, limit: number, offset: number
       activity: {
         events: (activityByDoc.get(id) ?? []).slice(0, ACTIVITY_MAX),
         total: activityByDoc.get(id)?.length ?? 0,
+        days: dayCounts(activityByDoc.get(id) ?? [], now),
       },
     };
   });
