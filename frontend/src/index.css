@@ -1900,32 +1900,120 @@
   margin: 0; font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
   color: var(--color-ink-2);
 }
-.focus-list { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; }
-.focus-row {
-  display: flex; align-items: center; gap: 8px; min-width: 0;
-  background: var(--color-card); border: 1px solid var(--color-border); border-radius: 12px;
+/* Under the new-paste editor: "Jump back in" (one row of links) and "Recent". */
+.new-paste-below { display: flex; flex-direction: column; gap: 22px; margin-top: 18px; }
+.jump-back-in { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.jump-back-in-list { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.jump-back-in-more { display: flex; align-items: center; padding: 0 4px; }
+.jump-back-in-link {
+  display: inline-flex; max-width: 280px; padding: 6px 11px; border-radius: 8px; font-size: 12.5px; text-decoration: none;
+  color: var(--color-ink); background: var(--color-card); border: 1px solid var(--color-border);
   transition: border-color 150ms ease;
 }
-.focus-row:hover { border-color: var(--color-border-hover); }
-.focus-row-link { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 9px 12px; text-decoration: none; color: inherit; }
-.focus-row-title { display: flex; align-items: center; gap: 7px; min-width: 0; }
-.focus-row-name { font-size: 13px; font-weight: 600; color: var(--color-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.focus-row-meta { font-size: 11.5px; color: var(--color-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.focus-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--color-blue); box-shadow: 0 0 0 3px var(--color-blue-dim); }
-.focus-pin-badge {
-  flex: none; display: inline-flex; align-items: center; margin-right: 8px; padding: 4px 6px;
-  border: 1px solid var(--color-blue-glow); border-radius: 999px; background: var(--color-blue-dim);
-  color: var(--color-blue); cursor: pointer;
-}
-.focus-pin-badge:hover { border-color: var(--color-blue); }
-
-/* "Jump back in" above the new-paste editor: a row of cards that scrolls sideways. */
-.jump-back-in { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
-.jump-back-in-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.jump-back-in-all { font-size: 12px; color: var(--color-blue); text-decoration: none; }
+.jump-back-in-link:hover { border-color: var(--color-border-hover); }
+.jump-back-in-link:focus-visible { outline: 2px solid var(--color-blue); outline-offset: 2px; }
+.jump-back-in-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jump-back-in-note { flex: none; color: var(--color-blue); white-space: nowrap; }
+.jump-back-in-all { font-size: 12px; color: var(--color-blue); text-decoration: none; white-space: nowrap; }
 .jump-back-in-all:hover { text-decoration: underline; }
-.focus-list.compact { overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px; scroll-snap-type: x proximity; }
-.focus-list.compact .focus-row { flex: 0 0 auto; width: 230px; scroll-snap-align: start; }
+.recent-pastes { display: flex; flex-direction: column; gap: 4px; }
+.recent-pastes-head { display: flex; align-items: baseline; justify-content: space-between; padding: 0 10px 4px; }
+.recent-pastes-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.recent-paste {
+  display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 8px;
+  font-size: 13px; color: var(--color-ink-2); text-decoration: none; transition: background 150ms;
+}
+.recent-paste:hover { background: var(--color-hover-overlay); color: var(--color-ink); }
+.recent-paste:focus-visible { outline: 2px solid var(--color-blue); outline-offset: -2px; }
+.recent-paste-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-paste-lang { flex: none; font-family: "JetBrains Mono", monospace; font-size: 11px; color: var(--color-ink-3); }
+.recent-paste-when { flex: none; width: 64px; text-align: right; font-size: 11.5px; color: var(--color-ink-3); }
+
+/* ── Paste editor (components/document/DocEditor.tsx, EditorKindTabs, New/Edit pages) ── */
+.editor-header.has-lead .editor-header-text {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+.editor-header-lead { min-width: 0; }
+.editor-kind-tabs {
+  display: inline-flex; gap: 2px; padding: 3px; border-radius: 11px;
+  background: var(--color-card); border: 1px solid var(--color-border);
+}
+.editor-kind-tab {
+  position: relative; height: 34px; padding: 0 14px; border: 0; border-radius: 8px; background: none; cursor: pointer;
+  color: var(--color-ink-2); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap;
+}
+.editor-kind-tab:hover { color: var(--color-ink); }
+.editor-kind-tab.active { color: var(--color-ink); background: var(--color-hover-overlay); box-shadow: inset 0 0 0 1px var(--color-border-hover); }
+.editor-kind-tab:focus-visible { outline: 2px solid var(--color-blue); outline-offset: 1px; }
+.editor-kind-short { display: none; }
+.save-kbd { font: inherit; font-size: 11.5px; font-weight: 500; opacity: 0.65; margin-left: 4px; }
+
+.editor-card:has(.doc-editor) { padding: 0; overflow: hidden; }
+.doc-editor { display: flex; flex-direction: column; }
+.doc-editor-title {
+  width: 100%; box-sizing: border-box; padding: 22px 26px 6px; border: 0; outline: none; background: none;
+  color: var(--color-ink); font: inherit; font-size: 24px; font-weight: 700;
+}
+.doc-editor-title::placeholder { color: var(--color-ink-3); }
+.doc-editor-title:focus-visible { box-shadow: inset 2px 0 0 var(--color-blue); }
+.doc-editor-body { padding: 16px 26px 24px; border-top: 1px solid var(--color-border-subtle); }
+
+.paste-settings { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 26px 14px; }
+.paste-settings .pp-input { height: 32px; font-size: 12.5px; padding-left: 10px; border-radius: 8px; width: auto; max-width: 220px; }
+.paste-settings-lang { display: inline-flex; align-items: center; gap: 6px; }
+.paste-settings-detected {
+  font-size: 11px; padding: 1px 7px; border-radius: 6px; color: var(--color-blue); border: 1px solid var(--color-blue-glow);
+}
+.paste-settings-default {
+  padding: 0 4px; border: 0; background: none; cursor: pointer; font: inherit; font-size: 12px; color: var(--color-ink-3);
+}
+.paste-settings-default:hover { color: var(--color-ink); }
+.paste-settings-default.done { color: var(--color-green); }
+.paste-settings-summary {
+  display: flex; align-items: center; gap: 8px; min-height: 42px; margin: 4px 14px 12px; padding: 0 12px;
+  border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-input-bg);
+  color: var(--color-ink-2); font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+}
+.paste-settings-summary-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-ink); }
+.paste-settings-sheet { display: flex; flex-direction: column; gap: 14px; }
+.paste-settings-field { display: flex; flex-direction: column; gap: 6px; }
+.paste-settings-field .paste-settings-lang { display: flex; }
+.paste-settings-field .paste-settings-lang > div { flex: 1; }
+.paste-settings-label { font-size: 12px; font-weight: 600; color: var(--color-ink-2); }
+.paste-settings-sheet .paste-settings-default { align-self: flex-start; min-height: 40px; padding: 0; font-size: 13px; }
+.paste-settings-done { height: 46px; width: 100%; }
+
+/* Bottom sheet (components/ui/BottomSheet.tsx): above the phone nav (200), below modals (300). */
+.bottom-sheet-layer { position: fixed; inset: 0; z-index: 250; display: flex; flex-direction: column; justify-content: flex-end; }
+.bottom-sheet-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.5); animation: fade-in 0.15s ease; }
+.bottom-sheet {
+  position: relative; max-height: 85dvh; overflow-y: auto; display: flex; flex-direction: column; gap: 4px;
+  padding: 10px 20px calc(24px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0;
+  background: var(--color-card); border-top: 1px solid var(--color-border); outline: none;
+  animation: sheet-up 0.2s ease;
+}
+.bottom-sheet-grip { align-self: center; width: 36px; height: 4px; border-radius: 2px; background: var(--color-border-hover); margin-bottom: 8px; }
+.bottom-sheet-title { margin: 0 0 10px; font-size: 16px; font-weight: 700; color: var(--color-ink); }
+@keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .bottom-sheet, .bottom-sheet-backdrop { animation: none; } }
+
+@media (max-width: 768px) {
+  .editor-header.has-lead { flex-wrap: wrap; }
+  .editor-header.has-lead .editor-header-text { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+  .editor-header-lead { order: 3; flex-basis: 100%; }
+  .editor-header.stuck .editor-header-lead { display: none; }
+  .editor-kind-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; box-sizing: border-box; }
+  .editor-kind-tab { height: 38px; padding: 0 4px; font-size: 12.5px; }
+  .editor-kind-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .editor-kind-short { display: inline; }
+  .save-label-long, .save-kbd { display: none; }
+  .doc-editor-title { padding: 16px 16px 4px; font-size: 19px; }
+  .doc-editor-body { padding: 12px 12px 14px; }
+  .jump-back-in-list { flex-wrap: nowrap; overflow-x: auto; width: 100%; scrollbar-width: none; padding-bottom: 2px; }
+  .jump-back-in-link { max-width: 220px; }
+  .recent-paste { min-height: 44px; box-sizing: border-box; padding: 0 6px; border-bottom: 1px solid var(--color-border-subtle); border-radius: 0; }
+  .recent-pastes-head { padding: 0 6px 4px; }
+}
 
 /* Pin menu (DocPage button and My Pastes rows) */
 .pin-menu-wrap { position: relative; display: inline-flex; }
@@ -1951,7 +2039,6 @@
   .paste-row-why.desktop, .paste-row-when { display: none; }
   .paste-row-why.mobile { display: block; white-space: normal; line-height: 1.4; }
   .paste-row-heat span { width: 6px; height: 12px; }
-  .focus-list.compact .focus-row { width: 200px; }
   .pin-menu-wrap:not(.compact) .pin-menu { right: auto; left: 0; }
 }
 

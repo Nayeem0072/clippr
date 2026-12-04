@@ -4,7 +4,7 @@ import { focusApi } from "../../api/focus";
 import { PIN_CHOICES, pinExpiry, pinLabel, type PinChoice } from "../../lib/focus";
 import { Button } from "../ui/Button";
 import { useToast } from "../ui/Toast";
-import { PinIcon } from "./FocusList";
+import { PinIcon } from "./PinIcon";
 
 type Props = {
   slug: string;

@@ -128,11 +128,14 @@ export default function EditDocPage() {
   return (
     <div>
       <StickyEditorHeader
-        title={isDiagram ? "Edit Diagram" : isChecklist ? "Edit Checklist" : isMarkdown ? "Edit Markdown" : "Edit Paste"}
+        title={isDiagram ? "Edit diagram" : isChecklist ? "Edit checklist" : isMarkdown ? "Edit Markdown" : "Edit paste"}
         subtitle={otherEditors.length > 0 ? <EditorsBadge editors={otherEditors} also /> : undefined}
       >
         <Button variant="ghost" onClick={() => navigate(`/docs/${slug}`)}>Cancel</Button>
-        <Button onClick={() => update.mutate()} loading={update.isPending}>Save Changes</Button>
+        <Button onClick={() => update.mutate()} loading={update.isPending} title="Save (⌘S / Ctrl+S)">
+          <span>Save<span className="save-label-long"> changes</span></span>
+          <kbd className="save-kbd" aria-hidden="true">⌘S</kbd>
+        </Button>
       </StickyEditorHeader>
 
       <div className="pp-card editor-card">

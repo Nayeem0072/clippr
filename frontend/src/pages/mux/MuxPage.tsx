@@ -1,3 +1,4 @@
+import { useIsMobile } from "../../hooks/useIsMobile";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "../../hooks/useAuth";
@@ -51,18 +52,6 @@ function placeNewPaste(tree: MuxNode, preferredId: string, canvas: Size): { pane
     }
   }
   return null;
-}
-
-function useIsMobile(): boolean {
-  const query = "(max-width: 768px)";
-  const [mobile, setMobile] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const mql = window.matchMedia(query);
-    const onChange = () => setMobile(mql.matches);
-    mql.addEventListener("change", onChange);
-    return () => mql.removeEventListener("change", onChange);
-  }, []);
-  return mobile;
 }
 
 const pct = (n: number) => `${(n * 100).toFixed(4)}%`;
