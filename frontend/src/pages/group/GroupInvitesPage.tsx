@@ -8,6 +8,8 @@ import { PageLoader } from "../../components/ui/Spinner";
 import { useToast } from "../../components/ui/Toast";
 import { formatDate, formatRelative } from "../../lib/utils";
 import { copyText } from "../../lib/clipboard";
+import { LoadMore } from "../../components/ui/LoadMore";
+import { usePagedList } from "../../hooks/usePagedList";
 
 export default function GroupInvitesPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -52,16 +54,20 @@ export default function GroupInvitesPage() {
   const suggestions = suggestData?.users ?? [];
 
   // Code invite queries
-  const { data: codeInvitesData, isLoading: codeLoading } = useQuery({
+  const codeQ = usePagedList({
     queryKey: ["group-invites", slug],
-    queryFn: () => groupsApi.getInvites(slug!),
+    fetchPage: (page) => groupsApi.getInvites(slug!, page),
+    items: (p) => p.invites,
   });
+  const codeLoading = codeQ.isLoading;
 
   // Handle invite list
-  const { data: handleInvitesData, isLoading: handleLoading } = useQuery({
+  const handleQ = usePagedList({
     queryKey: ["group-handle-invites", slug],
-    queryFn: () => groupsApi.getHandleInvites(slug!),
+    fetchPage: (page) => groupsApi.getHandleInvites(slug!, page),
+    items: (p) => p.invites,
   });
+  const handleLoading = handleQ.isLoading;
 
   const isLoading = codeLoading || handleLoading;
 
@@ -212,10 +218,10 @@ export default function GroupInvitesPage() {
         {/* Pending handle invites list */}
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <h3 style={{ fontSize: 13, fontWeight: 600, color: "var(--color-ink-2)", margin: 0 }}>Pending Invites</h3>
-          {handleInvitesData && handleInvitesData.invites.length === 0 && (
+          {handleQ.first && handleQ.items.length === 0 && (
             <p style={{ fontSize: 13, color: "var(--color-ink-3)", margin: 0 }}>No pending invites.</p>
           )}
-          {handleInvitesData?.invites.map((inv) => (
+          {handleQ.items.map((inv) => (
             <div key={inv.id} className="pp-card" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px", gap: 12 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <div style={{
@@ -246,6 +252,7 @@ export default function GroupInvitesPage() {
               </Button>
             </div>
           ))}
+          <LoadMore hasNextPage={handleQ.hasNextPage} isFetchingNextPage={handleQ.isFetchingNextPage} fetchNextPage={handleQ.fetchNextPage} />
         </div>
       </section>
 
@@ -258,11 +265,11 @@ export default function GroupInvitesPage() {
           </Button>
         </div>
 
-        {codeInvitesData?.invites.length === 0 ? (
+        {codeQ.first && codeQ.items.length === 0 ? (
           <p style={{ color: "var(--color-ink-3)", fontSize: 14 }}>No active invite links. Create one to share with others.</p>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            {codeInvitesData?.invites.map((inv) => (
+            {codeQ.items.map((inv) => (
               <div key={inv.id} className="pp-card" style={{ padding: "14px 16px" }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
@@ -288,6 +295,7 @@ export default function GroupInvitesPage() {
             ))}
           </div>
         )}
+        <LoadMore hasNextPage={codeQ.hasNextPage} isFetchingNextPage={codeQ.isFetchingNextPage} fetchNextPage={codeQ.fetchNextPage} />
       </section>
     </div>
   );

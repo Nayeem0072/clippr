@@ -1,4 +1,5 @@
 import { apiFetch } from "./client";
+import { withPage, type PageMeta } from "./paging";
 
 export interface SendSummary {
   send_id: number;
@@ -71,8 +72,8 @@ export const sendsApi = {
     }>(`/api/sends/inbox?${params}`);
   },
 
-  getNotifications: () =>
-    apiFetch<{ notifications: NotificationItem[] }>("/api/sends/notifications"),
+  getNotifications: (page = 1, limit = 25) =>
+    apiFetch<{ notifications: NotificationItem[] } & PageMeta>(withPage("/api/sends/notifications", page, limit)),
 
   getUnreadCount: () =>
     apiFetch<{ count: number }>("/api/sends/unread-count"),

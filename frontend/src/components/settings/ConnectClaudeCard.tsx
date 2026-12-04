@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { tokensApi } from "../../api/tokens";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { useToast } from "../ui/Toast";
 import { copyText } from "../../lib/clipboard";
 import { formatRelative } from "../../lib/utils";
+import { usePagedList } from "../../hooks/usePagedList";
+import { LoadMore } from "../ui/LoadMore";
 
 /** Instructions users can paste into CLAUDE.md or a claude.ai project, to make memory saving reliable. */
 export const MEMORY_INSTRUCTIONS = `## Memory (clippr)
@@ -54,7 +56,7 @@ export function ConnectClaudeCard() {
   const origin = window.location.origin;
   const mcpUrl = `${origin}/api/mcp`;
 
-  const tokens = useQuery({ queryKey: ["api-tokens"], queryFn: tokensApi.list });
+  const tokens = usePagedList({ queryKey: ["api-tokens"], fetchPage: (page) => tokensApi.list(page), items: (p) => p.tokens });
 
   const create = useMutation({
     mutationFn: () => tokensApi.create(name.trim()),
@@ -135,11 +137,11 @@ export function ConnectClaudeCard() {
           <h3 style={subTitle}>Tokens and connected apps</h3>
           {tokens.isLoading ? (
             <p style={hint}>Loading…</p>
-          ) : !tokens.data?.tokens.length ? (
+          ) : !tokens.items.length ? (
             <p style={hint}>Nothing connected yet.</p>
           ) : (
             <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
-              {tokens.data.tokens.map((t) => (
+              {tokens.items.map((t) => (
                 <li
                   key={t.id}
                   style={{
@@ -172,6 +174,7 @@ export function ConnectClaudeCard() {
               ))}
             </ul>
           )}
+          <LoadMore hasNextPage={tokens.hasNextPage} isFetchingNextPage={tokens.isFetchingNextPage} fetchNextPage={tokens.fetchNextPage} />
         </div>
       </div>
     </div>

@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { usePagedList } from "../../hooks/usePagedList";
+import { LoadMore } from "../ui/LoadMore";
 import { docsApi } from "../../api/documents";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
@@ -14,10 +16,12 @@ export function SharePanel({ slug }: SharePanelProps) {
   const qc = useQueryClient();
   const { toast } = useToast();
 
-  const { data } = useQuery({
+  const q = usePagedList({
     queryKey: ["doc-shares", slug],
-    queryFn: () => docsApi.getShares(slug),
+    fetchPage: (page) => docsApi.getShares(slug, page),
+    items: (p) => p.shares,
   });
+  const shares = q.items;
 
   const addShare = useMutation({
     mutationFn: (q: string) => docsApi.addShare(slug, q),
@@ -57,9 +61,9 @@ export function SharePanel({ slug }: SharePanelProps) {
         </Button>
       </div>
 
-      {data?.shares && data.shares.length > 0 && (
+      {shares.length > 0 && (
         <ul className="space-y-2">
-          {data.shares.map((s) => (
+          {shares.map((s) => (
             <li key={s.id} className="flex items-center justify-between py-1">
               <div className="flex items-center gap-2">
                 <div className="w-6 h-6 rounded-full bg-gray-700 flex items-center justify-center text-xs text-white">
@@ -80,8 +84,9 @@ export function SharePanel({ slug }: SharePanelProps) {
           ))}
         </ul>
       )}
+      <LoadMore hasNextPage={q.hasNextPage} isFetchingNextPage={q.isFetchingNextPage} fetchNextPage={q.fetchNextPage} />
 
-      {data?.shares?.length === 0 && (
+      {q.first && shares.length === 0 && (
         <p className="text-sm text-gray-600">Not shared with anyone yet.</p>
       )}
     </div>

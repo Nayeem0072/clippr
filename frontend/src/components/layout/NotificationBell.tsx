@@ -7,6 +7,8 @@ import { groupsApi } from "../../api/groups";
 import { commentsApi } from "../../api/comments";
 import { useToast } from "../ui/Toast";
 import { formatRelative } from "../../lib/utils";
+import { usePagedList } from "../../hooks/usePagedList";
+import { LoadMore } from "../ui/LoadMore";
 
 export function NotificationBell() {
   const [isOpen, setIsOpen] = useState(false);
@@ -24,11 +26,12 @@ export function NotificationBell() {
     refetchInterval: 10_000,
   });
 
-  const { data: notifData } = useQuery({
+  const notifQ = usePagedList({
     queryKey: ["notifications"],
-    queryFn: sendsApi.getNotifications,
+    fetchPage: (page) => sendsApi.getNotifications(page),
+    items: (p) => p.notifications,
     enabled: isOpen,
-    refetchInterval: isOpen ? 10_000 : false,
+    refetchInterval: isOpen ? 10_000 : undefined,
   });
 
   const markRead = useMutation({
@@ -76,7 +79,7 @@ export function NotificationBell() {
   }, []);
 
   const unread = countData?.count ?? 0;
-  const notifications = notifData?.notifications ?? [];
+  const notifications = notifQ.items;
 
   const handleOpen = () => {
     if (btnRef.current) {
@@ -320,6 +323,13 @@ export function NotificationBell() {
                 );
               })
             )}
+            <div style={{ paddingBottom: notifQ.hasNextPage ? 12 : 0 }}>
+              <LoadMore
+                hasNextPage={notifQ.hasNextPage}
+                isFetchingNextPage={notifQ.isFetchingNextPage}
+                fetchNextPage={notifQ.fetchNextPage}
+              />
+            </div>
           </div>
 
           {/* Footer */}

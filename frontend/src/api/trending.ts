@@ -1,4 +1,5 @@
 import { apiFetch } from "./client";
+import { withPage, type PageMeta } from "./paging";
 
 export interface TrendingDoc {
   slug: string;
@@ -13,8 +14,8 @@ export interface TrendingDoc {
 }
 
 export const trendingApi = {
-  list: (limit = 20, days = 7) =>
-    apiFetch<{ results: TrendingDoc[]; window_days: number }>(
-      `/api/trending?limit=${limit}&days=${days}`
+  list: (limit = 20, days = 7, page = 1) =>
+    apiFetch<{ results: TrendingDoc[]; window_days: number } & PageMeta>(
+      withPage(`/api/trending?days=${days}`, page, limit)
     ),
 };

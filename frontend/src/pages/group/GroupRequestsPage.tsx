@@ -1,21 +1,26 @@
 import { useParams } from "react-router-dom";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { groupsApi } from "../../api/groups";
 import { Button } from "../../components/ui/Button";
 import { PageLoader } from "../../components/ui/Spinner";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { useToast } from "../../components/ui/Toast";
 import { formatRelative } from "../../lib/utils";
+import { LoadMore } from "../../components/ui/LoadMore";
+import { usePagedList } from "../../hooks/usePagedList";
 
 export default function GroupRequestsPage() {
   const { slug } = useParams<{ slug: string }>();
   const qc = useQueryClient();
   const { toast } = useToast();
 
-  const { data, isLoading } = useQuery({
+  const q = usePagedList({
     queryKey: ["group-requests", slug],
-    queryFn: () => groupsApi.getRequests(slug!),
+    fetchPage: (page) => groupsApi.getRequests(slug!, "pending", page),
+    items: (p) => p.requests,
   });
+  const { isLoading } = q;
+  const requests = q.items;
 
   const review = useMutation({
     mutationFn: ({ id, action }: { id: number; action: "approve" | "reject" }) =>
@@ -33,11 +38,11 @@ export default function GroupRequestsPage() {
     <div style={{ maxWidth: 700, margin: "0 auto", display: "flex", flexDirection: "column", gap: 24 }}>
       <h1 style={{ fontSize: 22, fontWeight: 700, color: "var(--color-ink)", margin: 0 }}>Join Requests</h1>
 
-      {data?.requests.length === 0 ? (
+      {requests.length === 0 ? (
         <EmptyState title="No pending requests" description="When users request to join, they'll appear here." />
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          {data?.requests.map((req) => (
+          {requests.map((req) => (
             <div key={req.id} className="pp-card" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "14px 16px" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                 <div style={{
@@ -78,6 +83,7 @@ export default function GroupRequestsPage() {
           ))}
         </div>
       )}
+      <LoadMore hasNextPage={q.hasNextPage} isFetchingNextPage={q.isFetchingNextPage} fetchNextPage={q.fetchNextPage} />
     </div>
   );
 }

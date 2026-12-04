@@ -2,16 +2,17 @@ import { Hono } from "hono";
 import { db } from "../db/client.js";
 import { requireAuth } from "../middleware/auth.js";
 import { canViewDoc } from "../lib/docAccess.js";
-import { getFocus, getPin, pinDoc, unpinDoc, validPinExpiry } from "../lib/focus.js";
+import { getFocusPage, getPin, pinDoc, unpinDoc, validPinExpiry } from "../lib/focus.js";
+import { pageMeta, pageParams } from "../lib/pagination.js";
 import type { Variables, Document } from "../types/index.js";
 
 const app = new Hono<{ Variables: Variables }>();
 
-// GET /api/focus?limit= — the pastes the user is busy with: pinned first, then by decayed activity.
+// GET /api/focus?page=&limit= — the pastes the user is busy with: pinned first, then by decayed activity.
 app.get("/", requireAuth, async (c) => {
-  const raw = Number(c.req.query("limit") ?? 8);
-  const limit = Number.isFinite(raw) ? Math.max(1, Math.min(Math.floor(raw), 50)) : 8;
-  return c.json({ items: await getFocus(c.var.user.id, limit) });
+  const p = pageParams((k) => c.req.query(k), { defaultLimit: 8, maxLimit: 50 });
+  const { items, total } = await getFocusPage(c.var.user.id, p.limit, p.offset);
+  return c.json({ items, ...pageMeta(p, items.length, total) });
 });
 
 // GET /api/focus/pins/:slug — is this paste pinned by the user, and until when?

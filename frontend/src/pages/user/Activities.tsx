@@ -1,7 +1,8 @@
 import { Fragment, useMemo, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { focusQuery, type FocusItem } from "../../api/focus";
+import { focusApi, type FocusItem } from "../../api/focus";
+import { usePagedList } from "../../hooks/usePagedList";
+import { LoadMore } from "../../components/ui/LoadMore";
 import { PinButton } from "../../components/focus/PinButton";
 import { HeatMeter } from "../../components/focus/HeatMeter";
 import { Button } from "../../components/ui/Button";
@@ -38,8 +39,15 @@ export function Activities({ handle }: { handle: string }) {
 
   const [filter, setFilter] = useState("");
 
-  const focusQ = useQuery({ ...focusQuery(50), refetchOnWindowFocus: true });
-  const focusItems = focusQ.data?.items ?? [];
+  // Pages of the focus list (pins first, then by score). Tabs and the filter work on the pages loaded so far.
+  const focusQ = usePagedList({
+    queryKey: ["focus", "pages"],
+    fetchPage: (page) => focusApi.list(30, page),
+    items: (p) => p.items,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+  });
+  const focusItems = focusQ.items;
   const rows = useMemo(
     () => itemsForView(focusItems, view).filter((i) => matchesFilter(i, filter)),
     [view, focusItems, filter]
@@ -105,7 +113,7 @@ export function Activities({ handle }: { handle: string }) {
 
       {focusQ.isLoading ? (
         <PageLoader />
-      ) : rows.length === 0 ? (
+      ) : rows.length === 0 && !focusQ.hasNextPage ? (
         <Empty view={view} filtered={!!filter.trim()} />
       ) : (
         <div role="tabpanel" className="paste-rows">
@@ -120,6 +128,9 @@ export function Activities({ handle }: { handle: string }) {
             </Fragment>
           ))}
         </div>
+      )}
+      {!focusQ.isLoading && (
+        <LoadMore hasNextPage={focusQ.hasNextPage} isFetchingNextPage={focusQ.isFetchingNextPage} fetchNextPage={focusQ.fetchNextPage} />
       )}
     </div>
   );

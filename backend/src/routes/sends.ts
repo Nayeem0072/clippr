@@ -2,7 +2,8 @@ import { Hono } from "hono";
 import { db } from "../db/client.js";
 import { requireAuth } from "../middleware/auth.js";
 import { sendDoc } from "../lib/sharing.js";
-import { canViewDoc } from "../lib/docAccess.js";
+import { viewableSql } from "../lib/docAccess.js";
+import { pageParams, slicePage } from "../lib/pagination.js";
 import type { Variables, AuthUser, Document } from "../types/index.js";
 
 const app = new Hono<{ Variables: Variables }>();
@@ -28,9 +29,7 @@ app.post("/", requireAuth, async (c) => {
 // GET /api/sends/inbox — paginated list of docs sent to me
 app.get("/inbox", requireAuth, async (c) => {
   const me = c.var.user;
-  const page = Math.max(1, Number(c.req.query("page") ?? 1));
-  const limit = Math.min(Number(c.req.query("limit") ?? 20), 100);
-  const offset = (page - 1) * limit;
+  const { page, limit, offset } = pageParams((k) => c.req.query(k), { defaultLimit: 20, maxLimit: 100 });
   const q = c.req.query("q") ?? null;
 
   const filter = q ? `%${q}%` : null;
@@ -89,8 +88,11 @@ app.get("/inbox", requireAuth, async (c) => {
 });
 
 // GET /api/sends/notifications — recent notifications for bell dropdown (doc sends + group invites)
+// GET /api/sends/notifications?page=&limit= — the bell: sends, group invites and comment
+// notifications, unread first, then newest first.
 app.get("/notifications", requireAuth, async (c) => {
   const me = c.var.user;
+  const p = pageParams((k) => c.req.query(k), { defaultLimit: 25, maxLimit: 100 });
 
   type NotificationRow = {
     id: number;
@@ -157,7 +159,7 @@ app.get("/notifications", requireAuth, async (c) => {
 
   // Comments on your pastes, replies to you, and @mentions — only while you can still see the paste.
   const commentRows = await db
-    .query<NotificationRow & { doc_id: number }, [number]>(
+    .query<NotificationRow, [number, number, number, number]>(
       `SELECT
          n.id               AS id,
          'comment'          AS type,
@@ -173,31 +175,23 @@ app.get("/notifications", requireAuth, async (c) => {
          NULL               AS inviter_handle,
          n.reason           AS reason,
          cm.id              AS comment_id,
-         cm.via             AS via,
-         d.id               AS doc_id
+         cm.via             AS via
        FROM comment_notifications n
        JOIN document_comments cm ON cm.id = n.comment_id
        JOIN documents d ON d.id = cm.doc_id
        JOIN users u ON u.id = cm.author_id
-       WHERE n.user_id = ?
-       ORDER BY n.created_at DESC LIMIT 50`
+       WHERE n.user_id = ? AND ${viewableSql("d")}`
     )
-    .all(me.id);
-  const comments: NotificationRow[] = [];
-  for (const { doc_id, ...row } of commentRows) {
-    const doc = await db.query<Document, [number]>("SELECT * FROM documents WHERE id = ?").get(doc_id);
-    if (doc && (await canViewDoc(doc, me.id))) comments.push(row);
-  }
+    .all(me.id, me.id, me.id, me.id);
 
-  const notifications = [...docSends, ...groupInvites, ...comments]
-    .sort((a, b) => {
-      if (a.read_at === null && b.read_at !== null) return -1;
-      if (a.read_at !== null && b.read_at === null) return 1;
-      return b.created_at - a.created_at;
-    })
-    .slice(0, 25);
+  const all = [...docSends, ...groupInvites, ...commentRows].sort((a, b) => {
+    if (a.read_at === null && b.read_at !== null) return -1;
+    if (a.read_at !== null && b.read_at === null) return 1;
+    return b.created_at - a.created_at || b.id - a.id;
+  });
+  const { items: notifications, meta } = slicePage(all, p);
 
-  return c.json({ notifications });
+  return c.json({ notifications, ...meta });
 });
 
 // GET /api/sends/unread-count

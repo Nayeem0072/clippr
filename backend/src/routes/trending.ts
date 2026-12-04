@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { db } from "../db/client.js";
+import { pageParams, pagedQuery } from "../lib/pagination.js";
 import { optionalAuth } from "../middleware/optionalAuth.js";
 import type { AuthUser } from "../types/index.js";
 
@@ -7,55 +7,31 @@ const app = new Hono<{ Variables: { user: AuthUser | null } }>();
 
 // GET /api/trending?limit=20&days=7
 app.get("/", optionalAuth, async (c) => {
-  const limit = Math.min(Number(c.req.query("limit") ?? 20), 50);
-  const days = Math.min(Number(c.req.query("days") ?? 7), 30);
+  const p = pageParams((k) => c.req.query(k), { defaultLimit: 20, maxLimit: 50 });
+  const rawDays = Number(c.req.query("days") ?? 7);
+  const days = Number.isFinite(rawDays) ? Math.max(1, Math.min(Math.floor(rawDays), 30)) : 7;
   const since = Math.floor(Date.now() / 1000) - days * 86400;
 
-  const weekly = await db.query<{
+  // Public pastes ranked by views in the window, then (padding) by all-time views.
+  const { items: results, meta } = await pagedQuery<{
     slug: string; title: string; language: string; privacy: string;
     created_at: number; view_count: number;
     owner_handle: string; owner_display_name: string | null;
     weekly_views: number;
-  }, [number, number]>(`
-    SELECT d.slug, d.title, d.language, d.privacy, d.created_at, d.view_count,
-           u.handle AS owner_handle, u.display_name AS owner_display_name,
-           COUNT(dv.doc_id) AS weekly_views
-    FROM document_views dv
-    JOIN documents d ON d.id = dv.doc_id
-    JOIN users u ON d.owner_id = u.id
-    WHERE dv.viewed_at >= ? AND d.privacy = 'public'
-    GROUP BY d.id
-    ORDER BY weekly_views DESC
-    LIMIT ?
-  `).all(since, limit);
+  }>(
+    `SELECT d.slug, d.title, d.language, d.privacy, d.created_at, d.view_count,
+            u.handle AS owner_handle, u.display_name AS owner_display_name,
+            COALESCE(w.n, 0) AS weekly_views
+     FROM documents d
+     JOIN users u ON d.owner_id = u.id
+     LEFT JOIN (SELECT doc_id, COUNT(*) AS n FROM document_views WHERE viewed_at >= ? GROUP BY doc_id) w ON w.doc_id = d.id
+     WHERE d.privacy = 'public'
+     ORDER BY weekly_views DESC, d.view_count DESC, d.created_at DESC, d.id DESC`,
+    [since],
+    p
+  );
 
-  if (weekly.length >= limit) {
-    return c.json({ results: weekly, window_days: days });
-  }
-
-  // Pad with all-time most-viewed public pastes not already included
-  const seen = weekly.map((r) => r.slug);
-  const remaining = limit - weekly.length;
-
-  const placeholders = seen.length > 0 ? seen.map(() => "?").join(",") : "''";
-  const fallback = await db.query<{
-    slug: string; title: string; language: string; privacy: string;
-    created_at: number; view_count: number;
-    owner_handle: string; owner_display_name: string | null;
-    weekly_views: number;
-  }, (string | number)[]>(`
-    SELECT d.slug, d.title, d.language, d.privacy, d.created_at, d.view_count,
-           u.handle AS owner_handle, u.display_name AS owner_display_name,
-           0 AS weekly_views
-    FROM documents d
-    JOIN users u ON d.owner_id = u.id
-    WHERE d.privacy = 'public'
-      AND d.slug NOT IN (${placeholders})
-    ORDER BY d.view_count DESC, d.created_at DESC
-    LIMIT ?
-  `).all(...seen, remaining);
-
-  return c.json({ results: [...weekly, ...fallback], window_days: days });
+  return c.json({ results, window_days: days, ...meta });
 });
 
 export default app;

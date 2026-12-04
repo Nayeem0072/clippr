@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { requireAuth } from "../middleware/auth.js";
 import { MAX_TOKEN_NAME, createToken, listTokens, revokeToken } from "../lib/apiTokens.js";
+import { pageParams, slicePage } from "../lib/pagination.js";
 import type { Variables } from "../types/index.js";
 
 const app = new Hono<{ Variables: Variables }>();
@@ -12,8 +13,12 @@ app.use("*", requireAuth, async (c, next) => {
   await next();
 });
 
-// GET /api/tokens — personal access tokens and connected OAuth apps (never the secrets).
-app.get("/", async (c) => c.json({ tokens: await listTokens(c.var.user.id) }));
+// GET /api/tokens?page=&limit= — personal access tokens and connected OAuth apps (never the secrets), newest first.
+app.get("/", async (c) => {
+  const p = pageParams((k) => c.req.query(k), { defaultLimit: 50, maxLimit: 100 });
+  const { items: tokens, meta } = slicePage(await listTokens(c.var.user.id), p);
+  return c.json({ tokens, ...meta });
+});
 
 // POST /api/tokens { name } → { token } (shown once)
 app.post("/", async (c) => {

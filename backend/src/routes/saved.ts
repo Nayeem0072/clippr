@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { db } from "../db/client.js";
 import { requireAuth } from "../middleware/auth.js";
 import { canViewDoc, viewableSql } from "../lib/docAccess.js";
+import { pageParams } from "../lib/pagination.js";
 import type { Variables, Document } from "../types/index.js";
 
 const app = new Hono<{ Variables: Variables }>();
@@ -66,9 +67,7 @@ app.delete("/:slug", requireAuth, async (c) => {
 // GET /api/saved — paginated list of saved pastes the user currently has access to
 app.get("/", requireAuth, async (c) => {
   const me = c.var.user;
-  const page   = Math.max(1, Number(c.req.query("page")  ?? 1));
-  const limit  = Math.min(Number(c.req.query("limit") ?? 20), 100);
-  const offset = (page - 1) * limit;
+  const { page, limit, offset } = pageParams((k) => c.req.query(k), { defaultLimit: 20, maxLimit: 100 });
   const q      = c.req.query("q") ?? null;
   const filter = q ? `%${q}%` : null;
 

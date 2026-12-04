@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { usePagedList } from "../../hooks/usePagedList";
+import { LoadMore } from "../../components/ui/LoadMore";
 import { usersApi } from "../../api/users";
 import { useAuth } from "../../hooks/useAuth";
 import { DocCard } from "../../components/document/DocCard";
@@ -18,11 +19,13 @@ export default function ProfilePage() {
 
   // Your own profile is Activities: Focus and Team activity (all your pastes are in the Library).
   const ownPage = !!me && me.handle === handle;
-  const { data, isLoading, error } = useQuery({
+  const q = usePagedList({
     queryKey: ["profile", handle],
-    queryFn: () => usersApi.getProfile(handle!),
+    fetchPage: (page) => usersApi.getProfile(handle!, page),
+    items: (p) => p.docs,
     enabled: !ownPage,
   });
+  const { isLoading, error } = q;
 
   if (ownPage) return <Activities handle={me!.handle} />;
 
@@ -33,7 +36,9 @@ export default function ProfilePage() {
     </div>
   );
 
-  const { user, docs } = data!;
+  const user = q.first!.user;
+  const docs = q.items;
+  const total = q.total ?? docs.length;
   const isSelf = me?.id === user.id;
 
   const filteredDocs = isSelf && filterQ
@@ -82,7 +87,7 @@ export default function ProfilePage() {
       <section>
         <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 16 }}>
           <h2 style={{ fontSize: 11, fontWeight: 600, color: "var(--color-ink-3)", textTransform: "uppercase", letterSpacing: "0.1em", margin: 0 }}>
-            Pastes {docs.length > 0 && <span style={{ color: "var(--color-border)", fontWeight: 400, fontSize: 11 }}>({filterQ ? `${filteredDocs.length}/` : ""}{docs.length})</span>}
+            Pastes {docs.length > 0 && <span style={{ color: "var(--color-border)", fontWeight: 400, fontSize: 11 }}>({filterQ ? `${filteredDocs.length}/` : ""}{total})</span>}
           </h2>
           {isSelf && docs.length > 0 && (
             <Input
@@ -113,6 +118,7 @@ export default function ProfilePage() {
             ))}
           </div>
         )}
+        <LoadMore hasNextPage={q.hasNextPage} isFetchingNextPage={q.isFetchingNextPage} fetchNextPage={q.fetchNextPage} />
       </section>
     </div>
   );

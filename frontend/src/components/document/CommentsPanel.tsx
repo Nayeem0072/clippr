@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { usePagedList } from "../../hooks/usePagedList";
+import { LoadMore } from "../ui/LoadMore";
 import { commentsApi, type PasteComment } from "../../api/comments";
 import { useAuth } from "../../hooks/useAuth";
 import { Button } from "../ui/Button";
@@ -145,11 +147,13 @@ export function CommentsPanel({ slug }: { slug: string }) {
   const [replyTo, setReplyTo] = useState<number | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
 
-  const { data } = useQuery({
+  const q = usePagedList({
     queryKey: ["comments", slug],
-    queryFn: () => commentsApi.list(slug),
+    fetchPage: (page) => commentsApi.list(slug, page),
+    items: (p) => p.comments,
     refetchInterval: 15_000,
   });
+  const data = q.first;
   const refresh = () => qc.invalidateQueries({ queryKey: ["comments", slug] });
   // Whose Claude answers @claude requests: the commenter's if they can edit the paste, else the owner's.
   const claudeNote = claudeReplyNote(!!data?.can_moderate);
@@ -171,7 +175,7 @@ export function CommentsPanel({ slug }: { slug: string }) {
   });
   const remove = useMutation({ mutationFn: (id: number) => commentsApi.remove(id), onSuccess: refresh, onError });
 
-  const comments = data?.comments ?? [];
+  const comments = q.items;
   const threads = useMemo(() => {
     const roots = comments.filter((c) => c.parent_id === null);
     return roots.map((r) => ({ root: r, replies: comments.filter((c) => c.parent_id === r.id) }));
@@ -181,10 +185,16 @@ export function CommentsPanel({ slug }: { slug: string }) {
     const m = window.location.hash.match(/^#comment-(\d+)$/);
     return m ? Number(m[1]) : null;
   })();
+  const hashLoaded = hashId !== null && comments.some((c) => c.id === hashId);
   useEffect(() => {
     if (hashId === null || !comments.length) return;
+    // The comment may be on a later page (threads load oldest first): load pages until it shows up.
+    if (!hashLoaded) {
+      if (q.hasNextPage && !q.isFetchingNextPage) q.fetchNextPage();
+      return;
+    }
     requestAnimationFrame(() => document.getElementById(`comment-${hashId}`)?.scrollIntoView({ block: "center" }));
-  }, [comments.length, hashId]);
+  }, [comments.length, hashId, hashLoaded, q.hasNextPage, q.isFetchingNextPage]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!data) return null;
   const canModerate = data.can_moderate;
@@ -262,11 +272,19 @@ export function CommentsPanel({ slug }: { slug: string }) {
   return (
     <section className="comments" aria-labelledby="comments-title">
       <h2 id="comments-title" className="comments-title">
-        Comments{comments.length > 0 && <span className="comments-count">{comments.length}</span>}
+        Comments{data.comment_count > 0 && <span className="comments-count">{data.comment_count}</span>}
       </h2>
 
       {threads.length > 0 ? (
-        <ul className="comment-list">{threads.map(renderThread)}</ul>
+        <>
+          <ul className="comment-list">{threads.map(renderThread)}</ul>
+          <LoadMore
+            label="Load more comments"
+            hasNextPage={q.hasNextPage}
+            isFetchingNextPage={q.isFetchingNextPage}
+            fetchNextPage={q.fetchNextPage}
+          />
+        </>
       ) : (
         <p className="comment-meta" style={{ margin: 0 }}>No comments yet.</p>
       )}
