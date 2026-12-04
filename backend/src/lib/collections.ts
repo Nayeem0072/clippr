@@ -1,5 +1,6 @@
 import { db } from "../db/client.js";
 import type { Collection, Document } from "../types/index.js";
+import { pagedQuery, type PageParams } from "./pagination.js";
 
 export const MAX_COLLECTION_NAME = 60;
 
@@ -103,9 +104,15 @@ export type CollectionDoc = {
 
 /** The pastes in a collection that `userId` may see, most recently updated first. */
 export async function listCollectionDocs(collectionId: number, userId: number): Promise<CollectionDoc[]> {
-  return db
-    .query<CollectionDoc, [number, number, number, number]>(
-      `SELECT d.slug, d.title, d.language, d.privacy, d.group_id, d.view_count, d.created_at, d.updated_at,
+  return db.query<CollectionDoc, [number, number, number, number]>(COLLECTION_DOCS_SQL).all(collectionId, userId, userId, userId);
+}
+
+/** One page of `listCollectionDocs` (the REST endpoint). */
+export function listCollectionDocsPage(collectionId: number, userId: number, p: PageParams) {
+  return pagedQuery<CollectionDoc>(COLLECTION_DOCS_SQL, [collectionId, userId, userId, userId], p);
+}
+
+const COLLECTION_DOCS_SQL = `SELECT d.slug, d.title, d.language, d.privacy, d.group_id, d.view_count, d.created_at, d.updated_at,
               d.owner_id, u.handle AS owner_handle, u.display_name AS owner_display
        FROM documents d JOIN users u ON u.id = d.owner_id
        WHERE d.collection_id = ?
@@ -116,7 +123,4 @@ export async function listCollectionDocs(collectionId: number, userId: number): 
            OR (d.privacy = 'private' AND EXISTS (
                  SELECT 1 FROM document_shares ds WHERE ds.doc_id = d.id AND ds.user_id = ?))
          )
-       ORDER BY d.updated_at DESC`
-    )
-    .all(collectionId, userId, userId, userId);
-}
+       ORDER BY d.updated_at DESC, d.id DESC`;

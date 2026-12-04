@@ -77,6 +77,7 @@ This is a monorepo with a Bun workspace (`package.json` at root) containing `bac
 - **Search**: SQLite FTS5 virtual table (`documents_fts`) with Porter stemmer, kept in sync via triggers
 - **Syntax highlighting**: `shiki` runs server-side at paste creation time, result stored as `highlighted_html`
 - **Rate limiting**: In-memory via `rate_limit_log` table — no external cache needed
+- **Pagination**: every list endpoint takes `?page=` (1-based) and `?limit=` and returns its list under its usual key plus `page`, `limit`, `total`, `has_more` (`lib/pagination.ts`: `pageParams` parses/clamps, `pagedQuery` for SQL lists (adds `LIMIT ? OFFSET ?`, COUNTs the same query only when needed; give it a deterministic ORDER BY), `slicePage` for lists built in memory). **New list endpoints must follow it.** Comments page by thread (`total` = threads, `comment_count` = comments). Only `/api/users/search` (autocomplete, top 8) is a fixed top-N. Frontend: `api/paging.ts` (`withPage`, `fetchAllPages` for pickers that need the whole set: your collections and groups), `hooks/usePagedList.ts` (useInfiniteQuery; `items`, `first`, `total`) and `components/ui/LoadMore.tsx`.
 
 ### Frontend (`frontend/src/`)
 - **State**: TanStack Query for all server state. Auth state lives in the `["me"]` query key.

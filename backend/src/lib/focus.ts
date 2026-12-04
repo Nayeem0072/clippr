@@ -164,6 +164,11 @@ const placeholders = (n: number) => Array.from({ length: n }, () => "?").join(",
 
 /** The user's focus list: pinned pastes first (newest pin first), then the rest by score. */
 export async function getFocus(userId: number, limit = 8): Promise<FocusItem[]> {
+  return (await getFocusPage(userId, limit, 0)).items;
+}
+
+/** One page of the focus list, plus how many pastes the whole list has. */
+export async function getFocusPage(userId: number, limit: number, offset: number): Promise<{ items: FocusItem[]; total: number }> {
   const now = nowS();
   const since = now - WINDOW_S;
 
@@ -220,9 +225,8 @@ export async function getFocus(userId: number, limit = 8): Promise<FocusItem[]> 
       if (pa && pb) return pb.pinned_at - pa.pinned_at || (scores.get(b) ?? 0) - (scores.get(a) ?? 0);
       if (pa || pb) return pa ? -1 : 1;
       return (scores.get(b) ?? 0) - (scores.get(a) ?? 0);
-    })
-    .slice(0, Math.max(limit * 3, 60)); // headroom for pastes the user can no longer view
-  if (candidates.length === 0) return [];
+    });
+  if (candidates.length === 0) return { items: [], total: 0 };
 
   // Pastes the user can't view any more (left the group, share removed, deleted) drop out here.
   const docs = await db
@@ -234,8 +238,9 @@ export async function getFocus(userId: number, limit = 8): Promise<FocusItem[]> 
     )
     .all(...candidates, userId, userId, userId);
   const docById = new Map(docs.map((d) => [d.id, d]));
-  const chosen = candidates.filter((id) => docById.has(id)).slice(0, limit);
-  if (chosen.length === 0) return [];
+  const viewable = candidates.filter((id) => docById.has(id));
+  const chosen = viewable.slice(offset, offset + limit);
+  if (chosen.length === 0) return { items: [], total: viewable.length };
 
   // Reasons, so the user can see why each paste is here.
   const lastSeen = new Map<number, number>();
@@ -296,7 +301,7 @@ export async function getFocus(userId: number, limit = 8): Promise<FocusItem[]> 
   }
   for (const list of activityByDoc.values()) list.sort((a, b) => b.at - a.at);
 
-  return chosen.map((id) => {
+  const items = chosen.map((id) => {
     const d = docById.get(id)!;
     const lo = lastOther.get(id);
     const person = lo ? personById.get(lo.user_id) : undefined;
@@ -324,4 +329,5 @@ export async function getFocus(userId: number, limit = 8): Promise<FocusItem[]> 
       },
     };
   });
+  return { items, total: viewable.length };
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { usePagedList } from "../../hooks/usePagedList";
+import { LoadMore } from "../../components/ui/LoadMore";
 import { useSearch } from "../../hooks/useSearch";
 import { trendingApi } from "../../api/trending";
 import { DocCard } from "../../components/document/DocCard";
@@ -10,11 +11,15 @@ import { SUPPORTED_LANGUAGES } from "../../lib/constants";
 
 /** The week's most-viewed public pastes, shown under the search results. */
 function TrendingSection() {
-  const { data, isLoading } = useQuery({
+  const q = usePagedList({
     queryKey: ["trending", 20],
-    queryFn: () => trendingApi.list(20, 7),
+    fetchPage: (page) => trendingApi.list(20, 7, page),
+    items: (p) => p.results,
     staleTime: 60_000,
   });
+  const { isLoading } = q;
+  const data = q.first;
+  const results = q.items;
 
   return (
     <section className="search-trending" aria-labelledby="trending-heading">
@@ -23,14 +28,14 @@ function TrendingSection() {
         <p>Most-viewed public pastes in the last {data?.window_days ?? 7} days</p>
       </div>
       {isLoading && <Spinner />}
-      {data && data.results.length === 0 && (
+      {data && results.length === 0 && (
         <p className="search-meta">
           Nothing trending yet. <Link to="/new" style={{ color: "var(--color-blue)", textDecoration: "none" }}>Share a paste →</Link>
         </p>
       )}
-      {data && data.results.length > 0 && (
+      {results.length > 0 && (
         <div className="search-grid">
-          {data.results.map((doc, i) => (
+          {results.map((doc, i) => (
             <div key={doc.slug} className="search-trending-item">
               {i < 3 && (
                 <span className="trending-rank" aria-label={`Number ${i + 1} this week`} title={`Number ${i + 1} this week`}>
@@ -50,6 +55,7 @@ function TrendingSection() {
           ))}
         </div>
       )}
+      <LoadMore hasNextPage={q.hasNextPage} isFetchingNextPage={q.isFetchingNextPage} fetchNextPage={q.fetchNextPage} />
     </section>
   );
 }

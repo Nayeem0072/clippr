@@ -1,4 +1,5 @@
 import { apiFetch } from "./client";
+import { fetchAllPages, withPage, type PageMeta } from "./paging";
 
 export interface Group {
   id: number;
@@ -53,10 +54,18 @@ export const groupsApi = {
   create: (data: { slug: string; name: string; description?: string; visibility?: string }) =>
     apiFetch<{ group: Group }>("/api/groups", { method: "POST", body: JSON.stringify(data) }),
 
-  list: () => apiFetch<{ groups: (Group & { role: string })[] }>("/api/groups"),
+  /** One page of your groups, by name. */
+  listPage: (page = 1, limit = 100) =>
+    apiFetch<{ groups: (Group & { role: string })[] } & PageMeta>(withPage("/api/groups", page, limit)),
 
-  search: (q?: string, limit = 20) =>
-    apiFetch<{ groups: Group[] }>(`/api/groups/search?q=${encodeURIComponent(q ?? "")}&limit=${limit}`),
+  /** All your groups (every page): group pickers need the whole set. */
+  list: async (): Promise<{ groups: (Group & { role: string })[] }> => {
+    const { items } = await fetchAllPages((page) => groupsApi.listPage(page), (p) => p.groups);
+    return { groups: items };
+  },
+
+  search: (q?: string, limit = 20, page = 1) =>
+    apiFetch<{ groups: Group[] } & PageMeta>(withPage(`/api/groups/search?q=${encodeURIComponent(q ?? "")}`, page, limit)),
 
   get: (slug: string) =>
     apiFetch<{ group: Group; role: string | null; member_count: number }>(`/api/groups/${slug}`),
@@ -67,8 +76,8 @@ export const groupsApi = {
   delete: (slug: string) =>
     apiFetch<{ ok: true }>(`/api/groups/${slug}`, { method: "DELETE" }),
 
-  getMembers: (slug: string) =>
-    apiFetch<{ members: GroupMember[]; my_role: string }>(`/api/groups/${slug}/members`),
+  getMembers: (slug: string, page = 1, limit = 50) =>
+    apiFetch<{ members: GroupMember[]; my_role: string } & PageMeta>(withPage(`/api/groups/${slug}/members`, page, limit)),
 
   updateMember: (slug: string, userId: number, role: string) =>
     apiFetch<{ ok: true }>(`/api/groups/${slug}/members/${userId}`, {
@@ -89,8 +98,8 @@ export const groupsApi = {
       { method: "POST", body: JSON.stringify(data ?? {}) }
     ),
 
-  getInvites: (slug: string) =>
-    apiFetch<{ invites: GroupCodeInvite[] }>(`/api/groups/${slug}/invites`),
+  getInvites: (slug: string, page = 1, limit = 50) =>
+    apiFetch<{ invites: GroupCodeInvite[] } & PageMeta>(withPage(`/api/groups/${slug}/invites`, page, limit)),
 
   deleteInvite: (slug: string, code: string) =>
     apiFetch<{ ok: true }>(`/api/groups/${slug}/invites/${code}`, { method: "DELETE" }),
@@ -110,8 +119,8 @@ export const groupsApi = {
       { method: "POST", body: JSON.stringify({ handle, message }) }
     ),
 
-  getHandleInvites: (slug: string) =>
-    apiFetch<{ invites: GroupHandleInvite[] }>(`/api/groups/${slug}/handle-invites`),
+  getHandleInvites: (slug: string, page = 1, limit = 50) =>
+    apiFetch<{ invites: GroupHandleInvite[] } & PageMeta>(withPage(`/api/groups/${slug}/handle-invites`, page, limit)),
 
   cancelHandleInvite: (slug: string, id: number) =>
     apiFetch<{ ok: true }>(`/api/groups/${slug}/handle-invites/${id}`, { method: "DELETE" }),
@@ -132,8 +141,8 @@ export const groupsApi = {
       body: JSON.stringify({ message }),
     }),
 
-  getRequests: (slug: string, status = "pending") =>
-    apiFetch<{ requests: JoinRequest[] }>(`/api/groups/${slug}/requests?status=${status}`),
+  getRequests: (slug: string, status = "pending", page = 1, limit = 50) =>
+    apiFetch<{ requests: JoinRequest[] } & PageMeta>(withPage(`/api/groups/${slug}/requests?status=${status}`, page, limit)),
 
   reviewRequest: (slug: string, requestId: number, action: "approve" | "reject") =>
     apiFetch<{ ok: true }>(`/api/groups/${slug}/requests/${requestId}`, {
@@ -142,8 +151,8 @@ export const groupsApi = {
     }),
 
   getDocuments: (slug: string, page = 1, limit = 30) =>
-    apiFetch<{ documents: { slug: string; title: string; language: string; description: string | null; privacy: string; owner_id: number; owner_handle: string; created_at: number }[] }>(
-      `/api/groups/${slug}/documents?page=${page}&limit=${limit}`
+    apiFetch<{ documents: { slug: string; title: string; language: string; description: string | null; privacy: string; owner_id: number; owner_handle: string; created_at: number }[] } & PageMeta>(
+      withPage(`/api/groups/${slug}/documents`, page, limit)
     ),
 };
 

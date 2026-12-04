@@ -6,6 +6,8 @@ import { Button } from "../ui/Button";
 import { Spinner } from "../ui/Spinner";
 import { useToast } from "../ui/Toast";
 import { formatDate, formatRelative } from "../../lib/utils";
+import { usePagedList } from "../../hooks/usePagedList";
+import { LoadMore } from "../ui/LoadMore";
 
 interface Props {
   open: boolean;
@@ -23,12 +25,13 @@ export function HistoryModal({ open, onClose, slug, updatedAt, isDiagram, isShee
   const { toast } = useToast();
   const [selected, setSelected] = useState<number | null>(null);
 
-  const list = useQuery({
+  const list = usePagedList({
     queryKey: ["revisions", slug, updatedAt],
-    queryFn: () => docsApi.revisions(slug),
+    fetchPage: (page) => docsApi.revisions(slug, page),
+    items: (p) => p.revisions,
     enabled: open,
   });
-  const revisions = list.data?.revisions ?? [];
+  const revisions = list.items;
 
   // Default to the newest version each time the list loads.
   useEffect(() => {
@@ -85,6 +88,11 @@ export function HistoryModal({ open, onClose, slug, updatedAt, isDiagram, isShee
                 </button>
               </li>
             ))}
+            {list.hasNextPage && (
+              <li>
+                <LoadMore label="Older versions" hasNextPage isFetchingNextPage={list.isFetchingNextPage} fetchNextPage={list.fetchNextPage} />
+              </li>
+            )}
           </ol>
 
           <div className="history-detail">
@@ -102,7 +110,7 @@ export function HistoryModal({ open, onClose, slug, updatedAt, isDiagram, isShee
                     )}
                   </p>
                 </div>
-                {list.data?.can_restore && !current.current && (
+                {list.first?.can_restore && !current.current && (
                   <Button size="sm" variant="ghost" loading={restore.isPending} onClick={() => restore.mutate(current.version)}>
                     Restore this version
                   </Button>

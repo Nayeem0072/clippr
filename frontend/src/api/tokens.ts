@@ -1,4 +1,5 @@
 import { apiFetch } from "./client";
+import { withPage, type PageMeta } from "./paging";
 
 export interface ApiToken {
   id: number;
@@ -11,7 +12,7 @@ export interface ApiToken {
 }
 
 export const tokensApi = {
-  list: () => apiFetch<{ tokens: ApiToken[] }>("/api/tokens"),
+  list: (page = 1, limit = 50) => apiFetch<{ tokens: ApiToken[] } & PageMeta>(withPage("/api/tokens", page, limit)),
   create: (name: string) =>
     apiFetch<{ id: number; name: string; token: string }>("/api/tokens", { method: "POST", body: JSON.stringify({ name }) }),
   revoke: (id: number) => apiFetch<{ ok: true }>(`/api/tokens/${id}`, { method: "DELETE" }),

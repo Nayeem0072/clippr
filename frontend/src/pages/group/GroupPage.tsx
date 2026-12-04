@@ -11,6 +11,8 @@ import { EmptyState } from "../../components/ui/EmptyState";
 import { collectionsApi } from "../../api/collections";
 import { NewCollectionModal } from "../../components/collection";
 import { CollectionGrid } from "../collections/CollectionsPage";
+import { LoadMore } from "../../components/ui/LoadMore";
+import { usePagedList } from "../../hooks/usePagedList";
 
 export default function GroupPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -21,11 +23,13 @@ export default function GroupPage() {
     queryFn: () => groupsApi.get(slug!),
   });
 
-  const { data: docsData } = useQuery({
+  const docsQ = usePagedList({
     queryKey: ["group-docs", slug],
-    queryFn: () => groupsApi.getDocuments(slug!),
+    fetchPage: (page) => groupsApi.getDocuments(slug!, page),
+    items: (p) => p.documents,
     enabled: !!data,
   });
+  const groupDocs = docsQ.items;
 
   const [creating, setCreating] = useState(false);
   const groupId = data?.group.id;
@@ -131,18 +135,19 @@ export default function GroupPage() {
 
       {/* Docs */}
       <section>
-        {!docsData?.documents.length ? (
+        {!groupDocs.length ? (
           <EmptyState
             title="No pastes yet"
             description="Group members can create pastes visible only to this group."
           />
         ) : (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 12 }}>
-            {docsData.documents.map((r) => (
+            {groupDocs.map((r) => (
               <DocCard key={r.slug} {...r} owner_handle={r.owner_handle} />
             ))}
           </div>
         )}
+        <LoadMore hasNextPage={docsQ.hasNextPage} isFetchingNextPage={docsQ.isFetchingNextPage} fetchNextPage={docsQ.fetchNextPage} />
       </section>
     </div>
   );

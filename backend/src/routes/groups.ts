@@ -3,6 +3,7 @@ import { db } from "../db/client.js";
 import { requireAuth } from "../middleware/auth.js";
 import { optionalAuth } from "../middleware/optionalAuth.js";
 import { generateInviteCode, isInviteExpired, isInviteExhausted } from "../lib/inviteCode.js";
+import { pageMeta, pageParams, pagedQuery } from "../lib/pagination.js";
 import type { Variables, AuthUser, Group, GroupMember } from "../types/index.js";
 
 type Vars = Variables & { user: AuthUser | null };
@@ -123,27 +124,19 @@ app.post("/join/:code", requireAuth, async (c) => {
 
 // ─── Search ───
 
-// GET /api/groups/search?q=
+// GET /api/groups/search?q=&page=&limit= — public groups, by name (or newest first without q).
 app.get("/search", optionalAuth, async (c) => {
   const q = (c.req.query("q") ?? "").trim();
-  const limit = Math.min(Number(c.req.query("limit") ?? 20), 50);
+  const p = pageParams((k) => c.req.query(k), { defaultLimit: 20, maxLimit: 50 });
 
-  let groups;
-  if (q) {
-    const pattern = `%${q}%`;
-    groups = await db
-      .query<Group, [string, string, number]>(
-        "SELECT * FROM groups WHERE visibility = 'public' AND (name LIKE ? OR slug LIKE ?) ORDER BY name LIMIT ?"
+  const { items: groups, meta } = q
+    ? await pagedQuery<Group>(
+        "SELECT * FROM groups WHERE visibility = 'public' AND (name LIKE ? OR slug LIKE ?) ORDER BY name, id",
+        [`%${q}%`, `%${q}%`],
+        p
       )
-      .all(pattern, pattern, limit);
-  } else {
-    groups = await db
-      .query<Group, [number]>(
-        "SELECT * FROM groups WHERE visibility = 'public' ORDER BY created_at DESC LIMIT ?"
-      )
-      .all(limit);
-  }
-  return c.json({ groups });
+    : await pagedQuery<Group>("SELECT * FROM groups WHERE visibility = 'public' ORDER BY created_at DESC, id DESC", [], p);
+  return c.json({ groups, ...meta });
 });
 
 // ─── CRUD ───
@@ -173,18 +166,19 @@ app.post("/", requireAuth, (c) => {
   });
 });
 
-// GET /api/groups — list user's groups
+// GET /api/groups?page=&limit= — the user's groups, by name.
 app.get("/", requireAuth, async (c) => {
   const me = c.var.user!;
-  const groups = await db
-    .query<Group & { role: string }, [number]>(
-      `SELECT g.*, gm.role FROM groups g
-       JOIN group_members gm ON g.id = gm.group_id
-       WHERE gm.user_id = ?
-       ORDER BY g.name`
-    )
-    .all(me.id);
-  return c.json({ groups });
+  const p = pageParams((k) => c.req.query(k), { defaultLimit: 50, maxLimit: 100 });
+  const { items: groups, meta } = await pagedQuery<Group & { role: string }>(
+    `SELECT g.*, gm.role FROM groups g
+     JOIN group_members gm ON g.id = gm.group_id
+     WHERE gm.user_id = ?
+     ORDER BY g.name, g.id`,
+    [me.id],
+    p
+  );
+  return c.json({ groups, ...meta });
 });
 
 // GET /api/groups/:slug
@@ -262,28 +256,24 @@ app.get("/:slug/documents", optionalAuth, async (c) => {
   const role = me ? await getMemberRole(group.id, me.id) : null;
   if (group.visibility === "private" && !role) return c.json({ error: "Not found" }, 404);
 
-  const limit = Math.min(Number(c.req.query("limit") ?? 30), 100);
-  const page = Math.max(Number(c.req.query("page") ?? 1), 1);
-  const offset = (page - 1) * limit;
+  const p = pageParams((k) => c.req.query(k), { defaultLimit: 30, maxLimit: 100 });
 
   // Only group pastes belong to a group, and only members may see them.
-  if (!role) return c.json({ documents: [] });
+  if (!role) return c.json({ documents: [], ...pageMeta(p, 0, 0) });
 
-  const docs = await db
-    .query<
-      { slug: string; title: string; language: string; privacy: string; owner_id: number; owner_handle: string; created_at: number },
-      [number, number, number]
-    >(
-      `SELECT d.slug, d.title, d.language, d.privacy, d.owner_id,
-              u.handle as owner_handle, d.created_at
-       FROM documents d JOIN users u ON d.owner_id = u.id
-       WHERE d.group_id = ? AND d.privacy = 'group'
-       ORDER BY d.created_at DESC
-       LIMIT ? OFFSET ?`
-    )
-    .all(group.id, limit, offset);
+  const { items: documents, meta } = await pagedQuery<{
+    slug: string; title: string; language: string; privacy: string; owner_id: number; owner_handle: string; created_at: number;
+  }>(
+    `SELECT d.slug, d.title, d.language, d.privacy, d.owner_id,
+            u.handle as owner_handle, d.created_at
+     FROM documents d JOIN users u ON d.owner_id = u.id
+     WHERE d.group_id = ? AND d.privacy = 'group'
+     ORDER BY d.created_at DESC, d.id DESC`,
+    [group.id],
+    p
+  );
 
-  return c.json({ documents: docs });
+  return c.json({ documents, ...meta });
 });
 
 // GET /api/groups/:slug/members
@@ -297,19 +287,19 @@ app.get("/:slug/members", requireAuth, async (c) => {
   const role = await getMemberRole(group.id, me.id);
   if (!role) return c.json({ error: "Forbidden" }, 403);
 
-  const members = await db
-    .query<
-      { id: number; handle: string; display_name: string | null; avatar_url: string | null; role: string; joined_at: number },
-      [number]
-    >(
-      `SELECT u.id, u.handle, u.display_name, u.avatar_url, gm.role, gm.joined_at
-       FROM group_members gm JOIN users u ON gm.user_id = u.id
-       WHERE gm.group_id = ?
-       ORDER BY CASE gm.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, u.handle`
-    )
-    .all(group.id);
+  const p = pageParams((k) => c.req.query(k), { defaultLimit: 50, maxLimit: 100 });
+  const { items: members, meta } = await pagedQuery<{
+    id: number; handle: string; display_name: string | null; avatar_url: string | null; role: string; joined_at: number;
+  }>(
+    `SELECT u.id, u.handle, u.display_name, u.avatar_url, gm.role, gm.joined_at
+     FROM group_members gm JOIN users u ON gm.user_id = u.id
+     WHERE gm.group_id = ?
+     ORDER BY CASE gm.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, u.handle`,
+    [group.id],
+    p
+  );
 
-  return c.json({ members, my_role: role });
+  return c.json({ members, my_role: role, ...meta });
 });
 
 // PATCH /api/groups/:slug/members/:userId
@@ -409,19 +399,19 @@ app.get("/:slug/invites", requireAuth, async (c) => {
   const role = await getMemberRole(group.id, me.id);
   if (!isAdminOrAbove(role)) return c.json({ error: "Forbidden" }, 403);
 
-  const invites = await db
-    .query<
-      { id: number; code: string; max_uses: number | null; use_count: number; expires_at: number | null; created_at: number; created_by_handle: string },
-      [number]
-    >(
-      `SELECT i.id, i.code, i.max_uses, i.use_count, i.expires_at, i.created_at, u.handle as created_by_handle
-       FROM group_code_invites i JOIN users u ON i.created_by = u.id
-       WHERE i.group_id = ?
-       ORDER BY i.created_at DESC`
-    )
-    .all(group.id);
+  const p = pageParams((k) => c.req.query(k), { defaultLimit: 50, maxLimit: 100 });
+  const { items: invites, meta } = await pagedQuery<{
+    id: number; code: string; max_uses: number | null; use_count: number; expires_at: number | null; created_at: number; created_by_handle: string;
+  }>(
+    `SELECT i.id, i.code, i.max_uses, i.use_count, i.expires_at, i.created_at, u.handle as created_by_handle
+     FROM group_code_invites i JOIN users u ON i.created_by = u.id
+     WHERE i.group_id = ?
+     ORDER BY i.created_at DESC, i.id DESC`,
+    [group.id],
+    p
+  );
 
-  return c.json({ invites });
+  return c.json({ invites, ...meta });
 });
 
 // DELETE /api/groups/:slug/invites/:code
@@ -502,23 +492,23 @@ app.get("/:slug/handle-invites", requireAuth, async (c) => {
   const role = await getMemberRole(group.id, me.id);
   if (!isAdminOrAbove(role)) return c.json({ error: "Forbidden" }, 403);
 
-  const invites = await db
-    .query<
-      { id: number; message: string | null; created_at: number; invitee_handle: string; invitee_display_name: string | null; inviter_handle: string },
-      [number]
-    >(
-      `SELECT hi.id, hi.message, hi.created_at,
-              invitee.handle as invitee_handle, invitee.display_name as invitee_display_name,
-              inviter.handle as inviter_handle
-       FROM group_handle_invites hi
-       JOIN users invitee ON hi.invitee_id = invitee.id
-       JOIN users inviter ON hi.inviter_id = inviter.id
-       WHERE hi.group_id = ? AND hi.status = 'pending'
-       ORDER BY hi.created_at DESC`
-    )
-    .all(group.id);
+  const p = pageParams((k) => c.req.query(k), { defaultLimit: 50, maxLimit: 100 });
+  const { items: invites, meta } = await pagedQuery<{
+    id: number; message: string | null; created_at: number; invitee_handle: string; invitee_display_name: string | null; inviter_handle: string;
+  }>(
+    `SELECT hi.id, hi.message, hi.created_at,
+            invitee.handle as invitee_handle, invitee.display_name as invitee_display_name,
+            inviter.handle as inviter_handle
+     FROM group_handle_invites hi
+     JOIN users invitee ON hi.invitee_id = invitee.id
+     JOIN users inviter ON hi.inviter_id = inviter.id
+     WHERE hi.group_id = ? AND hi.status = 'pending'
+     ORDER BY hi.created_at DESC, hi.id DESC`,
+    [group.id],
+    p
+  );
 
-  return c.json({ invites });
+  return c.json({ invites, ...meta });
 });
 
 // DELETE /api/groups/:slug/handle-invites/:id — cancel a pending handle invite
@@ -588,19 +578,19 @@ app.get("/:slug/requests", requireAuth, async (c) => {
   if (!isAdminOrAbove(role)) return c.json({ error: "Forbidden" }, 403);
 
   const status = c.req.query("status") ?? "pending";
-  const requests = await db
-    .query<
-      { id: number; message: string | null; status: string; created_at: number; handle: string; display_name: string | null; avatar_url: string | null },
-      [number, string]
-    >(
-      `SELECT r.id, r.message, r.status, r.created_at, u.handle, u.display_name, u.avatar_url
-       FROM group_join_requests r JOIN users u ON r.user_id = u.id
-       WHERE r.group_id = ? AND r.status = ?
-       ORDER BY r.created_at`
-    )
-    .all(group.id, status);
+  const p = pageParams((k) => c.req.query(k), { defaultLimit: 50, maxLimit: 100 });
+  const { items: requests, meta } = await pagedQuery<{
+    id: number; message: string | null; status: string; created_at: number; handle: string; display_name: string | null; avatar_url: string | null;
+  }>(
+    `SELECT r.id, r.message, r.status, r.created_at, u.handle, u.display_name, u.avatar_url
+     FROM group_join_requests r JOIN users u ON r.user_id = u.id
+     WHERE r.group_id = ? AND r.status = ?
+     ORDER BY r.created_at, r.id`,
+    [group.id, status],
+    p
+  );
 
-  return c.json({ requests });
+  return c.json({ requests, ...meta });
 });
 
 // PATCH /api/groups/:slug/requests/:requestId

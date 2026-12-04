@@ -5,9 +5,10 @@ import {
   canManageCollection,
   canViewCollection,
   getCollection,
-  listCollectionDocs,
+  listCollectionDocsPage,
   validateCollectionName,
 } from "../lib/collections.js";
+import { pageParams, pagedQuery } from "../lib/pagination.js";
 import type { Variables } from "../types/index.js";
 
 const app = new Hono<{ Variables: Variables }>();
@@ -47,20 +48,21 @@ async function loadRow(id: number, userId: number) {
   return row ? present(row, userId) : null;
 }
 
-// GET /api/collections[?group_id=] — personal collections first, then group ones, by name.
+// GET /api/collections[?group_id=&page=&limit=] — personal collections first, then group ones, by name.
 app.get("/", requireAuth, async (c) => {
   const me = c.var.user;
   const groupParam = c.req.query("group_id");
   const groupId = groupParam !== undefined ? Number(groupParam) : null;
   if (groupParam !== undefined && !Number.isInteger(groupId)) return c.json({ error: "Invalid group_id" }, 400);
 
-  const rows = await db
-    .query<CollectionRow, [number, number, number | null, number | null]>(
-      `${LIST_SQL} AND (? IS NULL OR c.group_id = ?)
-       ORDER BY c.group_id IS NOT NULL, g.name COLLATE NOCASE, c.name COLLATE NOCASE`
-    )
-    .all(me.id, me.id, groupId, groupId);
-  return c.json({ collections: rows.map((r) => present(r, me.id)) });
+  const p = pageParams((k) => c.req.query(k), { defaultLimit: 50, maxLimit: 100 });
+  const { items: rows, meta } = await pagedQuery<CollectionRow>(
+    `${LIST_SQL} AND (? IS NULL OR c.group_id = ?)
+     ORDER BY c.group_id IS NOT NULL, g.name COLLATE NOCASE, c.name COLLATE NOCASE, c.id`,
+    [me.id, me.id, groupId, groupId],
+    p
+  );
+  return c.json({ collections: rows.map((r) => present(r, me.id)), ...meta });
 });
 
 // POST /api/collections { name, group_id? }
@@ -87,15 +89,16 @@ app.post("/", requireAuth, async (c) => {
   return c.json({ collection }, 201);
 });
 
-// GET /api/collections/:id — the collection and the pastes in it.
+// GET /api/collections/:id?page=&limit= — the collection and a page of the pastes in it (recently changed first).
 app.get("/:id", requireAuth, async (c) => {
   const me = c.var.user;
   const col = await getCollection(c.req.param("id"));
   // 404 (not 403) so other people's collections don't reveal that they exist.
   if (!col || !(await canViewCollection(col, me.id))) return c.json({ error: "Not found" }, 404);
 
-  const documents = await listCollectionDocs(col.id, me.id);
-  return c.json({ collection: await loadRow(col.id, me.id), documents });
+  const p = pageParams((k) => c.req.query(k), { defaultLimit: 50, maxLimit: 100 });
+  const { items: documents, meta } = await listCollectionDocsPage(col.id, me.id, p);
+  return c.json({ collection: await loadRow(col.id, me.id), documents, ...meta });
 });
 
 // PATCH /api/collections/:id { name }

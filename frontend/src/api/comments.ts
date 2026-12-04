@@ -1,4 +1,5 @@
 import { apiFetch } from "./client";
+import { withPage, type PageMeta } from "./paging";
 
 export interface PasteComment {
   id: number;
@@ -15,8 +16,11 @@ export interface PasteComment {
 }
 
 export const commentsApi = {
-  list: (slug: string) =>
-    apiFetch<{ comments: PasteComment[]; can_comment: boolean; can_moderate: boolean }>(`/api/documents/${slug}/comments`),
+  /** One page of threads (each with its replies); `total` counts threads, `comment_count` comments. */
+  list: (slug: string, page = 1, limit = 30) =>
+    apiFetch<{ comments: PasteComment[]; comment_count: number; can_comment: boolean; can_moderate: boolean } & PageMeta>(
+      withPage(`/api/documents/${slug}/comments`, page, limit)
+    ),
 
   add: (slug: string, body: string, parent_id?: number) =>
     apiFetch<{ comment: PasteComment }>(`/api/documents/${slug}/comments`, {

@@ -3,6 +3,7 @@ import { db } from "../db/client.js";
 import { requireAuth } from "../middleware/auth.js";
 import { optionalAuth } from "../middleware/optionalAuth.js";
 import { hashPassword, verifyPassword } from "../lib/password.js";
+import { pageParams, pagedQuery } from "../lib/pagination.js";
 import type { Variables, AuthUser } from "../types/index.js";
 
 const app = new Hono<{ Variables: Variables & { user: AuthUser | null } }>();
@@ -11,14 +12,8 @@ const getByHandle = db.query<AuthUser, [string]>(
   "SELECT id, handle, email, display_name, bio, avatar_url, created_at FROM users WHERE handle = ?"
 );
 
-const getPublicDocs = db.query<
-  { slug: string; title: string; language: string; created_at: number },
-  [number]
->(
-  "SELECT slug, title, language, created_at FROM documents WHERE owner_id = ? AND privacy = 'public' ORDER BY created_at DESC LIMIT 50"
-);
 
-// GET /api/users/search?q= — prefix search on handle for autocomplete
+// GET /api/users/search?q= — prefix search on handle for autocomplete (a fixed top 8, not paginated)
 app.get("/search", requireAuth, async (c) => {
   const q = c.req.query("q") ?? "";
   if (q.length < 1) return c.json({ users: [] });
@@ -62,26 +57,22 @@ app.get("/:handle", optionalAuth, async (c) => {
   const me = c.var.user;
   const isSelf = me?.id === user.id;
 
-  let docs;
-  if (isSelf) {
-    docs = await db
-      .query<
-        { slug: string; title: string; language: string; privacy: string; created_at: number },
-        [number]
-      >(
-        "SELECT slug, title, language, privacy, created_at FROM documents WHERE owner_id = ? ORDER BY created_at DESC LIMIT 50"
-      )
-      .all(user.id);
-  } else {
-    docs = await getPublicDocs.all(user.id);
-  }
+  // Your own profile lists every paste; others see only public ones. Newest first, paginated.
+  const p = pageParams((k) => c.req.query(k), { defaultLimit: 30, maxLimit: 100 });
+  const { items: docs, meta } = await pagedQuery<{ slug: string; title: string; language: string; privacy?: string; created_at: number }>(
+    isSelf
+      ? "SELECT slug, title, language, privacy, created_at FROM documents WHERE owner_id = ? ORDER BY created_at DESC, id DESC"
+      : "SELECT slug, title, language, created_at FROM documents WHERE owner_id = ? AND privacy = 'public' ORDER BY created_at DESC, id DESC",
+    [user.id],
+    p
+  );
 
   // Don't expose email to others
   const profile = isSelf
     ? user
     : { id: user.id, handle: user.handle, display_name: user.display_name, bio: user.bio, avatar_url: user.avatar_url, created_at: user.created_at };
 
-  return c.json({ user: profile, docs });
+  return c.json({ user: profile, docs, ...meta });
 });
 
 // PATCH /api/users/me

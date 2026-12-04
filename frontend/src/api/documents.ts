@@ -1,4 +1,5 @@
 import { apiFetch } from "./client";
+import { withPage, type PageMeta } from "./paging";
 
 export interface Document {
   id: number;
@@ -151,9 +152,9 @@ export const docsApi = {
     apiFetch<{ ok: true }>(`/api/documents/${slug}`, { method: "DELETE" }),
 
   /** Version history, newest first. */
-  revisions: (slug: string) =>
-    apiFetch<{ revisions: RevisionSummary[]; current_version: number; can_restore: boolean }>(
-      `/api/documents/${slug}/revisions`
+  revisions: (slug: string, page = 1, limit = 50) =>
+    apiFetch<{ revisions: RevisionSummary[]; current_version: number; can_restore: boolean } & PageMeta>(
+      withPage(`/api/documents/${slug}/revisions`, page, limit)
     ),
 
   /** One version plus a line diff from the version before it (or from `against`). */
@@ -181,8 +182,8 @@ export const docsApi = {
     );
   },
 
-  getShares: (slug: string) =>
-    apiFetch<{ shares: (ShareTarget & { shared_at: number })[] }>(`/api/documents/${slug}/shares`),
+  getShares: (slug: string, page = 1, limit = 50) =>
+    apiFetch<{ shares: (ShareTarget & { shared_at: number })[] } & PageMeta>(withPage(`/api/documents/${slug}/shares`, page, limit)),
 
   addShare: (slug: string, handle_or_email: string) =>
     apiFetch<{ shared_with: ShareTarget }>(`/api/documents/${slug}/shares`, {

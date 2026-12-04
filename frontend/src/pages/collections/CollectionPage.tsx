@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { collectionsApi } from "../../api/collections";
 import { DocCard } from "../../components/document/DocCard";
 import { Button } from "../../components/ui/Button";
@@ -11,6 +11,8 @@ import { PageLoader } from "../../components/ui/Spinner";
 import { useToast } from "../../components/ui/Toast";
 import { useAuth } from "../../hooks/useAuth";
 import { FolderIcon } from "../../components/collection";
+import { LoadMore } from "../../components/ui/LoadMore";
+import { usePagedList } from "../../hooks/usePagedList";
 
 export default function CollectionPage() {
   const id = Number(useParams<{ id: string }>().id);
@@ -22,12 +24,14 @@ export default function CollectionPage() {
   const [name, setName] = useState("");
   const [deleteOpen, setDeleteOpen] = useState(false);
 
-  const { data, isLoading, error } = useQuery({
+  const q = usePagedList({
     queryKey: ["collection", id],
-    queryFn: () => collectionsApi.get(id),
+    fetchPage: (page) => collectionsApi.get(id, page),
+    items: (p) => p.documents,
     enabled: Number.isInteger(id),
   });
-  const col = data?.collection;
+  const { isLoading, error } = q;
+  const col = q.first?.collection;
 
   useEffect(() => {
     if (col) {
@@ -69,7 +73,8 @@ export default function CollectionPage() {
     );
   }
 
-  const docs = data!.documents;
+  const docs = q.items;
+  const total = q.total ?? docs.length;
 
   return (
     <div style={{ maxWidth: 900, margin: "0 auto", display: "flex", flexDirection: "column", gap: 24 }}>
@@ -98,7 +103,7 @@ export default function CollectionPage() {
           )}
         </div>
         <p style={{ fontSize: 13, color: "var(--color-ink-3)", margin: "6px 0 0" }}>
-          {docs.length} paste{docs.length === 1 ? "" : "s"}
+          {total} paste{total === 1 ? "" : "s"}
         </p>
       </div>
 
@@ -125,6 +130,7 @@ export default function CollectionPage() {
           ))}
         </div>
       )}
+      <LoadMore hasNextPage={q.hasNextPage} isFetchingNextPage={q.isFetchingNextPage} fetchNextPage={q.fetchNextPage} />
 
       <Modal open={renaming} onClose={() => setRenaming(false)} title="Rename collection" width={400}>
         <form

@@ -12,6 +12,7 @@ import { diffVersions, ensureBaseline, getRevision, listRevisions, previousRevis
 import { addComment, commentPermissions, isAnswered, listComments } from "../lib/comments.js";
 import { recordActivity } from "../lib/focus.js";
 import { markLibraryRead } from "../lib/library.js";
+import { pageParams, pagedQuery, slicePage } from "../lib/pagination.js";
 import type { Variables, AuthUser, Document } from "../types/index.js";
 
 type Vars = Variables & { user: AuthUser | null };
@@ -53,9 +54,7 @@ app.post("/", requireAuth, async (c) => {
 // sort defaults to created (newest first); q filters by title or language.
 app.get("/", requireAuth, async (c) => {
   const me = c.var.user!;
-  const page = Math.max(1, Number(c.req.query("page") ?? 1) || 1);
-  const limit = Math.max(1, Math.min(Number(c.req.query("limit") ?? 20) || 20, 100));
-  const offset = (page - 1) * limit;
+  const { page, limit, offset } = pageParams((k) => c.req.query(k), { defaultLimit: 20, maxLimit: 100 });
   const order = c.req.query("sort") === "updated" ? "updated_at DESC, id DESC" : "created_at DESC, id DESC";
   const q = (c.req.query("q") ?? "").trim();
   const filter = q ? `%${q.replace(/[\\%_]/g, (m) => "\\" + m)}%` : null;
@@ -260,7 +259,9 @@ app.get("/:slug/revisions", optionalAuth, async (c) => {
   const doc = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(c.req.param("slug"));
   if (!doc) return c.json({ error: "Not found" }, 404);
   if (!(await canViewDoc(doc, me?.id ?? null))) return c.json({ error: "Forbidden" }, 403);
-  const revisions = (await listRevisions(doc.id)).map((r) => ({
+  const p = pageParams((k) => c.req.query(k), { defaultLimit: 50, maxLimit: 100 });
+  const { items: page, meta } = slicePage(await listRevisions(doc.id), p);
+  const revisions = page.map((r) => ({
     version: r.version,
     title: r.title,
     created_at: r.created_at,
@@ -268,7 +269,7 @@ app.get("/:slug/revisions", optionalAuth, async (c) => {
     editor: r.editor_handle ? { handle: r.editor_handle, display_name: r.editor_name } : null,
     current: r.version === doc.updated_at,
   }));
-  return c.json({ revisions, current_version: doc.updated_at, can_restore: await canEditDoc(doc, me?.id ?? null) });
+  return c.json({ revisions, current_version: doc.updated_at, can_restore: await canEditDoc(doc, me?.id ?? null), ...meta });
 });
 
 // GET /api/documents/:slug/revisions/:version[?against=<version>] — one version's content and a
@@ -316,15 +317,20 @@ app.post("/:slug/revisions/:version/restore", requireAuth, async (c) => {
   return c.json({ doc: publicDoc(r.doc) });
 });
 
-// GET /api/documents/:slug/comments — threads, oldest first, plus what the viewer may do.
+// GET /api/documents/:slug/comments?page=&limit= — threads, oldest first, plus what the viewer may
+// do. Pages count threads (top-level comments); each page carries its threads' replies, `total` is
+// the number of threads and `comment_count` the number of comments.
 app.get("/:slug/comments", optionalAuth, async (c) => {
   const me = c.var.user;
   const doc = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(c.req.param("slug"));
   if (!doc) return c.json({ error: "Not found" }, 404);
   if (!(await canViewDoc(doc, me?.id ?? null))) return c.json({ error: "Forbidden" }, 403);
   const all = await listComments(doc.id);
-  const comments = all.map((x) => commentJson(x, all));
-  return c.json({ comments, ...(await commentPermissions(doc, me?.id ?? null)) });
+  const p = pageParams((k) => c.req.query(k), { defaultLimit: 30, maxLimit: 100 });
+  const { items: threads, meta } = slicePage(all.filter((x) => x.parent_id === null), p);
+  const onPage = new Set(threads.map((t) => t.id));
+  const comments = all.filter((x) => onPage.has(x.parent_id ?? x.id)).map((x) => commentJson(x, all));
+  return c.json({ comments, comment_count: all.length, ...meta, ...(await commentPermissions(doc, me?.id ?? null)) });
 });
 
 // POST /api/documents/:slug/comments { body, parent_id? }
@@ -430,18 +436,17 @@ app.get("/:slug/shares", requireAuth, async (c) => {
   if (!doc) return c.json({ error: "Not found" }, 404);
   if (doc.owner_id !== me.id) return c.json({ error: "Forbidden" }, 403);
 
-  const shares = await db
-    .query<
-      { id: number; handle: string; display_name: string | null; shared_at: number },
-      [number]
-    >(
-      `SELECT u.id, u.handle, u.display_name, ds.created_at as shared_at
-       FROM document_shares ds JOIN users u ON ds.user_id = u.id
-       WHERE ds.doc_id = ?`
-    )
-    .all(doc.id);
+  const p = pageParams((k) => c.req.query(k), { defaultLimit: 50, maxLimit: 100 });
+  const { items: shares, meta } = await pagedQuery<{ id: number; handle: string; display_name: string | null; shared_at: number }>(
+    `SELECT u.id, u.handle, u.display_name, ds.created_at as shared_at
+     FROM document_shares ds JOIN users u ON ds.user_id = u.id
+     WHERE ds.doc_id = ?
+     ORDER BY ds.created_at DESC, u.id`,
+    [doc.id],
+    p
+  );
 
-  return c.json({ shares });
+  return c.json({ shares, ...meta });
 });
 
 // DELETE /api/documents/:slug/shares/:userId

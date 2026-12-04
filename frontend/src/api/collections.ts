@@ -1,4 +1,5 @@
 import { apiFetch } from "./client";
+import { fetchAllPages, withPage, type PageMeta } from "./paging";
 
 export interface Collection {
   id: number;
@@ -30,13 +31,21 @@ export interface CollectionDoc {
 }
 
 export const collectionsApi = {
-  list: (groupId?: number) =>
-    apiFetch<{ collections: Collection[] }>(
-      groupId !== undefined ? `/api/collections?group_id=${groupId}` : "/api/collections"
+  /** One page of the collections you can see (personal first, then group ones, by name). */
+  listPage: (page = 1, groupId?: number, limit = 100) =>
+    apiFetch<{ collections: Collection[] } & PageMeta>(
+      withPage(groupId !== undefined ? `/api/collections?group_id=${groupId}` : "/api/collections", page, limit)
     ),
 
-  get: (id: number) =>
-    apiFetch<{ collection: Collection; documents: CollectionDoc[] }>(`/api/collections/${id}`),
+  /** Every collection you can see (all pages): pickers and the Collections page need the whole set. */
+  list: async (groupId?: number): Promise<{ collections: Collection[] }> => {
+    const { items } = await fetchAllPages((page) => collectionsApi.listPage(page, groupId), (p) => p.collections);
+    return { collections: items };
+  },
+
+  /** The collection and one page of the pastes in it (recently changed first). */
+  get: (id: number, page = 1, limit = 50) =>
+    apiFetch<{ collection: Collection; documents: CollectionDoc[] } & PageMeta>(withPage(`/api/collections/${id}`, page, limit)),
 
   create: (name: string, groupId?: number | null) =>
     apiFetch<{ collection: Collection }>("/api/collections", {

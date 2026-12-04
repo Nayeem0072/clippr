@@ -19,6 +19,13 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-04",
     kind: "improved",
+    title: "Long lists load as you go",
+    description:
+      "Collections, group pastes and members, invites and join requests, comments, version history, shares, notifications, trending, profiles, API tokens and Activities now load a page at a time with a Load more button, so big teams and busy pastes open quickly. A link to a comment further down a long discussion still jumps straight to it.",
+  },
+  {
+    date: "2026-12-04",
+    kind: "improved",
     title: "Unread and Shared with me are one tab, and new shares show a badge",
     description:
       "In the Library, pastes people sent or shared privately with you that you haven't opened now sit at the top of Shared with me, each marked Unread. A private share now lights up the Library badge too, until you open it. The tab shows how many are waiting, and the Library link takes you straight there while any are.",
