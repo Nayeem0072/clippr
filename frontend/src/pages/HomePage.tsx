@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { trendingApi } from "../api/trending";
 import { DocCard } from "../components/document/DocCard";
 import { CHANGELOG } from "../lib/changelog";
+import { displayValue, evaluateSheet } from "../lib/sheetFormula";
 
 function TrendingPublicDocs() {
   const { data } = useQuery({
@@ -113,6 +114,51 @@ function TodoDemo() {
   );
 }
 
+const SHEET_ITEMS = [
+  { item: "Hosting", cost: "24" },
+  { item: "Database", cost: "29" },
+  { item: "Domain", cost: "1.5" },
+];
+const SHEET_TOTAL = "=SUM(B2:B4)";
+
+/** A small working sheet: change a cost and the total recalculates with the same formula engine sheet pastes use. */
+function SheetDemo() {
+  const [costs, setCosts] = useState(() => SHEET_ITEMS.map((r) => r.cost));
+  const rows = [["Item", "Cost"], ...SHEET_ITEMS.map((r, i) => [r.item, costs[i]]), ["Total", SHEET_TOTAL]];
+  const total = displayValue(evaluateSheet(rows)[rows.length - 1][1]);
+  return (
+    <div className="home-well home-sheet">
+      <div className="home-sheet-grid" role="group" aria-label="Example sheet: a monthly budget">
+        <span className="home-sheet-corner" aria-hidden="true" />
+        <span className="home-sheet-col" aria-hidden="true">A</span>
+        <span className="home-sheet-col" aria-hidden="true">B</span>
+        <span className="home-sheet-row" aria-hidden="true">1</span>
+        <span className="home-sheet-cell home-sheet-head">Item</span>
+        <span className="home-sheet-cell home-sheet-head home-sheet-num">Cost</span>
+        {SHEET_ITEMS.map((r, i) => (
+          <Fragment key={r.item}>
+            <span className="home-sheet-row" aria-hidden="true">{i + 2}</span>
+            <span className="home-sheet-cell">{r.item}</span>
+            <input
+              className="home-sheet-cell home-sheet-input"
+              inputMode="decimal"
+              aria-label={`Cost of ${r.item}`}
+              value={costs[i]}
+              onChange={(e) => setCosts((c) => c.map((v, j) => (j === i ? e.target.value : v)))}
+            />
+          </Fragment>
+        ))}
+        <span className="home-sheet-row" aria-hidden="true">5</span>
+        <span className="home-sheet-cell home-sheet-total">Total</span>
+        <span className="home-sheet-cell home-sheet-total home-sheet-num" aria-live="polite">{total}</span>
+      </div>
+      <span className="home-sheet-formula" aria-hidden="true">
+        <span className="home-sheet-fx">fx</span>B5 <code>{SHEET_TOTAL}</code>
+      </span>
+    </div>
+  );
+}
+
 const ToolIcon = () => (
   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
     strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -143,7 +189,7 @@ export default function HomePage() {
             Stop digging through chat history for that one config. Put it in Clippr, share the link, and find it again later.
           </p>
           <ul className="home-checks">
-            <li><Check />Search every paste by title, code, diagram label or to-do</li>
+            <li><Check />Search every paste by title, code, diagram label, to-do or sheet cell</li>
             <li><Check />Send a paste straight to a teammate</li>
             <li><Check />Save the ones you keep coming back to</li>
             <li><Check />Connect it to Claude.ai or Claude Code</li>
@@ -179,6 +225,11 @@ export default function HomePage() {
 
           <Tile title="To-do lists" text="Tick items off right on the paste. On group lists, your teammates can too.">
             <TodoDemo />
+          </Tile>
+
+          <Tile title="Sheets" isNew wide
+            text="Small spreadsheets in a paste, with formulas. Import a CSV, and edit cells right on the page.">
+            <SheetDemo />
           </Tile>
 
           <Tile title="Mux: pastes side by side" text="Split your screen into panes and edit several pastes at once." wide>

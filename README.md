@@ -5,42 +5,57 @@ One place for the bits your team keeps sharing. Paste code, configs, notes and d
 ## Features
 
 **Pastes**
-- Syntax highlighting for 30 languages, applied on save, plus rendered Markdown
-- **Diagram pastes**: draw boxes, arrows and text with a built-in [Excalidraw](https://excalidraw.com) canvas, edit them later, and export as PNG or SVG. Switch a new paste between text and drawing with the icon in the editor's corner
+- Syntax highlighting for 30 languages, applied on save
+- **Markdown pastes**: write with a live Preview tab; they render as formatted text
+- **Diagram pastes**: draw boxes, arrows and text with a built-in [Excalidraw](https://excalidraw.com) canvas, edit them later, and export as PNG or SVG
 - **Checklist pastes**: a to-do list you tick off straight from the paste page, no edit mode needed. Group members can tick items on group checklists too
+- **Sheet pastes**: small spreadsheets with formulas (`=SUM(B2:B9)`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `ROUND`, `ABS`, cell references and arithmetic). Edit cells right on the page, select a range to see its sum and average, import a CSV or TSV file, copy as TSV or download as CSV
+- Pasting into a new paste guesses the language for you
 - A code editor with optional Vim keybindings (Settings)
 - Who can see a paste: **public**, **group** (members only) or **private** (you and the people you share it with)
-- Link previews: shared links show the code or the drawing as an image in Slack, chat apps and social sites
+- **Version history**: every change is kept; compare any two versions and restore an old one
+- **Comments** with replies and @mentions, plus notifications when someone comments, replies or mentions you
+- **Live refresh**: an open paste updates when someone else saves it, and shows who else is editing. Saving over someone else's newer change warns you instead of overwriting it
+- Link previews: shared links show the code, the drawing or the sheet as an image in Slack, chat apps and social sites
 
-**Finding and sharing**
-- Search (`/search`): full-text search across pastes by title, code, diagram label or to-do, with results as you type and this week's most viewed public pastes underneath
-- Send a paste straight to another user; it shows up in their **Shared** inbox with a notification
-- Save the pastes you keep coming back to
-- Profile pages at `/<handle>`
+**Finding and organising**
+- **Activities** (your profile page): the pastes you're busy with right now, ranked by what you and your teammates did lately, with a 3-week activity strip on each. Pin a paste to keep it at the top today, for a week or until you unpin it. A Team activity tab shows where teammates edited or commented
+- **Library** (`/library`): all your pastes plus the ones you saved, and a **Shared** tab with everything people sent or shared with you, unread first
+- **Collections**: folders for your own pastes, or shared ones inside a group
+- Search (`/search`): full-text search by title, code, diagram label, to-do or sheet cell, with results as you type and this week's most viewed public pastes underneath
+- Send a paste straight to another user, or share a private one with specific people
 - Command palette with <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>K</kbd>
+- **What's new** (`/whats-new`): a running list of changes
 
 **Mux**
-- A tmux-style workspace (`/mux`): split the screen into panes and view or edit several pastes, including diagrams, side by side
+- A tmux-style workspace (`/mux`): split the screen into panes and view or edit several pastes, including diagrams, checklists and sheets, side by side
 - Your layout is kept per browser, and saving warns you if the paste was changed somewhere else
 
 **Groups**
 - Public or private groups with owner, admin and member roles
-- Invite links, and join requests for private groups
+- Invite links, invites by handle, and join requests for private groups
+- Group pastes and collections every member can see; members can edit group pastes
 
-**Claude memory vault (MCP)**
-- Connect Claude (Claude Code, claude.ai, Claude Desktop, mobile) to clippr over [MCP](https://modelcontextprotocol.io). Claude saves notes about your work as private Markdown pastes in a **memory** collection and keeps a **Memory Index** paste that lists them grouped by topic
-- Claude can also search and read every paste and collection you can see, edit pastes you can edit, and publish a paste when you ask
-- See [Use clippr as Claude's memory](#use-clippr-as-claudes-memory) below
+**Works with Claude (MCP)**
+- Connect Claude (Claude Code, claude.ai, Claude Desktop, mobile) to clippr over [MCP](https://modelcontextprotocol.io), with OAuth or an API token
+- **Memory**: Claude saves notes about your work as private Markdown pastes and keeps a **Memory Index** grouped by topic. Groups get a shared memory every member's Claude can read and add to
+- **Decision logs**: Claude records what you decided, why, and the options considered, one log per project
+- **Ask @claude** in a paste's comments: your Claude picks the request up next session, does it and replies in the thread
+- **Inbox**: hand things between your devices and Claude sessions
+- Claude can also search and read every paste you can see, edit pastes you can edit, tick checklists, write sheets, draw diagrams, show what changed in a paste and share pastes when you ask
+- See [Use clippr with Claude](#use-clippr-with-claude) below
 
 **Everywhere**
-- Twelve colour themes (six dark, six light), picked from the palette icon in the menu
-- Works on phones: a bottom navigation bar with a More menu, and a touch-friendly drawing toolbar
+- Eight colour themes (four dark, four light), picked from the palette icon in the menu
+- Every list loads a page at a time, so big groups and busy pastes stay quick
+- Works on phones: a bottom navigation bar, settings in a bottom sheet, and a touch-friendly drawing toolbar
+- An **Android app** (`mobile/`): a thin shell around the website with native file saving, clipboard and pull-to-refresh
 - A collapsible sidebar on desktop
 
 ## Stack
 
 - **Backend**: [Hono](https://hono.dev) on Bun (local and Docker) or Node (Vercel), libSQL / SQLite with FTS5 search, JWT auth, [Shiki](https://shiki.style) highlighting, OG images rendered with resvg
-- **Frontend**: React + Vite + TypeScript, TanStack Query, CodeMirror, Excalidraw (loaded only when a diagram is shown)
+- **Frontend**: React + Vite + TypeScript, TanStack Query, CodeMirror, Excalidraw (loaded only when a diagram is shown), marked + DOMPurify for Markdown
 - **Hosting**: Vercel (frontend and the API as one serverless function) with a [Turso](https://turso.tech) database
 
 ## Project layout
@@ -76,14 +91,18 @@ Set a strong `JWT_SECRET` in `backend/.env`. Locally the backend uses a SQLite f
 
 ### Run
 
-Start the API and the frontend in two terminals:
+```bash
+bun run dev            # both at once
+```
+
+or start them in two terminals:
 
 ```bash
 bun run dev:backend    # API on http://localhost:3001 (runs migrations first)
 bun run dev:frontend   # app on http://localhost:5173, proxies /api to the backend
 ```
 
-## Use clippr as Claude's memory
+## Use clippr with Claude
 
 clippr runs an MCP server at `/api/mcp`. Open **Settings → Connect Claude** for copy-ready values.
 
@@ -97,16 +116,21 @@ claude mcp add --transport http clippr https://<your-clippr>/api/mcp --header "A
 
 (or leave out `--header` and run `/mcp` in Claude Code to sign in with OAuth).
 
-The server tells Claude to read the memory index at the start of a task and save a note after meaningful work. To make that more reliable, paste the instructions shown in Settings into your `CLAUDE.md` or a claude.ai project's instructions.
+The server tells Claude to read the memory index at the start of a task, to save a note as each piece of work lands (a commit, a pull request, something merged or finished), and to record decisions when you settle them. It also passes on any open @claude requests you left in comments. To make this more reliable, paste the instructions shown in Settings into your `CLAUDE.md` or a claude.ai project's instructions.
 
-| Tool | What it does |
+| Area | Tools |
 |---|---|
-| `memory_index` | Reads the Memory Index (creates the `memory` collection on first use). Up to 30 notes it returns everything; above that, a list of topics with counts. Pass `topic` (`"projects/clippr"` or just `"clippr"`; case, `-`, `_` and spaces are ignored) for one topic's notes |
-| `save_memory` / `update_memory` | Adds a private Markdown note with a topic (`projects/clippr` nests), tags and a summary, or replaces/appends to one; the index is rebuilt. A topic that matches an existing one apart from case/punctuation (`projects/email` vs `projects/e-mail`) is filed under the existing spelling |
-| `search` | Full-text search, optionally in one collection (`"memory"`), only your pastes, or one language |
-| `read_paste`, `list_collections`, `list_collection`, `list_recent_pastes` | Read pastes and browse collections |
-| `publish_paste` | Creates a paste (public by default, or private / group) and returns the link |
-| `update_paste` | Edits a paste you may edit, with conflict detection |
+| Memory | `memory_index` (the index; pass `topic` for one topic, `group` for a group's shared memory), `save_memory`, `update_memory` |
+| Decisions | `record_decision`, `list_decisions` |
+| Pastes | `search`, `read_paste`, `list_recent_pastes`, `publish_paste` (public by default), `update_paste` (with conflict detection) |
+| Collections and groups | `list_collections`, `list_collection`, `list_groups`, `list_group_pastes` |
+| Checklists | `check_items`, `add_checklist_items` |
+| Sheets | `write_sheet`, `set_cells` (A1 names), `append_rows` |
+| Diagrams | `draw_diagram` (nodes and edges, laid out for you) |
+| History | `paste_history`, `diff_paste` (e.g. what changed since Monday), `restore_paste_version` |
+| Comments | `list_comments` (`for_claude: true` for open @claude requests), `add_comment` |
+| Sharing and inbox | `share_paste`, `list_received`, `send_to_inbox`, `read_inbox`, `inbox_done` |
+| Focus | `list_focus` (what you're busy with right now) |
 
 Revoke tokens and connected apps in Settings at any time.
 
@@ -114,7 +138,7 @@ Revoke tokens and connected apps in Settings at any time.
 
 ```bash
 cd backend && bun test              # backend unit and API tests (uses a temporary database)
-cd frontend && bun test src/lib     # frontend unit tests
+cd frontend && bun test            # frontend unit tests
 bun run test:e2e                    # Playwright end-to-end tests (needs both dev servers running)
 ```
 
