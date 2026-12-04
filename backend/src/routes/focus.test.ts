@@ -308,6 +308,25 @@ describe("focus list: activity behind each paste", () => {
     expect(item.activity.total).toBe(events.length);
   });
 
+  it("counts the events per day for the activity strip: yours and others', today last", async () => {
+    const alice = await signup("af");
+    const bob = await signup("ag");
+    const g = await groupWith(alice, bob);
+    const slug = await paste(alice, { privacy: "group", group_id: g.id });
+    await backdate(alice, 2 * 86400 + 60); // created 2 days ago
+    await open(alice, slug); // opened today
+    await call("PATCH", `/api/documents/${slug}`, { content: "bob's change" }, bob.token);
+
+    const { days } = (await focus(alice)).find((i) => i.slug === slug)!.activity;
+    expect(days.you).toHaveLength(21);
+    expect(days.team).toHaveLength(21);
+    expect(days.you[20]).toBe(1);
+    expect(days.you[18]).toBe(1);
+    expect(days.team[20]).toBe(1);
+    expect(days.you.reduce((a: number, b: number) => a + b, 0)).toBe(2);
+    expect(days.team.reduce((a: number, b: number) => a + b, 0)).toBe(1);
+  });
+
   it("lists at most 6 events but counts them all", async () => {
     const alice = await signup("ac");
     const slug = await paste(alice);
@@ -318,6 +337,8 @@ describe("focus list: activity behind each paste", () => {
     const item = (await focus(alice))[0];
     expect(item.activity.events).toHaveLength(6);
     expect(item.activity.total).toBe(9); // 8 views + creating it
+    // The strip counts every event, not just the 6 listed.
+    expect(item.activity.days.you.reduce((a: number, b: number) => a + b, 0)).toBe(9);
   });
 
   it("shows a reply Claude posted for the user as Claude's", async () => {

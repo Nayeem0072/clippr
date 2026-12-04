@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { HALF_LIFE_S, MAX_PIN_S, WEIGHTS, WINDOW_S, scoreEvents, validPinExpiry } from "./focus.js";
+import { HALF_LIFE_S, MAX_PIN_S, WEIGHTS, WINDOW_S, scoreEvents, validPinExpiry, dayCounts, STRIP_DAYS } from "./focus.js";
 
 const NOW = 1_800_000_000;
 
@@ -61,5 +61,39 @@ describe("validPinExpiry", () => {
     expect(validPinExpiry(NOW + MAX_PIN_S + 1, NOW).ok).toBe(false);
     expect(validPinExpiry(NOW + 0.5, NOW).ok).toBe(false);
     expect(validPinExpiry("tomorrow", NOW).ok).toBe(false);
+  });
+});
+
+describe("dayCounts", () => {
+  const now = 1_000_000_000;
+  const at = (daysAgo: number, hours = 0) => now - daysAgo * 86400 - hours * 3600;
+
+  it("counts the user's and everyone else's events per day, oldest first, today last", () => {
+    const d = dayCounts(
+      [
+        { by: null, kind: "edit", at: at(0, 1) },
+        { by: null, kind: "view", at: at(0, 23) },
+        { by: "rahim", kind: "comment", at: at(1, 2) },
+        { by: "claude", kind: "reply", at: at(1, 3) },
+        { by: null, kind: "view", at: at(20, 5) },
+      ],
+      now
+    );
+    expect(d.you).toHaveLength(STRIP_DAYS);
+    expect(d.team).toHaveLength(STRIP_DAYS);
+    expect(d.you[STRIP_DAYS - 1]).toBe(2);
+    expect(d.team[STRIP_DAYS - 2]).toBe(2);
+    expect(d.you[0]).toBe(1);
+    expect(d.you.reduce((a, b) => a + b, 0)).toBe(3);
+  });
+
+  it("drops events older than the strip and counts future ones (clock skew) as today", () => {
+    const d = dayCounts([{ by: null, kind: "view", at: at(21) }, { by: "kim", kind: "edit", at: now + 60 }], now);
+    expect(d.you.every((n) => n === 0)).toBe(true);
+    expect(d.team[STRIP_DAYS - 1]).toBe(1);
+  });
+
+  it("is all zeros with no events", () => {
+    expect(dayCounts([], now)).toEqual({ you: new Array(21).fill(0), team: new Array(21).fill(0) });
   });
 });

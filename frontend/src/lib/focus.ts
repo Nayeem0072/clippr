@@ -68,7 +68,7 @@ export function parseView(v: string | null): PastesView {
 /** Score thresholds for 1–5 heat bars. One fresh view scores 1, an edit 3, a mention 4; all halve every 3 days. */
 const HEAT_STEPS = [0.5, 1.5, 3, 5, 8];
 
-/** How many of the 5 importance bars a focus score fills (0 = fading out). */
+/** A focus score as an importance level of 0–5 (shown in the activity strip's tooltip; 0 = fading out). */
 export function heatLevel(score: number): number {
   return HEAT_STEPS.filter((t) => score >= t).length;
 }
@@ -101,7 +101,43 @@ export function seenDue(lastSentAt: number | null, now: number): boolean {
   return lastSentAt === null || now - lastSentAt >= SEEN_EVERY_MS;
 }
 
-// ── Importance meter tooltip ───────────────────────────────────────────────
+// ── Activity strip (components/focus/ActivityStrip.tsx) ────────────────────
+
+/** One bar of the strip: your events and everyone else's in its days; `today` = it holds the last 24 hours. */
+export type StripBar = { you: number; team: number; today: boolean };
+
+/** Group the per-day counts (oldest first) into `bars` bars of equal days: 21 on desktop, 7 on phones. */
+export function stripBars(days: { you: number[]; team: number[] }, bars: number): StripBar[] {
+  const n = days.you.length;
+  const sum = (a: number[], from: number, to: number) => a.slice(from, to).reduce((s, x) => s + x, 0);
+  return Array.from({ length: bars }, (_, b) => {
+    const from = Math.floor((b * n) / bars);
+    const to = Math.floor(((b + 1) * n) / bars);
+    return { you: sum(days.you, from, to), team: sum(days.team, from, to), today: b === bars - 1 };
+  });
+}
+
+/** How dark a bar is: 0 (nothing) to 3 (three or more of your events). */
+export function barShade(you: number): 0 | 1 | 2 | 3 {
+  return Math.min(you, 3) as 0 | 1 | 2 | 3;
+}
+
+/** "Busiest day: 2 days ago · active 6 of 21 days", or null with no activity. */
+export function stripSummary(days: { you: number[]; team: number[] }): string | null {
+  const n = days.you.length;
+  let peak = 0, peakI = -1, active = 0;
+  for (let i = 0; i < n; i++) {
+    const all = days.you[i] + days.team[i];
+    if (all > 0) active++;
+    if (all >= peak && all > 0) { peak = all; peakI = i; } // ties go to the most recent day
+  }
+  if (peakI < 0) return null;
+  const ago = n - 1 - peakI;
+  const when = ago === 0 ? "today" : ago === 1 ? "yesterday" : `${ago} days ago`;
+  return `Busiest day: ${when} · active ${active} of ${n} days`;
+}
+
+// ── Activity strip tooltip ─────────────────────────────────────────────────
 
 const YOU: Record<ActivityEvent["kind"], string> = {
   view: "You opened it",

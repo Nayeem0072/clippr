@@ -27,8 +27,12 @@ export interface FocusItem {
   score: number;
   pin: { pinned_at: number; expires_at: number | null } | null;
   reasons: FocusReasons;
-  /** The latest events behind the score (at most 6), and how many there are in all. */
-  activity: { events: ActivityEvent[]; total: number };
+  /**
+   * The latest events behind the score (at most 6), how many there are in all, and all of them
+   * counted per day over the last 21 days (oldest first; the last entry is the last 24 hours).
+   * `you` = your own events, `team` = everyone else's.
+   */
+  activity: { events: ActivityEvent[]; total: number; days: { you: number[]; team: number[] } };
 }
 
 export interface PinState {
