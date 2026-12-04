@@ -19,6 +19,14 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-04",
     kind: "improved",
+    title: "See what's behind a paste's importance",
+    description:
+      "On My Pastes, hover over (or tap) a paste's importance bars to see the activity behind them: when you opened or edited it, and when teammates edited, commented on it or mentioned you. The list also refreshes as soon as you come back to it.",
+    link: { to: "/focus", label: "Open My Pastes" },
+  },
+  {
+    date: "2026-12-04",
+    kind: "improved",
     title: "Mux panes count only when you use them",
     description:
       "A paste sitting in a Mux pane no longer moves up your Focus list just because Mux is open. It counts once you click, scroll or type in the pane, the same as opening the paste, at most once every 30 minutes.",

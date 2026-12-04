@@ -1,13 +1,13 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { focusApi } from "../../api/focus";
+import { focusQuery } from "../../api/focus";
 import { useAuth } from "../../hooks/useAuth";
 import { FocusList } from "./FocusList";
 
 /** The top of the user's focus list, shown above the new-paste editor. Hidden when empty. */
 export function JumpBackIn() {
   const { user } = useAuth();
-  const { data } = useQuery({ queryKey: ["focus", 5], queryFn: () => focusApi.list(5), staleTime: 30_000 });
+  const { data } = useQuery(focusQuery(5));
   const items = data?.items ?? [];
   if (items.length === 0) return null;
   return (

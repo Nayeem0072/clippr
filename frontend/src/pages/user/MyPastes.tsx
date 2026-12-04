@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { focusApi, type FocusItem } from "../../api/focus";
+import { focusQuery, type FocusItem } from "../../api/focus";
 import { docsApi } from "../../api/documents";
 import { PinButton } from "../../components/focus/PinButton";
+import { HeatMeter } from "../../components/focus/HeatMeter";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
 import { EmptyState } from "../../components/ui/EmptyState";
@@ -11,7 +12,6 @@ import { PageLoader, Spinner } from "../../components/ui/Spinner";
 import { formatRelative } from "../../lib/utils";
 import {
   focusReason,
-  heatLevel,
   isFading,
   itemsForView,
   matchesFilter,
@@ -59,17 +59,14 @@ export function MyPastes({ handle }: { handle: string }) {
     return () => clearTimeout(t);
   }, [filter]);
 
-  const focusQ = useQuery({
-    queryKey: ["focus", 50],
-    queryFn: () => focusApi.list(50),
-    refetchOnWindowFocus: true,
-  });
+  const focusQ = useQuery({ ...focusQuery(50), refetchOnWindowFocus: true });
   const allQ = useInfiniteQuery({
     queryKey: ["my-pastes", debounced],
     queryFn: ({ pageParam }) => docsApi.list(pageParam, ALL_PAGE, { sort: "updated", q: debounced || undefined }),
     initialPageParam: 1,
     getNextPageParam: (last) => (last.has_more ? last.page + 1 : undefined),
     placeholderData: (prev) => prev, // keep the list while a new filter loads
+    staleTime: 0, // edits elsewhere reorder "most recently changed"; refresh on every visit
   });
 
   const focusItems = focusQ.data?.items ?? [];
@@ -194,7 +191,6 @@ function shortWhen(ts: number): string {
 
 function PasteRow({ row, me, fading }: { row: Row; me: string; fading: boolean }) {
   const f = row.focus;
-  const level = f ? heatLevel(f.score) : 0;
   const why = f
     ? [f.pin ? pinLabel(f.pin.expires_at) : "", focusReason(f.reasons)].filter(Boolean).join(" · ")
     : "";
@@ -218,9 +214,7 @@ function PasteRow({ row, me, fading }: { row: Row; me: string; fading: boolean }
         <span className="paste-row-why mobile">{reason}</span>
       </div>
       <span className="paste-row-why desktop">{reason}</span>
-      <span className="paste-row-heat" role="img" aria-label={`Importance ${level} of 5`}>
-        {[1, 2, 3, 4, 5].map((n) => <span key={n} className={n <= level ? "on" : undefined} />)}
-      </span>
+      <HeatMeter item={f} />
       <span className="paste-row-when" title={new Date(row.updated_at * 1000).toLocaleString()}>{shortWhen(row.updated_at)}</span>
       <PinButton slug={row.slug} compact known={f?.pin ?? null} title={row.title} />
     </div>

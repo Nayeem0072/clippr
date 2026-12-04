@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { SEEN_EVERY_MS, focusReason, heatLevel, seenDue, isFading, itemsForView, matchesFilter, parseView, pinExpiry, pinLabel } from "./focus";
+import { SEEN_EVERY_MS, activityLine, focusReason, heatLevel, seenDue, isFading, itemsForView, matchesFilter, parseView, pinExpiry, pinLabel } from "./focus";
 import type { FocusItem } from "../api/focus";
 import type { FocusReasons } from "../api/focus";
 
@@ -51,7 +51,7 @@ describe("focusReason", () => {
 
 const item = (over: Partial<FocusItem>): FocusItem => ({
   slug: "s", title: "T", language: "bash", privacy: "private", owner_handle: "me", owner_display: null,
-  updated_at: NOW_S, score: 1, pin: null, reasons: base, ...over,
+  updated_at: NOW_S, score: 1, pin: null, reasons: base, activity: { events: [], total: 0 }, ...over,
 });
 
 describe("heatLevel / isFading", () => {
@@ -93,5 +93,15 @@ describe("seenDue", () => {
     expect(seenDue(null, 1000)).toBe(true);
     expect(seenDue(1000, 1000 + SEEN_EVERY_MS - 1)).toBe(false);
     expect(seenDue(1000, 1000 + SEEN_EVERY_MS)).toBe(true);
+  });
+});
+
+describe("activityLine", () => {
+  it("says who did what, and when", () => {
+    expect(activityLine({ by: null, kind: "edit", at: NOW_S - 7200 }, NOW_S)).toBe("You edited it · 2h ago");
+    expect(activityLine({ by: null, kind: "view", at: NOW_S - 3 * 86400 }, NOW_S)).toBe("You opened it · 3d ago");
+    expect(activityLine({ by: "rahim", kind: "comment", at: NOW_S - 300 }, NOW_S)).toBe("@rahim commented · 5m ago");
+    expect(activityLine({ by: "rahim", kind: "mention", at: NOW_S - 30 }, NOW_S)).toBe("@rahim mentioned you · just now");
+    expect(activityLine({ by: "claude", kind: "reply", at: NOW_S - 600 }, NOW_S)).toBe("Claude replied to you · 10m ago");
   });
 });

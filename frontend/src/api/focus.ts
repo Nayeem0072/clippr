@@ -8,6 +8,13 @@ export interface FocusReasons {
   updated_since_seen: boolean;
 }
 
+/** One event behind a paste's score. `by` null = you; "claude" = a reply your Claude posted for you. */
+export interface ActivityEvent {
+  by: string | null;
+  kind: "view" | "edit" | "comment" | "mention" | "reply";
+  at: number;
+}
+
 export interface FocusItem {
   slug: string;
   title: string;
@@ -19,6 +26,8 @@ export interface FocusItem {
   score: number;
   pin: { pinned_at: number; expires_at: number | null } | null;
   reasons: FocusReasons;
+  /** The latest events behind the score (at most 6), and how many there are in all. */
+  activity: { events: ActivityEvent[]; total: number };
 }
 
 export interface PinState {
@@ -33,3 +42,14 @@ export const focusApi = {
     apiFetch<PinState>(`/api/focus/pins/${slug}`, { method: "PUT", body: JSON.stringify({ expires_at }) }),
   unpin: (slug: string) => apiFetch<{ ok: true }>(`/api/focus/pins/${slug}`, { method: "DELETE" }),
 };
+
+/**
+ * The focus list query, shared by My Pastes and "Jump back in". Always stale: the list changes as
+ * soon as the user opens, edits or pins a paste elsewhere, so coming back shows the cached list at
+ * once and refreshes it straight away (the app-wide default would keep it for 30 s).
+ */
+export const focusQuery = (limit: number) => ({
+  queryKey: ["focus", limit] as const,
+  queryFn: () => focusApi.list(limit),
+  staleTime: 0,
+});
