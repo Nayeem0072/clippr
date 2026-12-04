@@ -2274,7 +2274,7 @@
 .settings-card-head h2 { margin: 0; font-size: 16px; font-weight: 700; color: var(--color-ink); }
 .settings-card-head p { margin: 4px 0 0; font-size: 13px; color: var(--color-ink-2); }
 .settings-card-body { padding: 20px 24px; display: flex; flex-direction: column; gap: 18px; }
-.settings-card-foot { padding: 14px 24px; border-top: 1px solid var(--color-border-subtle); display: flex; justify-content: flex-end; background: var(--color-hover-overlay); }
+.settings-card-foot { padding: 14px 24px; border-top: 1px solid var(--color-border-subtle); display: flex; justify-content: flex-end; }
 .settings-profile { display: flex; flex-wrap: wrap; gap: 24px; }
 .settings-avatar-col { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 120px; }
 .settings-avatar {
