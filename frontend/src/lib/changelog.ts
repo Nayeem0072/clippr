@@ -19,6 +19,14 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-05",
     kind: "improved",
+    title: "A tidier Settings page",
+    description:
+      "Settings now has a menu on the left (a row of tabs on phones) and shows one section at a time: Profile, Password, Appearance and editor, Connect Claude, and Account. You can also pick your colour theme there.",
+    link: { to: "/settings", label: "Open Settings" },
+  },
+  {
+    date: "2026-12-05",
+    kind: "improved",
     title: "Sheets on the home page",
     description:
       "The home page now shows sheet pastes, with a small working budget: change a cost and the total recalculates with the same formulas sheets use.",
@@ -145,7 +153,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     title: "Homepage: Clippr works with Claude",
     description:
       "The homepage now shows what Clippr can do with Claude: connect it to Claude.ai or Claude Code, give Claude a memory, and leave @claude requests in comments.",
-    link: { to: "/settings", label: "Connect Claude" },
+    link: { to: "/settings?section=claude", label: "Connect Claude" },
   },
   {
     date: "2026-12-03",
@@ -227,7 +235,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     title: "Connect Claude",
     description:
       "clippr is now an MCP server: connect Claude with an API token or OAuth and use clippr as its long-term memory vault, search and pastebin.",
-    link: { to: "/settings", label: "Connect in Settings" },
+    link: { to: "/settings?section=claude", label: "Connect in Settings" },
   },
   {
     date: "2026-12-02",
