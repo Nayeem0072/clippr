@@ -1,6 +1,6 @@
 import { describe, it, expect } from "bun:test";
 import {
-  EMPTY_SHEET, applyCellChanges, looksLikeHeader, parseCsv, deleteCol, deleteRow, insertCol, insertRow, isSheetEmpty, parsePastedGrid, parseSheet,
+  EMPTY_SHEET, applyCellChanges, formatStat, looksLikeHeader, parseCsv, selectionStats, deleteCol, deleteRow, insertCol, insertRow, isSheetEmpty, parsePastedGrid, parseSheet,
   serializeSheet, sheetCsv, sheetTsv, sortByColumn,
 } from "./sheet";
 
@@ -84,5 +84,34 @@ describe("sheet", () => {
     expect(looksLikeHeader([["1", "2"], ["3", "4"]])).toBe(false);
     expect(looksLikeHeader([["a", "b"], ["c", "d"]])).toBe(false);
     expect(looksLikeHeader([["a"]])).toBe(false);
+  });
+
+  it("sums, averages and counts a selection like a spreadsheet's corner box", () => {
+    const { evaluateSheet } = require("./sheetFormula") as typeof import("./sheetFormula");
+    const v = evaluateSheet([
+      ["Item", "Qty", "Note"],
+      ["Bolts", "4", "x"],
+      ["Nuts", "10", ""],
+      ["Washers", "=B2*5", "=1/0"],
+      ["", "0.1", ""],
+    ]);
+    // A column of numbers, a formula included.
+    expect(selectionStats(v, 1, 1, 4, 1)).toEqual({ count: 4, numbers: 4, sum: 34.1, average: 8.525, min: 0.1, max: 20 });
+    // The header's text counts as a cell but not as a number; errors are skipped in the maths.
+    const mixed = selectionStats(v, 0, 1, 4, 2)!;
+    expect([mixed.count, mixed.numbers, formatStat(mixed.sum)]).toEqual([8, 4, "34.1"]); // Qty, Note, x, #DIV/0! + 4 numbers
+    // Text only: a count and nothing else.
+    expect(selectionStats(v, 0, 0, 3, 0)).toEqual({ count: 4, numbers: 0, sum: 0, average: 0, min: 0, max: 0 });
+    // One cell, or nothing but blanks: no bar.
+    expect(selectionStats(v, 1, 1, 1, 1)).toBeNull();
+    expect(selectionStats(v, 0, 3, 4, 4)).toBeNull(); // columns D:E, past the data
+    // Running past the data into the spare rows and columns is fine.
+    expect(selectionStats(v, 1, 1, 999, 51)!.numbers).toBe(4);
+  });
+
+  it("formats selection figures without float noise", () => {
+    expect(formatStat(0.1 + 0.2)).toBe("0.3");
+    expect(formatStat(34.1 / 4, 2)).toBe("8.53");
+    expect(formatStat(12, 2)).toBe("12");
   });
 });

@@ -922,6 +922,8 @@
   position: sticky; left: 0; z-index: 1; background: var(--color-surface); color: var(--color-ink-3);
   font: 600 11px "JetBrains Mono", monospace; text-align: center; user-select: none;
 }
+.sheet-colhead, .sheet-rowhead { cursor: pointer; }
+.sheet-colhead:hover, .sheet-rowhead:hover { color: var(--color-ink); }
 .sheet-colhead.active, .sheet-rowhead.active { color: var(--color-blue); background: var(--color-blue-dim); }
 .sheet-cell { color: var(--color-ink); cursor: cell; position: relative; user-select: none; }
 .sheet-cell.num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -955,6 +957,20 @@
 .sheet-tool:hover:not(:disabled) { border-color: var(--color-border-hover); color: var(--color-ink); }
 .sheet-tool:disabled { opacity: 0.45; cursor: default; }
 .sheet-tool-check input { accent-color: var(--color-blue); margin: 0; }
+/* Selection bar: sum / average / min / max / count of the selected cells, like a spreadsheet's corner box. */
+.sheet-stats {
+  display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 4px; padding: 4px 8px;
+  border-top: 1px solid var(--color-border); background: var(--color-surface); flex-shrink: 0;
+}
+.sheet-stat {
+  display: inline-flex; align-items: baseline; gap: 6px; padding: 3px 8px; border-radius: 6px;
+  border: none; background: transparent; cursor: pointer; font-size: 12px; color: var(--color-ink-3);
+}
+.sheet-stat:hover { background: var(--color-hover-overlay); }
+.sheet-stat:hover .sheet-stat-value { color: var(--color-blue); }
+.sheet-stat:focus-visible { outline: 2px solid var(--color-blue); outline-offset: 1px; }
+.sheet-stat-value { font-weight: 600; color: var(--color-ink); font-variant-numeric: tabular-nums; }
+@media (max-width: 768px) { .sheet-stats { justify-content: flex-start; } }
 .sheet-editor { position: relative; }
 .sheet-editor.dragging { box-shadow: 0 0 0 2px var(--color-blue); }
 .sheet-drop {
