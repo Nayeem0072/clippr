@@ -33,3 +33,14 @@ export const focusApi = {
     apiFetch<PinState>(`/api/focus/pins/${slug}`, { method: "PUT", body: JSON.stringify({ expires_at }) }),
   unpin: (slug: string) => apiFetch<{ ok: true }>(`/api/focus/pins/${slug}`, { method: "DELETE" }),
 };
+
+/**
+ * The focus list query, shared by My Pastes and "Jump back in". Always stale: the list changes as
+ * soon as the user opens, edits or pins a paste elsewhere, so coming back shows the cached list at
+ * once and refreshes it straight away (the app-wide default would keep it for 30 s).
+ */
+export const focusQuery = (limit: number) => ({
+  queryKey: ["focus", limit] as const,
+  queryFn: () => focusApi.list(limit),
+  staleTime: 0,
+});

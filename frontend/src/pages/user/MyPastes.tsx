@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { focusApi, type FocusItem } from "../../api/focus";
+import { focusQuery, type FocusItem } from "../../api/focus";
 import { docsApi } from "../../api/documents";
 import { PinButton } from "../../components/focus/PinButton";
 import { Button } from "../../components/ui/Button";
@@ -59,17 +59,14 @@ export function MyPastes({ handle }: { handle: string }) {
     return () => clearTimeout(t);
   }, [filter]);
 
-  const focusQ = useQuery({
-    queryKey: ["focus", 50],
-    queryFn: () => focusApi.list(50),
-    refetchOnWindowFocus: true,
-  });
+  const focusQ = useQuery({ ...focusQuery(50), refetchOnWindowFocus: true });
   const allQ = useInfiniteQuery({
     queryKey: ["my-pastes", debounced],
     queryFn: ({ pageParam }) => docsApi.list(pageParam, ALL_PAGE, { sort: "updated", q: debounced || undefined }),
     initialPageParam: 1,
     getNextPageParam: (last) => (last.has_more ? last.page + 1 : undefined),
     placeholderData: (prev) => prev, // keep the list while a new filter loads
+    staleTime: 0, // edits elsewhere reorder "most recently changed"; refresh on every visit
   });
 
   const focusItems = focusQ.data?.items ?? [];
