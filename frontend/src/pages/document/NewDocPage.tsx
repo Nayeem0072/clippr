@@ -14,6 +14,8 @@ import { CHECKLIST_LANGUAGE, isChecklistEmpty } from "../../lib/checklist";
 import { MARKDOWN_LANGUAGE, isMarkdownDoc } from "../../lib/markdown";
 import { EMPTY_SHEET, SHEET_LANGUAGE, isSheetEmpty } from "../../lib/sheet";
 import { Button } from "../../components/ui/Button";
+import { FullscreenToggle } from "../../components/ui/FullscreenToggle";
+import { useFullscreen } from "../../hooks/useFullscreen";
 import { useToast } from "../../components/ui/Toast";
 import { useAuth } from "../../hooks/useAuth";
 import { getDefaultLanguage, getDefaultPrivacy, getDefaultGroupId } from "../../lib/pasteDefaults";
@@ -21,6 +23,7 @@ import { getDefaultLanguage, getDefaultPrivacy, getDefaultGroupId } from "../../
 export default function NewDocPage() {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const fs = useFullscreen();
   const qc = useQueryClient();
   const { user } = useAuth();
 
@@ -113,8 +116,9 @@ export default function NewDocPage() {
   };
 
   return (
-    <div>
+    <div className={`page-col editor-page${fs.full ? " is-full" : ""}`}>
       <StickyEditorHeader title="New paste" lead={<EditorKindTabs mode={mode} onChange={switchMode} />}>
+        <FullscreenToggle full={fs.full} onToggle={fs.toggle} />
         <Button
           onClick={() => create.mutate()}
           loading={create.isPending}
@@ -148,6 +152,7 @@ export default function NewDocPage() {
           onMarkdownChange={setMarkdown}
           collectionId={collectionId}
           onCollectionChange={setCollectionId}
+          fill={fs.full}
         />
       </div>
 

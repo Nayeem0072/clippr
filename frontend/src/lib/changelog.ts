@@ -19,6 +19,14 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-05",
     kind: "improved",
+    title: "Full screen for pastes, and pages line up",
+    description:
+      "New and Edit paste have a Full screen button, and every paste has Fit screen, so diagrams, sheets and long code get the whole window (Esc to leave). Collections, Groups and pastes now use the same width as Search, Activities, Library and Settings.",
+    link: { to: "/new", label: "New paste" },
+  },
+  {
+    date: "2026-12-05",
+    kind: "improved",
     title: "A tidier Settings page",
     description:
       "Settings now has a menu on the left (a row of tabs on phones) and shows one section at a time: Profile, Password, Appearance and editor, Connect Claude, and Account. You can also pick your colour theme there.",

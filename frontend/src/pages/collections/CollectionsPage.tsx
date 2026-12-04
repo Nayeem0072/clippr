@@ -48,7 +48,7 @@ export default function CollectionsPage() {
   if (isLoading) return <PageLoader />;
 
   return (
-    <div style={{ maxWidth: 900, margin: "0 auto", display: "flex", flexDirection: "column", gap: 28 }}>
+    <div className="page-col" style={{ display: "flex", flexDirection: "column", gap: 28 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 700, color: "var(--color-ink)", margin: "0 0 4px" }}>Collections</h1>

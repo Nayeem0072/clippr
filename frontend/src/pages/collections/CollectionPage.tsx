@@ -77,7 +77,7 @@ export default function CollectionPage() {
   const total = q.total ?? docs.length;
 
   return (
-    <div style={{ maxWidth: 900, margin: "0 auto", display: "flex", flexDirection: "column", gap: 24 }}>
+    <div className="page-col" style={{ display: "flex", flexDirection: "column", gap: 24 }}>
       <div>
         <div style={{ fontSize: 12, color: "var(--color-ink-3)", marginBottom: 6, display: "flex", gap: 6, flexWrap: "wrap" }}>
           <Link to="/collections" style={{ color: "inherit", textDecoration: "none" }}>Collections</Link>

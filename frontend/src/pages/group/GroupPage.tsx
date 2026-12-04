@@ -50,7 +50,7 @@ export default function GroupPage() {
   const isAdminOrAbove = role === "owner" || role === "admin";
 
   return (
-    <div style={{ maxWidth: 900, margin: "0 auto", display: "flex", flexDirection: "column", gap: 32 }}>
+    <div className="page-col" style={{ display: "flex", flexDirection: "column", gap: 32 }}>
       {/* Header */}
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "12px 20px", flexWrap: "wrap" }}>
         <div style={{ flex: "1 1 240px", minWidth: 0 }}>
