@@ -6,8 +6,17 @@ import { Button } from "../ui/Button";
 import { useToast } from "../ui/Toast";
 import { PinIcon } from "./FocusList";
 
-/** DocPage action: pin a paste to the top of Focus for today, a week, or until unpinned. */
-export function PinButton({ slug }: { slug: string }) {
+type Props = {
+  slug: string;
+  /** Icon-only, for list rows. */
+  compact?: boolean;
+  /** The pin as the caller already knows it (a list row): skips fetching it. */
+  known?: { expires_at: number | null } | null;
+  title?: string;
+};
+
+/** Pin a paste to the top of Focus for today, a week, or until unpinned (DocPage, My Pastes rows). */
+export function PinButton({ slug, compact = false, known, title }: Props) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
@@ -17,8 +26,11 @@ export function PinButton({ slug }: { slug: string }) {
     queryKey: ["focus-pin", slug],
     queryFn: () => focusApi.getPin(slug),
     staleTime: 30_000,
+    enabled: known === undefined,
   });
-  const pinned = data?.pinned ?? false;
+  const pinned = known !== undefined ? !!known : (data?.pinned ?? false);
+  const expiresAt = known !== undefined ? (known?.expires_at ?? null) : (data?.expires_at ?? null);
+
 
   const done = (msg: string) => {
     qc.invalidateQueries({ queryKey: ["focus"] });
@@ -57,19 +69,34 @@ export function PinButton({ slug }: { slug: string }) {
   }, [open]);
 
   return (
-    <div ref={wrapRef} className="pin-menu-wrap">
-      <Button
-        variant="ghost"
-        size="sm"
-        loading={pin.isPending || unpin.isPending}
-        onClick={() => setOpen((o) => !o)}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        title="Keep this paste at the top of Focus"
-      >
-        <PinIcon filled={pinned} />
-        {pinned ? pinLabel(data!.expires_at) : "Pin"}
-      </Button>
+    <div ref={wrapRef} className={`pin-menu-wrap${compact ? " compact" : ""}${open ? " open" : ""}`}>
+      {compact ? (
+        <button
+          type="button"
+          className={`paste-row-pin${pinned ? " on" : ""}`}
+          disabled={pin.isPending || unpin.isPending}
+          onClick={() => setOpen((o) => !o)}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label={pinned ? `${pinLabel(expiresAt)}: ${title ?? "paste"}. Change or unpin` : `Pin ${title ?? "paste"} to Focus`}
+          title={pinned ? pinLabel(expiresAt) : "Pin to Focus"}
+        >
+          <PinIcon filled={pinned} size={13} />
+        </button>
+      ) : (
+        <Button
+          variant="ghost"
+          size="sm"
+          loading={pin.isPending || unpin.isPending}
+          onClick={() => setOpen((o) => !o)}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          title="Keep this paste at the top of Focus"
+        >
+          <PinIcon filled={pinned} />
+          {pinned ? pinLabel(expiresAt) : "Pin"}
+        </Button>
+      )}
       {open && (
         <div className="pin-menu" role="menu" aria-label="Pin to Focus">
           <p className="pin-menu-label">Pin to Focus</p>

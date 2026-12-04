@@ -22,7 +22,6 @@ import JoinGroupPage from "./pages/group/JoinGroupPage";
 import GroupListPage from "./pages/group/GroupListPage";
 import SharedPage from "./pages/shared/SharedPage";
 import SavedPage from "./pages/saved/SavedPage";
-import FocusPage from "./pages/focus/FocusPage";
 import MuxPage from "./pages/mux/MuxPage";
 import CollectionsPage from "./pages/collections/CollectionsPage";
 import CollectionPage from "./pages/collections/CollectionPage";
@@ -34,6 +33,12 @@ function HomeRedirect() {
   const { isLoggedIn, isLoading } = useAuth();
   if (isLoading) return null;
   return isLoggedIn ? <Navigate to="/new" replace /> : <HomePage />;
+}
+
+/** Focus now lives on My Pastes (its default tab); keep old /focus links working. */
+function FocusRedirect() {
+  const { user } = useAuth();
+  return user ? <Navigate to={`/${user.handle}`} replace /> : null;
 }
 
 export default function App() {
@@ -66,7 +71,7 @@ export default function App() {
 
         <Route path="/shared" element={<ProtectedRoute><SharedPage /></ProtectedRoute>} />
         <Route path="/saved"  element={<ProtectedRoute><SavedPage /></ProtectedRoute>} />
-        <Route path="/focus"  element={<ProtectedRoute><FocusPage /></ProtectedRoute>} />
+        <Route path="/focus"  element={<ProtectedRoute><FocusRedirect /></ProtectedRoute>} />
         <Route path="/mux"    element={<ProtectedRoute><MuxPage /></ProtectedRoute>} />
         <Route path="/collections" element={<ProtectedRoute><CollectionsPage /></ProtectedRoute>} />
         <Route path="/collections/:id" element={<ProtectedRoute><CollectionPage /></ProtectedRoute>} />

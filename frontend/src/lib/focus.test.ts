@@ -1,5 +1,6 @@
 import { describe, it, expect } from "bun:test";
-import { focusReason, pinExpiry, pinLabel } from "./focus";
+import { focusReason, heatLevel, isFading, itemsForView, matchesFilter, parseView, pinExpiry, pinLabel } from "./focus";
+import type { FocusItem } from "../api/focus";
 import type { FocusReasons } from "../api/focus";
 
 const base: FocusReasons = { views_7d: 0, last_seen_at: null, last_other: null, new_comments: 0, updated_since_seen: false };
@@ -45,5 +46,44 @@ describe("focusReason", () => {
 
   it("pluralises comments", () => {
     expect(focusReason({ ...base, new_comments: 3 }, NOW_S)).toBe("3 new comments");
+  });
+});
+
+const item = (over: Partial<FocusItem>): FocusItem => ({
+  slug: "s", title: "T", language: "bash", privacy: "private", owner_handle: "me", owner_display: null,
+  updated_at: NOW_S, score: 1, pin: null, reasons: base, ...over,
+});
+
+describe("heatLevel / isFading", () => {
+  it("maps scores to 0–5 bars", () => {
+    expect([0, 0.4, 0.5, 1, 1.5, 3, 4.9, 5, 8, 20].map(heatLevel)).toEqual([0, 0, 1, 1, 2, 3, 3, 4, 5, 5]);
+  });
+  it("only unpinned pastes with no bars are fading", () => {
+    expect(isFading(item({ score: 0.2 }))).toBe(true);
+    expect(isFading(item({ score: 0.2, pin: { pinned_at: 0, expires_at: null } }))).toBe(false);
+    expect(isFading(item({ score: 2 }))).toBe(false);
+  });
+});
+
+describe("tabs", () => {
+  const pinned = item({ slug: "p", pin: { pinned_at: 0, expires_at: null } });
+  const team = item({ slug: "t", reasons: { ...base, last_other: { handle: "rahim", display_name: null, kind: "edit", at: NOW_S } } });
+  const plain = item({ slug: "x" });
+  it("picks each tab's items in rank order", () => {
+    const all = [pinned, team, plain];
+    expect(itemsForView(all, "focus").map((i) => i.slug)).toEqual(["p", "t", "x"]);
+    expect(itemsForView(all, "pinned").map((i) => i.slug)).toEqual(["p"]);
+    expect(itemsForView(all, "team").map((i) => i.slug)).toEqual(["t"]);
+  });
+  it("parses the view from the URL, defaulting to focus", () => {
+    expect(parseView("all")).toBe("all");
+    expect(parseView(null)).toBe("focus");
+    expect(parseView("nope")).toBe("focus");
+  });
+  it("filters by title or language", () => {
+    expect(matchesFilter({ title: "Deploy script", language: "bash" }, "DEPLOY")).toBe(true);
+    expect(matchesFilter({ title: "Deploy script", language: "bash" }, "bash")).toBe(true);
+    expect(matchesFilter({ title: "Deploy script", language: "bash" }, "nginx")).toBe(false);
+    expect(matchesFilter({ title: "x", language: "y" }, "  ")).toBe(true);
   });
 });

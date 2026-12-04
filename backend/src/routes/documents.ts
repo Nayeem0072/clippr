@@ -47,25 +47,30 @@ app.post("/", requireAuth, async (c) => {
   return c.json({ slug, title, language, privacy, collection_id: collection_id ?? null, created_at }, 201);
 });
 
-// GET /api/documents — list own docs
+// GET /api/documents?page&limit&sort=created|updated&q= — list own docs.
+// sort defaults to created (newest first); q filters by title or language.
 app.get("/", requireAuth, async (c) => {
   const me = c.var.user!;
-  const page = Number(c.req.query("page") ?? 1);
-  const limit = Math.min(Number(c.req.query("limit") ?? 20), 100);
+  const page = Math.max(1, Number(c.req.query("page") ?? 1) || 1);
+  const limit = Math.max(1, Math.min(Number(c.req.query("limit") ?? 20) || 20, 100));
   const offset = (page - 1) * limit;
+  const order = c.req.query("sort") === "updated" ? "updated_at DESC, id DESC" : "created_at DESC, id DESC";
+  const q = (c.req.query("q") ?? "").trim();
+  const filter = q ? `%${q.replace(/[\\%_]/g, (m) => "\\" + m)}%` : null;
+  const where = "owner_id = ? AND (? IS NULL OR title LIKE ? ESCAPE '\\' OR language LIKE ? ESCAPE '\\')";
 
   const docs = await db
     .query<
       { slug: string; title: string; language: string; privacy: string; group_id: number | null; created_at: number; updated_at: number },
-      [number, number, number]
+      [number, string | null, string | null, string | null, number, number]
     >(
-      "SELECT slug, title, language, privacy, group_id, created_at, updated_at FROM documents WHERE owner_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?"
+      `SELECT slug, title, language, privacy, group_id, created_at, updated_at FROM documents WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`
     )
-    .all(me.id, limit, offset);
+    .all(me.id, filter, filter, filter, limit, offset);
 
-  const total = (await db.query<{ cnt: number }, [number]>(
-    "SELECT COUNT(*) as cnt FROM documents WHERE owner_id = ?"
-  ).get(me.id))!.cnt;
+  const total = (await db.query<{ cnt: number }, [number, string | null, string | null, string | null]>(
+    `SELECT COUNT(*) as cnt FROM documents WHERE ${where}`
+  ).get(me.id, filter, filter, filter))!.cnt;
 
   return c.json({ docs, page, limit, total, has_more: offset + docs.length < total });
 });
