@@ -91,3 +91,13 @@ export function matchesFilter(item: { title: string; language: string }, q: stri
   if (!needle) return true;
   return item.title.toLowerCase().includes(needle) || item.language.toLowerCase().includes(needle);
 }
+
+// ── Mux panes: count a view only when the user interacts with a pane ──────
+
+/** The server folds repeat views within 30 minutes; don't send more often than that. */
+export const SEEN_EVERY_MS = 30 * 60 * 1000;
+
+/** Whether a pane interaction should report a view, given when the last one was sent (null = never). */
+export function seenDue(lastSentAt: number | null, now: number): boolean {
+  return lastSentAt === null || now - lastSentAt >= SEEN_EVERY_MS;
+}

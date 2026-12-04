@@ -86,10 +86,14 @@ export const docsApi = {
       { method: "POST", body: JSON.stringify(data) }
     ),
 
-  get: (slug: string) =>
+  /** countView: false loads without counting a view (Mux panes report one with `seen` on interaction). */
+  get: (slug: string, opts: { countView?: boolean } = {}) =>
     apiFetch<{ doc: Document & { owner: { handle: string; display_name: string | null } } }>(
-      `/api/documents/${slug}`
+      `/api/documents/${slug}${opts.countView === false ? "?count_view=0" : ""}`
     ),
+
+  /** "I looked at this": a view for the user's focus list, without loading the paste. */
+  seen: (slug: string) => apiFetch<{ ok: true }>(`/api/documents/${slug}/seen`, { method: "POST" }),
 
   update: (
     slug: string,

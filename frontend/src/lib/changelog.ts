@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-04",
+    kind: "improved",
+    title: "Mux panes count only when you use them",
+    description:
+      "A paste sitting in a Mux pane no longer moves up your Focus list just because Mux is open. It counts once you click, scroll or type in the pane, the same as opening the paste, at most once every 30 minutes.",
+    link: { to: "/mux", label: "Open Mux" },
+  },
+  {
+    date: "2026-12-04",
     kind: "new",
     title: "My Pastes now shows what matters right now",
     description:

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { focusReason, heatLevel, isFading, itemsForView, matchesFilter, parseView, pinExpiry, pinLabel } from "./focus";
+import { SEEN_EVERY_MS, focusReason, heatLevel, seenDue, isFading, itemsForView, matchesFilter, parseView, pinExpiry, pinLabel } from "./focus";
 import type { FocusItem } from "../api/focus";
 import type { FocusReasons } from "../api/focus";
 
@@ -85,5 +85,13 @@ describe("tabs", () => {
     expect(matchesFilter({ title: "Deploy script", language: "bash" }, "bash")).toBe(true);
     expect(matchesFilter({ title: "Deploy script", language: "bash" }, "nginx")).toBe(false);
     expect(matchesFilter({ title: "x", language: "y" }, "  ")).toBe(true);
+  });
+});
+
+describe("seenDue", () => {
+  it("reports the first interaction, then at most once per 30 minutes", () => {
+    expect(seenDue(null, 1000)).toBe(true);
+    expect(seenDue(1000, 1000 + SEEN_EVERY_MS - 1)).toBe(false);
+    expect(seenDue(1000, 1000 + SEEN_EVERY_MS)).toBe(true);
   });
 });

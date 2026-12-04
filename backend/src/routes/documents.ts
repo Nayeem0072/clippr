@@ -90,12 +90,16 @@ app.get("/:slug", optionalAuth, async (c) => {
     return c.json({ error: "Forbidden" }, 403);
   }
 
-  if (doc.privacy === "public") {
-    await db.prepare("UPDATE documents SET view_count = view_count + 1 WHERE id = ?").run(doc.id);
-    await db.prepare("INSERT INTO document_views (doc_id) VALUES (?)").run(doc.id);
+  // ?count_view=0: load without counting a view (Mux panes, which report one with POST /:slug/seen
+  // only when the user actually interacts with the pane).
+  if (c.req.query("count_view") !== "0") {
+    if (doc.privacy === "public") {
+      await db.prepare("UPDATE documents SET view_count = view_count + 1 WHERE id = ?").run(doc.id);
+      await db.prepare("INSERT INTO document_views (doc_id) VALUES (?)").run(doc.id);
+    }
+    // For the viewer's focus list. /latest (polled by open pages) deliberately doesn't do this.
+    if (me) await recordActivity(me.id, doc.id, "view");
   }
-  // For the viewer's focus list. /latest (polled by open pages) deliberately doesn't do this.
-  if (me) await recordActivity(me.id, doc.id, "view");
 
   return c.json(await docResponse(doc, me?.id ?? null));
 });
@@ -121,6 +125,18 @@ app.get("/:slug/latest", optionalAuth, async (c) => {
   const since = Number(c.req.query("since"));
   if (Number.isFinite(since) && since === doc.updated_at) return c.json({ changed: false, editors });
   return c.json({ changed: true, ...(await docResponse(doc, me?.id ?? null)), editors });
+});
+
+// POST /api/documents/:slug/seen — "I looked at this": a view for the caller's focus list, without
+// loading the paste. Sent by Mux panes on the first interaction (they load with ?count_view=0).
+// Repeats within 30 minutes fold into one (recordActivity). Doesn't touch public view counts.
+app.post("/:slug/seen", requireAuth, async (c) => {
+  const me = c.var.user!;
+  const doc = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(c.req.param("slug"));
+  if (!doc) return c.json({ error: "Not found" }, 404);
+  if (!(await canViewDoc(doc, me.id))) return c.json({ error: "Forbidden" }, 403);
+  await recordActivity(me.id, doc.id, "view");
+  return c.json({ ok: true });
 });
 
 // POST /api/documents/:slug/editing — heartbeat from an open editor ("I'm editing this").
