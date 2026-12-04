@@ -11,7 +11,8 @@ const sent = { by_handle: "rahim", by_display: null, message: "hi", at: 1 };
 describe("parseLibraryView", () => {
   it("accepts known tabs and falls back to all", () => {
     expect(parseLibraryView("saved")).toBe("saved");
-    expect(parseLibraryView("unread")).toBe("unread");
+    expect(parseLibraryView("shared")).toBe("shared");
+    expect(parseLibraryView("unread")).toBe("shared"); // unread pastes lead the Shared tab
     expect(parseLibraryView(null)).toBe("all");
     expect(parseLibraryView("nope")).toBe("all");
   });
@@ -29,10 +30,14 @@ describe("inLibraryTab", () => {
 });
 
 describe("libraryTags", () => {
-  it("lists how a paste got here, Sent as the accent", () => {
+  it("lists how a paste got here, with an accent Unread badge first", () => {
     expect(libraryTags({ ...base, sent, senders: 1, saved_at: 5 })).toEqual([
-      { label: "Sent", accent: true },
+      { label: "Sent", accent: false },
       { label: "Saved", accent: false },
+    ]);
+    expect(libraryTags({ ...base, sent, senders: 1, unread: true })).toEqual([
+      { label: "Unread", accent: true },
+      { label: "Sent", accent: false },
     ]);
     expect(libraryTags({ ...base, shared: { by_handle: "t", by_display: null, at: 1 } }).map((t) => t.label)).toEqual(["Shared privately"]);
   });

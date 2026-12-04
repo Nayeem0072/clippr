@@ -42,7 +42,7 @@ export const libraryApi = {
   readAll: () => apiFetch<{ ok: true; updated: number }>("/api/library/read-all", { method: "POST" }),
 };
 
-/** The nav badge: pastes with an unread send. */
+/** The nav badge: pastes with an unread send or private share. */
 export const libraryUnreadQuery = {
   queryKey: ["library-unread"],
   queryFn: libraryApi.unread,

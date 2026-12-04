@@ -19,6 +19,14 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-04",
     kind: "improved",
+    title: "Unread and Shared with me are one tab, and new shares show a badge",
+    description:
+      "In the Library, pastes people sent or shared privately with you that you haven't opened now sit at the top of Shared with me, each marked Unread. A private share now lights up the Library badge too, until you open it. The tab shows how many are waiting, and the Library link takes you straight there while any are.",
+    link: { to: "/library?view=shared", label: "Open Shared with me" },
+  },
+  {
+    date: "2026-12-04",
+    kind: "improved",
     title: "My Pastes is now Activities; all your pastes are in the Library",
     description:
       "The page that ranks what you and your teammates worked on lately is now called Activities, with Focus and Team activity tabs. Pinned pastes still lead the Focus tab. The list of every paste you own moved to the Library's All tab, newest change first, with the pastes you saved kept on top.",

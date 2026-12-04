@@ -61,15 +61,15 @@ describe("library", () => {
 
     const all = await library(me);
     expect(all.items.map((i) => i.slug)).toEqual([kept, both]); // All = your pastes + saved ones
-    expect(all.counts).toEqual({ all: 2, unread: 2, shared: 3, saved: 2 });
+    expect(all.counts).toEqual({ all: 2, unread: 3, shared: 3, saved: 2 });
     const l = await library(me, "view=shared");
-    expect(l.items.map((i) => i.slug)).toEqual([both, priv, sent]);
+    expect(l.items.map((i) => i.slug)).toEqual([both, priv, sent]); // all unread, newest first
 
     const s = l.items.find((i) => i.slug === sent)!;
     expect(s.sent).toMatchObject({ by_handle: rahim.user.handle, message: "Can you add the failover part?" });
     expect(s).toMatchObject({ unread: true, shared: null, saved_at: null, owner_handle: rahim.user.handle, senders: 1 });
     const p = l.items.find((i) => i.slug === priv)!;
-    expect(p).toMatchObject({ sent: null, unread: false, privacy: "private" });
+    expect(p).toMatchObject({ sent: null, unread: true, privacy: "private" }); // shares are unread until opened
     expect(p.shared.by_handle).toBe(tanvir.user.handle);
     const b = l.items.find((i) => i.slug === both)!;
     expect(b.sent.message).toBe("Thoughts?");
@@ -89,7 +89,7 @@ describe("library", () => {
     const mine = await paste(me);
     await save(me, mine); // your own saved pastes are in the library too
 
-    expect((await slugs(me, "view=unread")).sort()).toEqual([sent].sort());
+    expect((await slugs(me, "view=unread")).sort()).toEqual([sent, priv].sort());
     expect((await slugs(me, "view=shared")).sort()).toEqual([sent, priv].sort());
     expect((await slugs(me, "view=saved")).sort()).toEqual([kept, mine].sort());
     expect((await call("GET", "/api/library?view=nope", undefined, me.token)).status).toBe(400);
@@ -199,7 +199,7 @@ describe("library: All tab (your pastes, saved first)", () => {
 
     expect(await slugs(me)).toEqual([mine]);
     expect((await slugs(me, "view=shared")).sort()).toEqual([sent, priv].sort());
-    expect(await slugs(me, "view=unread")).toEqual([sent]);
+    expect((await slugs(me, "view=unread")).sort()).toEqual([sent, priv].sort());
   });
 
   it("never shows someone else's pastes you didn't save, and filters your own by title", async () => {
@@ -216,7 +216,69 @@ describe("library: All tab (your pastes, saved first)", () => {
   });
 });
 
+describe("library: Shared tab (unread first)", () => {
+  it("puts unread sends on top, newest first, then the rest newest first; opening one moves it down", async () => {
+    const me = await signup("lib-sh");
+    const other = await signup("lib-sh-from");
+    const oldUnread = await paste(other);
+    await send(other, oldUnread, me);
+    await backdate(oldUnread, 400);
+    const priv = await paste(other, { privacy: "private" });
+    await share(other, priv, me);
+    await backdate(priv, 300);
+    await call("GET", `/api/documents/${priv}`, undefined, me.token); // opened → read
+    const read = await paste(other);
+    await send(other, read, me);
+    await backdate(read, 200);
+    await call("GET", `/api/documents/${read}`, undefined, me.token); // opened → read
+    const newUnread = await paste(other);
+    await send(other, newUnread, me);
+
+    expect(await slugs(me, "view=shared")).toEqual([newUnread, oldUnread, read, priv]);
+    const l = await library(me, "view=shared");
+    expect(l.counts).toMatchObject({ shared: 4, unread: 2 });
+
+    await call("GET", `/api/documents/${newUnread}`, undefined, me.token);
+    expect(await slugs(me, "view=shared")).toEqual([oldUnread, newUnread, read, priv]);
+  });
+});
+
 describe("library: read state", () => {
+  it("a private share is unread (badge) until opened, then read; read-all clears shares too", async () => {
+    const me = await signup("lib-shr");
+    const owner = await signup("lib-shr-own");
+    const a = await paste(owner, { privacy: "private" });
+    await share(owner, a, me);
+    const b = await paste(owner, { privacy: "private" });
+    await share(owner, b, me);
+    expect(await unread(me)).toBe(2);
+    expect((await library(me, "view=shared")).items.every((i) => i.unread)).toBe(true);
+
+    await call("GET", `/api/documents/${a}?count_view=0`, undefined, me.token); // Mux load: not read
+    expect(await unread(me)).toBe(2);
+    await call("GET", `/api/documents/${a}`, undefined, me.token);
+    expect(await unread(me)).toBe(1);
+    expect((await library(me, "view=shared")).items.find((i) => i.slug === a)!.unread).toBe(false);
+
+    const r = await call("POST", "/api/library/read-all", undefined, me.token);
+    expect(r.data.updated).toBe(1);
+    expect(await unread(me)).toBe(0);
+    // The bell only counts sends and comments; a private share never rings it.
+    expect((await call("GET", "/api/sends/unread-count", undefined, me.token)).data.count).toBe(0);
+  });
+
+  it("the owner opening a shared paste doesn't read it for you; losing access drops the badge", async () => {
+    const me = await signup("lib-both");
+    const owner = await signup("lib-both-own");
+    const s = await paste(owner, { privacy: "private" });
+    await share(owner, s, me);
+    await call("GET", `/api/documents/${s}`, undefined, owner.token);
+    expect(await unread(me)).toBe(1);
+    // Losing access drops the badge.
+    expect((await call("DELETE", `/api/documents/${s}`, undefined, owner.token)).status).toBe(200);
+    expect(await unread(me)).toBe(0);
+  });
+
   it("opening a paste marks its sends read, but only for the person opening it", async () => {
     const me = await signup("lib-read");
     const bob = await signup("lib-bob");

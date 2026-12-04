@@ -11,7 +11,7 @@ import { SHEET_MAX_COLS, SHEET_MAX_ROWS, applyCellChanges, type CellChange } fro
 import { diffVersions, ensureBaseline, getRevision, listRevisions, previousRevision, recordRevision } from "../lib/revisions.js";
 import { addComment, commentPermissions, isAnswered, listComments } from "../lib/comments.js";
 import { recordActivity } from "../lib/focus.js";
-import { markSendsRead } from "../lib/library.js";
+import { markLibraryRead } from "../lib/library.js";
 import type { Variables, AuthUser, Document } from "../types/index.js";
 
 type Vars = Variables & { user: AuthUser | null };
@@ -102,7 +102,7 @@ app.get("/:slug", optionalAuth, async (c) => {
     // For the viewer's focus list. /latest (polled by open pages) deliberately doesn't do this.
     if (me) {
       await recordActivity(me.id, doc.id, "view");
-      await markSendsRead(me.id, doc.id); // opening a paste someone sent you reads it (Library)
+      await markLibraryRead(me.id, doc.id); // opening a paste someone sent or shared with you reads it (Library)
     }
   }
 
@@ -141,7 +141,7 @@ app.post("/:slug/seen", requireAuth, async (c) => {
   if (!doc) return c.json({ error: "Not found" }, 404);
   if (!(await canViewDoc(doc, me.id))) return c.json({ error: "Forbidden" }, 403);
   await recordActivity(me.id, doc.id, "view");
-  await markSendsRead(me.id, doc.id);
+  await markLibraryRead(me.id, doc.id);
   return c.json({ ok: true });
 });
 

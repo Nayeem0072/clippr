@@ -14,15 +14,17 @@ interface NavItem {
   exact?: boolean;
   /** A count shown after the label (a dot on the icon when the menu is collapsed). */
   badge?: number;
+  /** Where the link goes, when it isn't `to` (e.g. with a query string); `to` still decides when it's active. */
+  href?: string;
 }
 
-function NavLink({ to, label, icon, exact, badge }: NavItem) {
+function NavLink({ to, label, icon, exact, badge, href }: NavItem) {
   const { pathname } = useLocation();
   const active = exact ? pathname === to : pathname === to || pathname.startsWith(to + "/");
   const name = badge ? `${label}, ${badge} unread` : label;
   return (
     // title/aria-label keep icon-only links (collapsed menu) named and give them a tooltip.
-    <Link to={to} className={`nav-link ${active ? "active" : ""}`} title={name} aria-label={name}>
+    <Link to={href ?? to} className={`nav-link ${active ? "active" : ""}`} title={name} aria-label={name}>
       <span className="nav-icon-wrap">
         {icon}
         {!!badge && <span className="nav-dot" aria-hidden="true" />}
@@ -120,6 +122,9 @@ const CollapseIcon = ({ collapsed }: { collapsed: boolean }) => (
   </svg>
 );
 
+/** With unread sends or shares, the Library link opens Shared with me, where they sit at the top. */
+const libraryHref = (unread: number) => (unread > 0 ? "/library?view=shared" : "/library");
+
 export function Sidebar() {
   const { user, logoutAsync } = useAuth();
   const navigate = useNavigate();
@@ -159,7 +164,7 @@ export function Sidebar() {
         <NavLink to="/new" label="New Paste" icon={<PlusIcon />} exact />
         <NavLink to="/search" label="Search" icon={<SearchIcon />} />
         <NavLink to={`/${user?.handle}`} label="Activities" icon={<ActivityIcon />} />
-        <NavLink to="/library" label="Library" icon={<LibraryIcon />} badge={libraryUnread} />
+        <NavLink to="/library" href={libraryHref(libraryUnread)} label="Library" icon={<LibraryIcon />} badge={libraryUnread} />
         <NavLink to="/collections" label="Collections" icon={<FolderIcon />} />
         <NavLink to="/mux" label="Mux" icon={<MuxIcon />} />
       </nav>
@@ -313,7 +318,7 @@ export function MobileNav() {
           Activities
         </Link>
         <Link
-          to="/library"
+          to={libraryHref(unreadCount)}
           className={`mobile-nav-item ${active("/library") ? "active" : ""}`}
           aria-label={unreadCount > 0 ? `Library, ${unreadCount} unread` : undefined}
         >

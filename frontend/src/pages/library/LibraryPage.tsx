@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { libraryApi, type LibraryItem, type LibraryView } from "../../api/library";
+import { libraryApi, type LibraryItem } from "../../api/library";
 import { savedApi } from "../../api/saved";
 import { useAuth } from "../../hooks/useAuth";
 import { useToast } from "../../components/ui/Toast";
@@ -10,21 +10,19 @@ import { Input } from "../../components/ui/Input";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { PageLoader, Spinner } from "../../components/ui/Spinner";
 import { shortWhen } from "../../lib/utils";
-import { inLibraryTab, libraryHow, libraryTags, parseLibraryView } from "../../lib/library";
+import { inLibraryTab, libraryHow, libraryTags, parseLibraryView, type LibraryTab } from "../../lib/library";
 
 const PAGE = 30;
 
-const TABS: { id: LibraryView; label: string }[] = [
+const TABS: { id: LibraryTab; label: string }[] = [
   { id: "all", label: "All" },
-  { id: "unread", label: "Unread" },
   { id: "shared", label: "Shared with me" },
   { id: "saved", label: "Saved" },
 ];
 
-const HINTS: Record<LibraryView, string> = {
+const HINTS: Record<LibraryTab, string> = {
   all: "Your pastes, most recently changed first. Pastes you saved stay on top.",
-  unread: "Sent to you and not opened yet. Opening a paste marks it read.",
-  shared: "Pastes people sent you or shared privately with you.",
+  shared: "Pastes people sent you or shared privately with you. Unread ones come first; opening a paste marks it read.",
   saved: "Pastes you saved. They stay until you unsave them.",
 };
 
@@ -35,7 +33,7 @@ export default function LibraryPage() {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   const view = parseLibraryView(params.get("view"));
-  const setView = (v: LibraryView) =>
+  const setView = (v: LibraryTab) =>
     setParams((p) => {
       const next = new URLSearchParams(p);
       if (v === "all") next.delete("view");
@@ -99,7 +97,9 @@ export default function LibraryPage() {
       <div className="pastes-toolbar">
         <div role="tablist" aria-label="Which pastes" className="pastes-tabs">
           {TABS.map((t) => {
-            const count = counts?.[t.id];
+            // Shared shows how many are unread (as the accent badge) while there are any.
+            const unreadBadge = t.id === "shared" && !!counts?.unread;
+            const count = unreadBadge ? counts?.unread : counts?.[t.id];
             return (
               <button
                 key={t.id}
@@ -110,7 +110,14 @@ export default function LibraryPage() {
                 onClick={() => setView(t.id)}
               >
                 {t.label}
-                {!!count && <span className={`pastes-tab-count${t.id === "unread" ? " accent" : ""}`}>{count}</span>}
+                {!!count && (
+                  <span
+                    className={`pastes-tab-count${unreadBadge ? " accent" : ""}`}
+                    aria-label={unreadBadge ? `${count} unread` : undefined}
+                  >
+                    {count}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -215,9 +222,8 @@ function LibraryRow({ item, me, onChanged }: { item: LibraryItem; me?: string; o
   );
 }
 
-function Empty({ view, filtered }: { view: LibraryView; filtered: boolean }) {
+function Empty({ view, filtered }: { view: LibraryTab; filtered: boolean }) {
   if (filtered) return <EmptyState title="No results" description="Nothing here matches your filter." />;
-  if (view === "unread") return <EmptyState title="All caught up" description="Nothing sent to you is waiting to be read." />;
   if (view === "shared")
     return <EmptyState title="Nothing shared with you yet" description="When someone sends you a paste or shares a private one with you, it shows up here." />;
   if (view === "saved")

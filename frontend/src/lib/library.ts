@@ -1,9 +1,13 @@
 import type { LibraryItem, LibraryView } from "../api/library";
 
-export const LIBRARY_VIEWS: LibraryView[] = ["all", "unread", "shared", "saved"];
+/** The Library page's tabs. Unread sends sit at the top of Shared (the API's `unread` view isn't a tab). */
+export type LibraryTab = Exclude<LibraryView, "unread">;
+export const LIBRARY_TABS: LibraryTab[] = ["all", "shared", "saved"];
 
-export function parseLibraryView(v: string | null): LibraryView {
-  return LIBRARY_VIEWS.includes(v as LibraryView) ? (v as LibraryView) : "all";
+/** The tab in `?view=`; old `?view=unread` links open Shared, where unread pastes come first. */
+export function parseLibraryView(v: string | null): LibraryTab {
+  if (v === "unread") return "shared";
+  return LIBRARY_TABS.includes(v as LibraryTab) ? (v as LibraryTab) : "all";
 }
 
 /** Whether a row belongs on a tab (mirrors the server's `inView`). All = your pastes + saved ones. */
@@ -16,10 +20,11 @@ export function inLibraryTab(item: LibraryItem, view: LibraryView): boolean {
 
 export type LibraryTag = { label: string; accent: boolean };
 
-/** The labels on a row: how the paste got into your library. */
+/** The labels on a row: Unread (the accent badge), then how the paste got into your library. */
 export function libraryTags(item: LibraryItem): LibraryTag[] {
   const tags: LibraryTag[] = [];
-  if (item.sent) tags.push({ label: "Sent", accent: true });
+  if (item.unread) tags.push({ label: "Unread", accent: true });
+  if (item.sent) tags.push({ label: "Sent", accent: false });
   if (item.shared) tags.push({ label: "Shared privately", accent: false });
   if (item.saved_at !== null) tags.push({ label: "Saved", accent: false });
   return tags;
