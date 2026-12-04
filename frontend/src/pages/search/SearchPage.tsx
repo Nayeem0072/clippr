@@ -87,7 +87,7 @@ export default function SearchPage() {
           </svg>
           <input
             type="search"
-            placeholder="Search for code, configs, notes, diagrams…"
+            placeholder="Search for code, configs, notes, sheets, diagrams…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             className="pp-input"
@@ -105,7 +105,7 @@ export default function SearchPage() {
 
       <section className="search-results" aria-label="Search results" aria-busy={isFetching}>
         {!searching ? (
-          <p className="search-hint">Type at least 2 characters to search titles, code, diagram labels and to-dos.</p>
+          <p className="search-hint">Type at least 2 characters to search titles, code, diagram labels, sheet cells and to-dos.</p>
         ) : !data ? (
           <div className="search-hint"><Spinner /></div>
         ) : (

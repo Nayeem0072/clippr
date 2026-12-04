@@ -109,6 +109,19 @@ describe("paste history (REST)", () => {
     expect(d.data.diff.hunks[0].lines.map((l: Json) => `${l.type}:${l.text}`)).toEqual(["del:API", "add:Gateway"]);
   });
 
+  it("diffs sheets row by row", async () => {
+    const sheet = (qty: string) => JSON.stringify({ type: "clippr-sheet", version: 1, header: true, rows: [["Item", "Qty"], ["Bolts", qty]] });
+    const slug = await create(ann.token, { title: "S", language: "sheet", content: sheet("4") });
+    await age(slug);
+    await edit(ann.token, slug, { content: sheet("=2*3") });
+    const revs = (await history(slug, ann.token)).data.revisions;
+    const d = await call("GET", `/api/documents/${slug}/revisions/${revs[0].version}`, undefined, ann.token);
+    expect(d.data.diff.hunks[0].lines.filter((l: Json) => l.type !== "ctx").map((l: Json) => `${l.type}:${l.text}`)).toEqual([
+      "del:Bolts\t4",
+      "add:Bolts\t=2*3",
+    ]);
+  });
+
   it("keeps only the newest versions", async () => {
     const slug = await create(ann.token, { title: "Many", content: "0" });
     for (let i = 1; i <= MAX_REVISIONS + 3; i++) {

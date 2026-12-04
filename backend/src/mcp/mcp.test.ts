@@ -801,3 +801,65 @@ describe("REST search filters", () => {
     expect((await call("GET", `/api/search?q=${word}&mine=1`, undefined, bob.token)).data.total).toBe(0);
   });
 });
+
+describe("sheet tools", () => {
+  const getDoc = async (slug: string, token: string) => (await call("GET", `/api/documents/${slug}`, undefined, token)).data.doc;
+  const rows = (doc: Json) => JSON.parse(doc.content).rows as string[][];
+
+  it("write_sheet creates a private sheet and shows computed values", async () => {
+    const word = `tapir${uid()}`;
+    const r = await tool(alice.pat, "write_sheet", { title: "Budget", rows: [["Item", "Cost"], [`${word} rent`, 1200], ["Food", 300], ["Total", "=SUM(B2:B3)"]] });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain("| 4 | Total | 1500 |");
+    expect(r.text).toContain("B4: =SUM(B2:B3)");
+    const slug = slugFrom(r.text);
+    const doc = await getDoc(slug, alice.token);
+    expect(doc.language).toBe("sheet");
+    expect(doc.privacy).toBe("private");
+    expect(JSON.parse(doc.content).header).toBe(true);
+    expect((await tool(alice.pat, "search", { query: word })).text).toContain(slug);
+  });
+
+  it("read_paste shows a sheet as a table, or raw JSON", async () => {
+    const slug = slugFrom((await tool(alice.pat, "write_sheet", { title: "T", rows: [["a", "=1+1"]], header: false })).text);
+    const r = await tool(alice.pat, "read_paste", { slug });
+    expect(r.text).toContain("| 1 | a | 2 |");
+    expect(r.text).not.toContain("clippr-sheet");
+    expect((await tool(alice.pat, "read_paste", { slug, raw: true })).text).toContain('"type":"clippr-sheet"');
+  });
+
+  it("set_cells changes cells by name and grows the sheet", async () => {
+    const slug = slugFrom((await tool(alice.pat, "write_sheet", { title: "T", rows: [["a", "b"], ["1", "2"]] })).text);
+    const r = await tool(alice.pat, "set_cells", { slug, cells: [{ ref: "b2", value: 5 }, { ref: "C3", value: "=A2+B2" }, { ref: "A1", value: null }] });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain("Set 3 cells");
+    expect(rows(await getDoc(slug, alice.token))).toEqual([["", "b", ""], ["1", "5", ""], ["", "", "=A2+B2"]]);
+    expect(r.text).toContain("| 3 |  |  | 6 |");
+    expect((await tool(alice.pat, "set_cells", { slug, cells: [{ ref: "nope", value: 1 }] })).isError).toBe(true);
+    expect((await tool(alice.pat, "set_cells", { slug, cells: [{ ref: "BA1", value: 1 }] })).isError).toBe(true);
+  });
+
+  it("append_rows adds after the last row", async () => {
+    const slug = slugFrom((await tool(alice.pat, "write_sheet", { title: "Log", rows: [["When", "What"], ["Mon", "deploy"]] })).text);
+    const r = await tool(alice.pat, "append_rows", { slug, rows: [["Tue", "rollback"], ["Wed"]] });
+    expect(r.isError).toBe(false);
+    expect(rows(await getDoc(slug, alice.token))).toEqual([["When", "What"], ["Mon", "deploy"], ["Tue", "rollback"], ["Wed", ""]]);
+  });
+
+  it("write_sheet with a slug replaces the cells, with conflict detection", async () => {
+    const slug = slugFrom((await tool(alice.pat, "write_sheet", { title: "T", rows: [["a"]] })).text);
+    const doc = await getDoc(slug, alice.token);
+    expect((await tool(alice.pat, "write_sheet", { slug, title: "T2", rows: [["b"]], expected_updated_at: doc.updated_at - 1 })).isError).toBe(true);
+    const ok = await tool(alice.pat, "write_sheet", { slug, title: "T2", rows: [["b"]], expected_updated_at: doc.updated_at });
+    expect(ok.isError).toBe(false);
+    expect(rows(await getDoc(slug, alice.token))).toEqual([["b"]]);
+  });
+
+  it("refuses other kinds of paste and other people's sheets", async () => {
+    const code = slugFrom((await tool(alice.pat, "publish_paste", { title: "c", content: "x", privacy: "private" })).text);
+    expect((await tool(alice.pat, "set_cells", { slug: code, cells: [{ ref: "A1", value: 1 }] })).text).toContain("isn't a sheet");
+    expect((await tool(alice.pat, "write_sheet", { slug: code, title: "c", rows: [["a"]] })).text).toContain("isn't a sheet");
+    const pub = slugFrom((await tool(alice.pat, "write_sheet", { title: "P", rows: [["a"]], privacy: "public" })).text);
+    expect((await tool(bob.pat, "set_cells", { slug: pub, cells: [{ ref: "A1", value: 1 }] })).text).toContain("can't change this sheet");
+  });
+});

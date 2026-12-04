@@ -12,10 +12,11 @@ import { setDefaultLanguage, setDefaultPrivacy, setDefaultGroupId } from "../../
 import type { Group } from "../../api/groups";
 import { LazyDiagramCanvas, type DiagramCanvasHandle } from "../diagram";
 import { ChecklistEditor } from "../checklist/ChecklistEditor";
+import { SheetEditor } from "../sheet/SheetEditor";
 import { MarkdownEditor } from "../markdown/MarkdownEditor";
 import { CollectionSelect } from "../collection/CollectionSelect";
 
-export type EditorMode = "code" | "markdown" | "checklist" | "diagram";
+export type EditorMode = "code" | "markdown" | "checklist" | "sheet" | "diagram";
 
 interface DocEditorProps {
   title: string;
@@ -27,12 +28,15 @@ interface DocEditorProps {
   showSetDefault?: boolean;
   onSetDefault?: () => void;
   onChange: (field: string, value: string | number | null) => void;
-  /** "markdown" / "checklist" / "diagram" swap the code editor and language picker for a Markdown editor / to-do list / canvas. */
+  /** "markdown" / "checklist" / "sheet" / "diagram" swap the code editor and language picker for a Markdown editor / to-do list / spreadsheet / canvas. */
   mode?: EditorMode;
   markdown?: string;
   onMarkdownChange?: (content: string) => void;
   checklist?: string;
   onChecklistChange?: (content: string) => void;
+  /** Sheet mode: read on mount only. */
+  sheet?: string;
+  onSheetChange?: (content: string) => void;
   diagram?: string | null;
   onDiagramChange?: (json: string) => void;
   diagramRef?: Ref<DiagramCanvasHandle>;
@@ -66,12 +70,13 @@ const ChevronIcon = () => (
 export function DocEditor({
   title, content, language, privacy, groupId, userGroups, showSetDefault, onSetDefault, onChange,
   mode = "code", diagram = null, onDiagramChange, diagramRef,
-  checklist = "", onChecklistChange, markdown = "", onMarkdownChange,
+  checklist = "", onChecklistChange, sheet = "", onSheetChange, markdown = "", onMarkdownChange,
   collectionId, onCollectionChange, canChangePrivacy = true,
 }: DocEditorProps) {
   const isDiagram = mode === "diagram";
   const isChecklist = mode === "checklist";
   const isMarkdown = mode === "markdown";
+  const isSheet = mode === "sheet";
   const isMobile = useIsMobile();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [defaultSaved, setDefaultSaved] = useState(false);
@@ -179,7 +184,7 @@ export function DocEditor({
     <div className="doc-editor">
       <input
         className="doc-editor-title"
-        placeholder={isDiagram ? "Untitled diagram" : isChecklist ? "Untitled checklist" : isMarkdown ? "Untitled document" : "Untitled paste"}
+        placeholder={isDiagram ? "Untitled diagram" : isChecklist ? "Untitled checklist" : isSheet ? "Untitled sheet" : isMarkdown ? "Untitled document" : "Untitled paste"}
         value={title}
         onChange={(e) => onChange("title", e.target.value)}
         aria-label="Title"
@@ -225,6 +230,8 @@ export function DocEditor({
           />
         ) : isChecklist ? (
           <ChecklistEditor value={checklist} onChange={(v) => onChecklistChange?.(v)} />
+        ) : isSheet ? (
+          <SheetEditor value={sheet} onChange={(v) => onSheetChange?.(v)} />
         ) : isMarkdown ? (
           <MarkdownEditor value={markdown} onChange={(v) => onMarkdownChange?.(v)} />
         ) : (

@@ -6,7 +6,8 @@ import { shareDoc } from "../lib/sharing.js";
 import { canCheckDoc, canEditDoc, canViewDoc } from "../lib/docAccess.js";
 import { canFileInCollection, canViewCollection, getCollection } from "../lib/collections.js";
 import { isChecklist, parseChecklist, serializeChecklist } from "../lib/checklist.js";
-import { NEXT_VERSION, createDocument, publicDoc, updateDocument } from "../lib/documentWrites.js";
+import { NEXT_VERSION, changeSheet, createDocument, publicDoc, updateDocument } from "../lib/documentWrites.js";
+import { SHEET_MAX_COLS, SHEET_MAX_ROWS, applyCellChanges, type CellChange } from "../lib/sheet.js";
 import { diffVersions, ensureBaseline, getRevision, listRevisions, previousRevision, recordRevision } from "../lib/revisions.js";
 import { addComment, commentPermissions, isAnswered, listComments } from "../lib/comments.js";
 import { recordActivity } from "../lib/focus.js";
@@ -216,6 +217,41 @@ app.post("/:slug/check", requireAuth, async (c) => {
 
   const updated = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(slug);
   return c.json({ doc: { ...publicDoc(updated!), can_check: true } });
+});
+
+// POST /api/documents/:slug/cells — change sheet cells without editing the whole paste.
+// Body: { changes: [{ row, col, value, prev }] } (0-based). `prev` is what the client last saw in
+// that cell: if the cell holds something else now, someone changed it meanwhile → 409 with the
+// latest doc, so a stale tab can't overwrite a teammate. Writing past the edge grows the sheet.
+app.post("/:slug/cells", requireAuth, async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const raw = body?.changes;
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 5000) {
+    return c.json({ error: "changes must be a non-empty list" }, 400);
+  }
+  const changes: (CellChange & { prev: string })[] = [];
+  for (const ch of raw) {
+    const { row, col, value, prev } = ch ?? {};
+    if (
+      !Number.isInteger(row) || row < 0 || row >= SHEET_MAX_ROWS ||
+      !Number.isInteger(col) || col < 0 || col >= SHEET_MAX_COLS ||
+      typeof value !== "string" || typeof prev !== "string"
+    ) {
+      return c.json({ error: "Each change needs row, col, value and prev" }, 400);
+    }
+    changes.push({ row, col, value, prev });
+  }
+
+  const r = await changeSheet(c.var.user!, c.req.param("slug"), (sheet) => {
+    for (const ch of changes) {
+      if ((sheet.rows[ch.row]?.[ch.col] ?? "") !== ch.prev) {
+        return { ok: false, status: 409, error: "This sheet was changed elsewhere" };
+      }
+    }
+    return { ok: true, sheet: { ...sheet, rows: applyCellChanges(sheet.rows, changes) } };
+  });
+  if (!r.ok) return c.json(r.doc ? { error: r.error, doc: publicDoc(r.doc) } : { error: r.error }, r.status);
+  return c.json({ doc: publicDoc(r.doc) });
 });
 
 // GET /api/documents/:slug/revisions — version history, newest first (anyone who can view it).

@@ -40,7 +40,8 @@ Other pastes:
 - publish_paste creates a PUBLIC paste by default: only publish when the user asks, and give them the link.
 - update_paste edits a paste the user may edit; pass expected_updated_at from read_paste.
 - paste_history and diff_paste show how a paste changed over time (e.g. "what changed since Monday?" → diff_paste with since); restore_paste_version undoes changes, only when the user asks.
-- Checklists (language "checklist") are the user's to-do lists. When you finish a task that is on one the user pointed you to, tick it with check_items; add follow-up tasks with add_checklist_items. Don't rewrite a checklist with update_paste just to tick items.`;
+- Checklists (language "checklist") are the user's to-do lists. When you finish a task that is on one the user pointed you to, tick it with check_items; add follow-up tasks with add_checklist_items. Don't rewrite a checklist with update_paste just to tick items.
+- Sheets (language "sheet") are small spreadsheets. Make one with write_sheet when the user wants a table they can keep editing (budgets, comparisons, trackers); change cells with set_cells and add rows with append_rows rather than rewriting it. read_paste shows a sheet as a table with column letters and row numbers.`;
 
 /** The fixed instructions, plus anything waiting for this user right now (open @claude requests). */
 async function instructionsFor(user: AuthUser): Promise<string> {

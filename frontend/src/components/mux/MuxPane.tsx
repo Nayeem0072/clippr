@@ -18,6 +18,9 @@ import { buildDiagramPayload } from "../../lib/diagramExport";
 import { isChecklistDoc } from "../../lib/checklist";
 import { ChecklistEditor } from "../checklist/ChecklistEditor";
 import { ChecklistView } from "../checklist/ChecklistView";
+import { isSheetDoc } from "../../lib/sheet";
+import { SheetEditor } from "../sheet/SheetEditor";
+import { SheetView } from "../sheet/SheetView";
 import { PaneMenu } from "./PaneMenu";
 import { seenDue } from "../../lib/focus";
 
@@ -59,6 +62,7 @@ export function MuxPane({ paneId, slug, focused, onFocus, onSplit, canSplit, onC
   const doc = data?.doc;
   const isDiagram = isDiagramDoc(doc?.language);
   const isChecklist = isChecklistDoc(doc?.language);
+  const isSheet = isSheetDoc(doc?.language);
   const diagramRef = useRef<DiagramCanvasHandle>(null);
   const isOwner = !!doc && !!user && doc.owner_id === user.id;
   const canEdit = !!doc && !!user && !!doc.can_edit;
@@ -297,7 +301,12 @@ export function MuxPane({ paneId, slug, focused, onFocus, onSplit, canSplit, onC
             <ChecklistEditor key={`edit-${base?.updated_at}`} value={base?.content ?? doc.content} onChange={setDraft} />
           </div>
         )}
-        {doc && editing && !isDiagram && !isChecklist && (
+        {doc && editing && isSheet && (
+          <div className="mux-sheet">
+            <SheetEditor key={`edit-${base?.updated_at}`} value={base?.content ?? doc.content} onChange={setDraft} maxHeight="none" />
+          </div>
+        )}
+        {doc && editing && !isDiagram && !isChecklist && !isSheet && (
           <CodeEditor value={draft ?? ""} onChange={setDraft} language={doc.language} minHeight="100%" />
         )}
         {doc && !editing && isDiagram && (
@@ -306,7 +315,12 @@ export function MuxPane({ paneId, slug, focused, onFocus, onSplit, canSplit, onC
         {doc && !editing && isChecklist && (
           <ChecklistView slug={doc.slug} content={doc.content} canCheck={!!doc.can_check} />
         )}
-        {doc && !editing && !isDiagram && !isChecklist && (
+        {doc && !editing && isSheet && (
+          <div className="mux-sheet">
+            <SheetView slug={doc.slug} content={doc.content} canEdit={canEdit} maxHeight="none" />
+          </div>
+        )}
+        {doc && !editing && !isDiagram && !isChecklist && !isSheet && (
           <DocViewer html={doc.highlighted_html ?? ""} language={doc.language} content={doc.content} />
         )}
       </div>

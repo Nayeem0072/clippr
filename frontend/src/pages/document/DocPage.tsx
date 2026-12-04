@@ -18,6 +18,9 @@ import { downloadDiagramPng, downloadDiagramSvg } from "../../lib/diagramExport"
 import { isChecklistDoc } from "../../lib/checklist";
 import { isMarkdownDoc } from "../../lib/markdown";
 import { ChecklistView } from "../../components/checklist/ChecklistView";
+import { SheetView } from "../../components/sheet/SheetView";
+import { isSheetDoc, sheetCsv, sheetTsv } from "../../lib/sheet";
+import { saveBlob } from "../../lib/saveFile";
 import { useTheme } from "../../hooks/useTheme";
 import { FolderIcon, MoveToCollectionModal } from "../../components/collection";
 import { copyText } from "../../lib/clipboard";
@@ -129,7 +132,8 @@ const [sendOpen, setSendOpen] = useState(false);
 
   const copyContent = async () => {
     try {
-      await copyText(doc?.content ?? "");
+      // Sheets copy as cells (tab-separated values), which paste straight into a spreadsheet.
+      await copyText(doc && isSheetDoc(doc.language) ? sheetTsv(doc.content) : doc?.content ?? "");
     } catch {
       toast("Couldn't copy to the clipboard", "error");
       return;
@@ -140,6 +144,15 @@ const [sendOpen, setSendOpen] = useState(false);
 
   const isDiagram = isDiagramDoc(doc.language);
   const isChecklist = isChecklistDoc(doc.language);
+  const isSheet = isSheetDoc(doc.language);
+
+  const downloadCsv = async () => {
+    try {
+      await saveBlob(new Blob([sheetCsv(doc.content)], { type: "text/csv;charset=utf-8" }), `${doc.title || doc.slug}.csv`);
+    } catch {
+      toast("Couldn't download this sheet", "error");
+    }
+  };
 
   const exportDiagram = async (kind: "png" | "svg") => {
     setExporting(kind);
@@ -228,6 +241,12 @@ const [sendOpen, setSendOpen] = useState(false);
         </Button>
         )}
 
+        {isSheet && (
+          <Button variant="ghost" size="sm" onClick={downloadCsv}>
+            {downloadIcon} Download CSV
+          </Button>
+        )}
+
         {user && doc.privacy !== "private" && (
           <Button variant="ghost" size="sm" onClick={() => setSendOpen(true)}>
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
@@ -291,11 +310,15 @@ const [sendOpen, setSendOpen] = useState(false);
             <div style={{ width: 10, height: 10, borderRadius: "50%", background: "var(--color-border)" }} />
             <div style={{ width: 10, height: 10, borderRadius: "50%", background: "var(--color-border)" }} />
           </div>
-          <span style={{ fontSize: 11, fontFamily: "monospace", color: "var(--color-ink-3)" }}>{doc.title}.{isDiagram ? "excalidraw" : isChecklist ? "todo" : isMarkdownDoc(doc.language) ? "md" : doc.language}</span>
+          <span style={{ fontSize: 11, fontFamily: "monospace", color: "var(--color-ink-3)" }}>{doc.title}.{isDiagram ? "excalidraw" : isChecklist ? "todo" : isSheet ? "csv" : isMarkdownDoc(doc.language) ? "md" : doc.language}</span>
         </div>
 
         {isDiagram ? (
           <LazyDiagramCanvas key={doc.updated_at} value={doc.content} editable={false} height="var(--diagram-view-h)" />
+        ) : isSheet ? (
+          <div style={{ background: "var(--color-paste-bg)" }}>
+            <SheetView slug={doc.slug} content={doc.content} canEdit={!!doc.can_edit} />
+          </div>
         ) : isChecklist ? (
           <div style={{ background: "var(--color-paste-bg)" }}>
             <ChecklistView slug={doc.slug} content={doc.content} canCheck={!!doc.can_check} />
@@ -317,6 +340,7 @@ const [sendOpen, setSendOpen] = useState(false);
         slug={doc.slug}
         updatedAt={doc.updated_at}
         isDiagram={isDiagram}
+        isSheet={isSheet}
       />
 
       {/* Send modal */}

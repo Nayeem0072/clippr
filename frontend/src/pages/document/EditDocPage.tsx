@@ -10,6 +10,7 @@ import { isDiagramDoc, isDiagramEmpty, type DiagramCanvasHandle } from "../../co
 import { buildDiagramPayload } from "../../lib/diagramExport";
 import { isChecklistDoc, isChecklistEmpty } from "../../lib/checklist";
 import { isMarkdownDoc } from "../../lib/markdown";
+import { isSheetDoc, isSheetEmpty } from "../../lib/sheet";
 import { Button } from "../../components/ui/Button";
 import { PageLoader } from "../../components/ui/Spinner";
 import { useToast } from "../../components/ui/Toast";
@@ -46,6 +47,7 @@ export default function EditDocPage() {
   const isDiagram = isDiagramDoc(data?.doc.language);
   const isChecklist = isChecklistDoc(data?.doc.language);
   const isMarkdown = isMarkdownDoc(data?.doc.language);
+  const isSheet = isSheetDoc(data?.doc.language);
   // Group members may edit a group paste's title and content; privacy stays with the owner.
   const isOwner = !!data && data.doc.owner_id === user?.id;
   const diagramRef = useRef<DiagramCanvasHandle>(null);
@@ -91,6 +93,10 @@ export default function EditDocPage() {
         if (isChecklistEmpty(form.content)) throw new Error("A checklist needs at least one item");
         return docsApi.update(slug!, { ...common, content: form.content });
       }
+      if (isSheet) {
+        if (isSheetEmpty(form.content)) throw new Error("A sheet can't be empty");
+        return docsApi.update(slug!, { ...common, content: form.content });
+      }
       return docsApi.update(slug!, { ...common, content: form.content, language: form.language });
     },
     onSuccess: () => {
@@ -128,7 +134,7 @@ export default function EditDocPage() {
   return (
     <div>
       <StickyEditorHeader
-        title={isDiagram ? "Edit diagram" : isChecklist ? "Edit checklist" : isMarkdown ? "Edit Markdown" : "Edit paste"}
+        title={isDiagram ? "Edit diagram" : isChecklist ? "Edit checklist" : isSheet ? "Edit sheet" : isMarkdown ? "Edit Markdown" : "Edit paste"}
         subtitle={otherEditors.length > 0 ? <EditorsBadge editors={otherEditors} also /> : undefined}
       >
         <Button variant="ghost" onClick={() => navigate(`/docs/${slug}`)}>Cancel</Button>
@@ -144,11 +150,13 @@ export default function EditDocPage() {
           groupId={form.groupId}
           userGroups={groupsData?.groups ?? []}
           onChange={(f, v) => setForm((prev) => ({ ...prev, [f]: v }))}
-          mode={isDiagram ? "diagram" : isChecklist ? "checklist" : isMarkdown ? "markdown" : "code"}
+          mode={isDiagram ? "diagram" : isChecklist ? "checklist" : isSheet ? "sheet" : isMarkdown ? "markdown" : "code"}
           markdown={isMarkdown ? form.content : ""}
           onMarkdownChange={(v) => setForm((prev) => ({ ...prev, content: v }))}
           checklist={isChecklist ? data.doc.content : ""}
           onChecklistChange={(v) => setForm((prev) => ({ ...prev, content: v }))}
+          sheet={isSheet ? data.doc.content : ""}
+          onSheetChange={(v) => setForm((prev) => ({ ...prev, content: v }))}
           diagram={isDiagram ? data.doc.content : null}
           diagramRef={diagramRef}
           canChangePrivacy={isOwner}

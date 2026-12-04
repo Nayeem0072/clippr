@@ -7,7 +7,11 @@ import {
   listVisibleCollections,
   type VisibleCollection,
 } from "../lib/collections.js";
-import { changeChecklist, createDocument, updateDocument, type ChecklistChange } from "../lib/documentWrites.js";
+import { changeChecklist, changeSheet, createDocument, setCells, updateDocument, type ChecklistChange, type SheetChange } from "../lib/documentWrites.js";
+import {
+  SHEET_LANGUAGE, SHEET_MAX_COLS, SHEET_MAX_ROWS, applyCellChanges, isSheet, normalizeRows, parseRef, parseSheet,
+  renderSheet, serializeSheet, sheetFormulas, type CellChange, type Sheet,
+} from "../lib/sheet.js";
 import { checklistProgress, findChecklistItem, isChecklist, parseChecklist, renderChecklist } from "../lib/checklist.js";
 import { searchDocs } from "../lib/searchDocs.js";
 import { ensureInbox, listInbox, markInboxDone } from "../lib/inbox.js";
@@ -300,7 +304,7 @@ export const TOOLS: Tool[] = [
         query: { type: "string", description: "Words to look for (prefix-matched, stemmed)." },
         collection: { type: ["string", "number"], description: "Collection name or id to search in." },
         mine: { type: "boolean", description: "Only the user's own pastes." },
-        language: { type: "string", description: "e.g. markdown, typescript, checklist, diagram." },
+        language: { type: "string", description: "e.g. markdown, typescript, checklist, diagram, sheet." },
         limit: { type: "number", description: "1–50, default 10." },
         page: { type: "number", description: "Page number, default 1." },
       },
@@ -337,7 +341,7 @@ export const TOOLS: Tool[] = [
       type: "object",
       properties: {
         slug: { type: "string", description: "Paste slug or URL." },
-        raw: { type: "boolean", description: "Diagrams only: return the full Excalidraw JSON instead of a summary of its labels." },
+        raw: { type: "boolean", description: "Diagrams and sheets only: return the stored JSON instead of a summary (diagram labels) or table (sheet values)." },
       },
       required: ["slug"],
       additionalProperties: false,
@@ -357,6 +361,10 @@ export const TOOLS: Tool[] = [
         `Updated: ${date(doc.updated_at)} (updated_at=${doc.updated_at}) · Can edit: ${(await canEditDoc(doc, user.id)) ? "yes" : "no"}`,
         ...(isChecklist(doc.language) ? [`Checklist: ${checklistProgress(parseChecklist(doc.content) ?? [])} (tick items with check_items)`] : []),
       ].join("\n");
+      if (isSheet(doc.language) && args.raw !== true) {
+        const sheet = parseSheet(doc.content);
+        if (sheet) return text(`${header}\n\n---\n\n${sheetSummary(sheet)}`);
+      }
       if (isDiagram(doc.language) && args.raw !== true) {
         let elements: unknown[] = [];
         try { elements = JSON.parse(doc.content)?.elements ?? []; } catch { /* stored diagrams are validated JSON */ }
@@ -450,7 +458,7 @@ export const TOOLS: Tool[] = [
     name: "publish_paste",
     title: "Publish a paste",
     description:
-      "Create a new paste in clippr and return its link. Public by default — only do this when the user asks to publish or share something. Use privacy \"private\" for a private paste or \"group\" (with group) to share with a group. Markdown by default; pass a language (e.g. typescript, python, json) for code, or \"checklist\" for a to-do list (one \"- [ ] item\" line per item).",
+      "Create a new paste in clippr and return its link. Public by default — only do this when the user asks to publish or share something. Use privacy \"private\" for a private paste or \"group\" (with group) to share with a group. Markdown by default; pass a language (e.g. typescript, python, json) for code, or \"checklist\" for a to-do list (one \"- [ ] item\" line per item). For a spreadsheet use write_sheet.",
     inputSchema: {
       type: "object",
       properties: {
@@ -594,6 +602,142 @@ export const TOOLS: Tool[] = [
       return text(
         `Added ${added.length} item${added.length === 1 ? "" : "s"} to "${r.doc.title}" (${checklistProgress(r.items)}): ${pasteUrl(r.doc.slug)}\n\n${renderChecklist(r.items)}`
       );
+    },
+  },
+  {
+    name: "write_sheet",
+    title: "Write a sheet",
+    description:
+      "Create a sheet paste: a spreadsheet the user can edit in clippr like a small Google Sheet (a table of numbers, a budget, a comparison, a tracker). " +
+      "Pass rows as lists of cells. A cell starting with \"=\" is a formula: cell refs like B2, ranges like B2:B9 inside functions, + - * / ^, & to join text, " +
+      "and SUM AVERAGE MIN MAX COUNT ROUND ABS. Private by default. To replace every cell of an existing sheet, pass its slug; to change a few cells use set_cells, to add rows use append_rows.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string" },
+        rows: {
+          type: "array",
+          items: { type: "array", items: { type: ["string", "number", "null"] } },
+          description: "Rows of cells, top to bottom, e.g. [[\"Item\", \"Cost\"], [\"Rent\", 1200], [\"Total\", \"=SUM(B2:B2)\"]].",
+        },
+        header: { type: "boolean", description: "Show the first row as a header row (default true)." },
+        privacy: { type: "string", enum: ["private", "public", "group"], description: "New sheets only. Default \"private\"." },
+        group: { type: ["string", "number"], description: "Group slug, name or id, when privacy is \"group\"." },
+        collection: { type: ["string", "number"], description: "New sheets only: collection (name or id) to file it in." },
+        slug: { type: "string", description: "Replace this existing sheet's cells instead of creating one." },
+        expected_updated_at: { type: "number", description: "With slug: the updated_at you last saw, so someone else's edits aren't overwritten." },
+      },
+      required: ["title", "rows"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    async run(user, args) {
+      const title = str(args, "title", { required: true })!.trim();
+      const rows = normalizeRows(args.rows);
+      if (!rows) fail("rows must be a list of rows, each a list of text or number cells");
+      const content = serializeSheet({ header: args.header !== false, rows: rows! });
+
+      if (args.slug !== undefined && args.slug !== null && args.slug !== "") {
+        const slug = slugOf(args);
+        const doc = await loadDoc(slug);
+        if (!(await canViewDoc(doc, user.id))) fail(`Paste ${slug} not found`);
+        if (!isSheet(doc.language)) fail(`"${doc.title}" isn't a sheet (it's ${doc.language}).`);
+        const r = await updateDocument(user, slug, { title, content, expected_updated_at: num(args, "expected_updated_at") });
+        if (!r.ok) {
+          if (r.status === 409) fail("This sheet was changed since you last saw it. Call read_paste again, or use set_cells to change just some cells.");
+          if (r.status === 403) fail("You can't edit this sheet.");
+          fail(r.error);
+        }
+        const { doc: updated } = r as Extract<typeof r, { ok: true }>;
+        return text(`Rewrote "${updated.title}" (updated_at=${updated.updated_at}): ${pasteUrl(updated.slug)}\n\n${sheetSummary(parseSheet(updated.content)!)}`);
+      }
+
+      const privacy = str(args, "privacy") ?? "private";
+      const groupId = privacy === "group" ? (await resolveGroup(user, args.group)).id : null;
+      const collection = args.collection !== undefined && args.collection !== null ? await resolveCollection(user, args.collection) : null;
+      const r = await createDocument(user, {
+        title,
+        content,
+        language: SHEET_LANGUAGE,
+        privacy,
+        group_id: groupId,
+        collection_id: collection?.id ?? null,
+      });
+      if (!r.ok) fail(r.error);
+      const { doc } = r as Extract<typeof r, { ok: true }>;
+      return text(`Created sheet "${doc.title}" (${doc.privacy}, updated_at=${doc.updated_at}): ${pasteUrl(doc.slug)}\n\n${sheetSummary(parseSheet(doc.content)!)}`);
+    },
+  },
+  {
+    name: "set_cells",
+    title: "Set sheet cells",
+    description:
+      "Change some cells of a sheet paste without rewriting it. Name cells like a spreadsheet (A1 = top-left; read_paste shows the letters and numbers). " +
+      "A value starting with \"=\" is a formula; \"\" clears the cell. Cells past the edge grow the sheet. Works on the latest version, so other people's edits aren't lost. Returns the updated table.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        slug: { type: "string", description: "Sheet slug or URL." },
+        cells: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              ref: { type: "string", description: "Cell name, e.g. \"B3\"." },
+              value: { type: ["string", "number", "null"] },
+            },
+            required: ["ref", "value"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["slug", "cells"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    async run(user, args) {
+      const raw = args.cells;
+      if (!Array.isArray(raw) || raw.length === 0) fail("cells must be a non-empty array");
+      const changes: CellChange[] = (raw as any[]).map((c) => {
+        const ref = typeof c?.ref === "string" ? parseRef(c.ref) : null;
+        if (!ref) return fail(`"${c?.ref}" isn't a cell name like B3`);
+        if (ref.row >= SHEET_MAX_ROWS || ref.col >= SHEET_MAX_COLS) fail(`${c.ref} is outside the sheet's limits (${SHEET_MAX_ROWS} rows, ${SHEET_MAX_COLS} columns)`);
+        const v = c.value;
+        if (v !== null && typeof v !== "string" && typeof v !== "number") fail("Each value must be text, a number or null");
+        return { row: ref.row, col: ref.col, value: v === null ? "" : String(v) };
+      });
+      const r = await sheetWrite(user, slugOf(args), setCells(changes));
+      return text(`Set ${changes.length} cell${changes.length === 1 ? "" : "s"} in "${r.doc.title}" (updated_at=${r.doc.updated_at}): ${pasteUrl(r.doc.slug)}\n\n${sheetSummary(r.sheet)}`);
+    },
+  },
+  {
+    name: "append_rows",
+    title: "Add sheet rows",
+    description: "Add rows to the end of a sheet paste (after its last non-empty row), e.g. new entries in a tracker or log. Returns the updated table.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        slug: { type: "string", description: "Sheet slug or URL." },
+        rows: { type: "array", items: { type: "array", items: { type: ["string", "number", "null"] } } },
+      },
+      required: ["slug", "rows"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    async run(user, args) {
+      if (!Array.isArray(args.rows) || args.rows.length === 0) fail("rows must be a non-empty list");
+      const newRows: string[][] = (args.rows as unknown[]).map((row) =>
+        Array.isArray(row)
+          ? row.map((v) => (v === null || v === undefined ? "" : typeof v === "string" || typeof v === "number" ? String(v) : fail("Cells must be text, numbers or null")))
+          : fail("rows must be lists of cells")
+      );
+      const r = await sheetWrite(user, slugOf(args), (sheet) => {
+        const empty = sheet.rows.length === 1 && sheet.rows[0].every((v) => v === "");
+        const start = empty ? 0 : sheet.rows.length;
+        const changes = newRows.flatMap((row, i) => row.map((value, col) => ({ row: start + i, col, value })));
+        return { ok: true, sheet: { ...sheet, rows: applyCellChanges(sheet.rows, changes) } };
+      });
+      return text(`Added ${newRows.length} row${newRows.length === 1 ? "" : "s"} to "${r.doc.title}" (updated_at=${r.doc.updated_at}): ${pasteUrl(r.doc.slug)}\n\n${sheetSummary(r.sheet)}`);
     },
   },
   {
@@ -820,6 +964,8 @@ export const TOOLS: Tool[] = [
       const shown = items.slice(0, limit).map((d, i) => {
         const body = isDiagram(d.language)
           ? `(a diagram; read_paste ${d.slug} to see it)`
+          : isSheet(d.language)
+            ? `(a sheet; read_paste ${d.slug} to see it)`
           : d.content.length > MAX
             ? `${d.content.slice(0, MAX)}\n…(truncated; read_paste ${d.slug} for the rest)`
             : d.content;
@@ -1244,6 +1390,28 @@ function quote(body: string, indent = "  "): string {
   const MAX = 1500;
   const b = body.length > MAX ? `${body.slice(0, MAX)}…` : body;
   return b.split("\n").join(`\n${indent}`);
+}
+
+/** A sheet for Claude: the computed table, then its formulas. */
+function sheetSummary(sheet: Sheet): string {
+  const formulas = sheetFormulas(sheet);
+  const size = `${sheet.rows.length} row${sheet.rows.length === 1 ? "" : "s"} × ${sheet.rows[0]?.length ?? 0} column${sheet.rows[0]?.length === 1 ? "" : "s"}`;
+  return (
+    `Sheet, ${size}${sheet.header ? ", first row is the header" : ""} (computed values; pass raw: true to read_paste for the JSON):\n\n${renderSheet(sheet)}` +
+    (formulas.length ? `\n\nFormulas:\n${formulas.slice(0, 100).map((f) => `- ${f}`).join("\n")}${formulas.length > 100 ? `\n…and ${formulas.length - 100} more` : ""}` : "")
+  );
+}
+
+async function sheetWrite(user: AuthUser, slug: string, change: SheetChange) {
+  const doc = await loadDoc(slug);
+  if (!(await canViewDoc(doc, user.id))) fail(`Paste ${slug} not found`);
+  const r = await changeSheet(user, slug, change);
+  if (!r.ok) {
+    if (r.status === 403) fail("You can't change this sheet.");
+    if (r.status === 400 && r.error === "This paste isn't a sheet") fail(`"${doc.title}" isn't a sheet (it's ${doc.language}).`);
+    fail(r.error);
+  }
+  return r as Extract<typeof r, { ok: true }>;
 }
 
 async function checklistWrite(user: AuthUser, slug: string, change: ChecklistChange) {

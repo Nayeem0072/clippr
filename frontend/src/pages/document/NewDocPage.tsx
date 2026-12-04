@@ -12,6 +12,7 @@ import { DIAGRAM_LANGUAGE, isDiagramEmpty, type DiagramCanvasHandle } from "../.
 import { buildDiagramPayload } from "../../lib/diagramExport";
 import { CHECKLIST_LANGUAGE, isChecklistEmpty } from "../../lib/checklist";
 import { MARKDOWN_LANGUAGE, isMarkdownDoc } from "../../lib/markdown";
+import { EMPTY_SHEET, SHEET_LANGUAGE, isSheetEmpty } from "../../lib/sheet";
 import { Button } from "../../components/ui/Button";
 import { useToast } from "../../components/ui/Toast";
 import { useAuth } from "../../hooks/useAuth";
@@ -34,16 +35,19 @@ export default function NewDocPage() {
   });
   const [collectionId, setCollectionId] = useState<number | null>(null);
 
-  // Text, Markdown, checklist and diagram drafts are kept separately, so switching modes never loses any.
+  // Text, Markdown, checklist, sheet and diagram drafts are kept separately, so switching modes never loses any.
   const [mode, setMode] = useState<EditorMode>(isMarkdownDoc(savedLanguage) ? "markdown" : "code");
   const [markdown, setMarkdown] = useState("");
   const [diagram, setDiagram] = useState<string | null>(null);
   const diagramRef = useRef<DiagramCanvasHandle>(null);
   const [checklist, setChecklist] = useState("");
+  const [sheet, setSheet] = useState(EMPTY_SHEET);
 
   const canSave =
     mode === "diagram" ? !isDiagramEmpty(diagram) : mode === "checklist"
         ? !isChecklistEmpty(checklist)
+        : mode === "sheet"
+          ? !isSheetEmpty(sheet)
         : mode === "markdown"
           ? !!markdown.trim()
           : !!form.content.trim();
@@ -69,6 +73,10 @@ export default function NewDocPage() {
       if (mode === "checklist") {
         if (isChecklistEmpty(checklist)) throw new Error("Add an item first");
         return docsApi.create({ ...common, language: CHECKLIST_LANGUAGE, content: checklist });
+      }
+      if (mode === "sheet") {
+        if (isSheetEmpty(sheet)) throw new Error("Type something in a cell first");
+        return docsApi.create({ ...common, language: SHEET_LANGUAGE, content: sheet });
       }
       if (mode === "markdown") {
         if (!markdown.trim()) throw new Error("Write something first");
@@ -134,6 +142,8 @@ export default function NewDocPage() {
           diagramRef={diagramRef}
           checklist={checklist}
           onChecklistChange={setChecklist}
+          sheet={sheet}
+          onSheetChange={setSheet}
           markdown={markdown}
           onMarkdownChange={setMarkdown}
           collectionId={collectionId}

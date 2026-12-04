@@ -1,5 +1,6 @@
 import { db } from "../db/client.js";
 import { diagramText, isDiagram } from "./diagram.js";
+import { isSheet, parseSheet, sheetDiffText } from "./sheet.js";
 import { diffText, type DiffResult } from "./diff.js";
 import type { Document } from "../types/index.js";
 
@@ -124,8 +125,15 @@ export async function revisionAt(documentId: number, ts: number): Promise<Revisi
   );
 }
 
-/** What's compared: diagrams by their label text (the JSON scene isn't readable as a diff). */
+/**
+ * What's compared: diagrams by their label text (the JSON scene isn't readable as a diff), sheets
+ * row by row with tab-separated raw cells.
+ */
 export function diffableText(content: string, language: string): string {
+  if (isSheet(language)) {
+    const sheet = parseSheet(content);
+    return sheet ? sheetDiffText(sheet.rows) : "";
+  }
   if (!isDiagram(language)) return content;
   try {
     return diagramText((JSON.parse(content) as { elements?: unknown }).elements);

@@ -4,6 +4,7 @@ const KINDS: { mode: EditorMode; label: string; short: string }[] = [
   { mode: "code", label: "Code", short: "Code" },
   { mode: "markdown", label: "Markdown", short: "Notes" },
   { mode: "checklist", label: "Checklist", short: "Checklist" },
+  { mode: "sheet", label: "Sheet", short: "Sheet" },
   { mode: "diagram", label: "Diagram", short: "Diagram" },
 ];
 

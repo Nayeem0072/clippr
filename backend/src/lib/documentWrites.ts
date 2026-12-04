@@ -5,6 +5,7 @@ import { canCheckDoc, canEditDoc } from "./docAccess.js";
 import { canFileInCollection, getCollection, stillFits } from "./collections.js";
 import { isDiagram, sanitizePreviewSvg, validateDiagram } from "./diagram.js";
 import { isChecklist, parseChecklist, serializeChecklist, validateChecklist, type ChecklistItem } from "./checklist.js";
+import { applyCellChanges, checkSheet, isSheet, parseSheet, validateSheet, type CellChange, type Sheet } from "./sheet.js";
 import { ensureBaseline, recordRevision } from "./revisions.js";
 import { recordActivity } from "./focus.js";
 import type { AuthUser, Document } from "../types/index.js";
@@ -22,9 +23,9 @@ export function publicDoc<T extends Document>(doc: T): Omit<T, "search_text" | "
   return rest;
 }
 
-/** A paste's kind can't change after creation: a diagram stays a diagram, a checklist a checklist. */
-export function pasteKind(language: string): "diagram" | "checklist" | "code" {
-  return isDiagram(language) ? "diagram" : isChecklist(language) ? "checklist" : "code";
+/** A paste's kind can't change after creation: a diagram stays a diagram, a sheet a sheet. */
+export function pasteKind(language: string): "diagram" | "checklist" | "sheet" | "code" {
+  return isDiagram(language) ? "diagram" : isChecklist(language) ? "checklist" : isSheet(language) ? "sheet" : "code";
 }
 
 /**
@@ -68,6 +69,11 @@ export async function createDocument(
     if (!check.ok) return { ok: false, status: 400, error: check.error };
     storedContent = check.content;
     searchText = check.text;
+  } else if (isSheet(language)) {
+    const check = validateSheet(content);
+    if (!check.ok) return { ok: false, status: 400, error: check.error };
+    storedContent = check.content;
+    searchText = check.text;
   } else if (isDiagram(language)) {
     const check = validateDiagram(content);
     if (!check.ok) return { ok: false, status: 400, error: check.error };
@@ -97,7 +103,7 @@ export async function createDocument(
   }
 
   const slug = await generateSlug();
-  // Diagrams and checklists render in the browser; there's nothing to syntax-highlight.
+  // Diagrams, checklists and sheets render in the browser; there's nothing to syntax-highlight.
   const highlighted_html = pasteKind(language) === "code" ? await highlightCode(content, language) : null;
 
   await db.prepare(
@@ -194,13 +200,19 @@ export async function updateDocument(
     let newContent = content ?? doc.content;
     const newLang = language ?? doc.language;
     if (pasteKind(newLang) !== pasteKind(doc.language)) {
-      return { ok: false, status: 400, error: "A paste can't be changed between code, diagram and checklist" };
+      return { ok: false, status: 400, error: "A paste can't be changed between code, diagram, checklist and sheet" };
     }
     if (content !== undefined && !content) return { ok: false, status: 400, error: "content is required" };
     let html: string | null;
     let searchText: string = newContent;
     if (isChecklist(newLang)) {
       const check = validateChecklist(newContent);
+      if (!check.ok) return { ok: false, status: 400, error: check.error };
+      html = null;
+      newContent = check.content;
+      searchText = check.text;
+    } else if (isSheet(newLang)) {
+      const check = validateSheet(newContent);
       if (!check.ok) return { ok: false, status: 400, error: check.error };
       html = null;
       newContent = check.content;
@@ -275,4 +287,50 @@ export async function changeChecklist(
     return { ok: true, doc: updated!, items: check.items, changed: true };
   }
   return { ok: false, status: 409, error: "This checklist keeps changing; try again" };
+}
+
+export type SheetChange = (sheet: Sheet) => { ok: true; sheet: Sheet } | { ok: false; status?: 400 | 409; error: string };
+
+/**
+ * Change a sheet's cells without a whole-paste edit (inline cell edits, MCP set_cells/append_rows).
+ * Like changeChecklist it works on the latest content with a compare-and-swap on updated_at, so a
+ * save elsewhere in between gets the change re-applied rather than overwritten. The REST route
+ * makes `change` return 409 when a cell no longer holds what the client last saw.
+ * Allowed for whoever may edit the paste.
+ */
+export async function changeSheet(
+  me: AuthUser,
+  slug: string,
+  change: SheetChange
+): Promise<{ ok: true; doc: Document; sheet: Sheet; changed: boolean } | WriteError> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const doc = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(slug);
+    if (!doc) return { ok: false, status: 404, error: "Not found" };
+    if (!isSheet(doc.language)) return { ok: false, status: 400, error: "This paste isn't a sheet" };
+    if (!(await canEditDoc(doc, me.id))) return { ok: false, status: 403, error: "Forbidden" };
+
+    const current = parseSheet(doc.content) ?? { header: false, rows: [[""]] };
+    const r = change({ header: current.header, rows: current.rows.map((row) => [...row]) });
+    if (!r.ok) return { ok: false, status: r.status ?? 400, error: r.error, doc: r.status === 409 ? doc : undefined };
+    const check = checkSheet(r.sheet);
+    if (!check.ok) return { ok: false, status: 400, error: check.error };
+    if (check.content === doc.content) return { ok: true, doc, sheet: check.sheet, changed: false };
+
+    await ensureBaseline(doc);
+    const res = await db
+      .prepare(`UPDATE documents SET content = ?, search_text = ?, updated_at = ${NEXT_VERSION} WHERE id = ? AND updated_at = ?`)
+      .run(check.content, check.text, doc.id, doc.updated_at);
+    if (res.changes === 0) continue; // saved elsewhere in the meantime: re-apply to the new version
+    await recordRevision(doc.id, me.id);
+    await recordActivity(me.id, doc.id, "edit");
+
+    const updated = await db.query<Document, [number]>("SELECT * FROM documents WHERE id = ?").get(doc.id);
+    return { ok: true, doc: updated!, sheet: check.sheet, changed: true };
+  }
+  return { ok: false, status: 409, error: "This sheet keeps changing; try again" };
+}
+
+/** Sets cells, growing the sheet as needed. */
+export function setCells(changes: CellChange[]): SheetChange {
+  return (sheet) => ({ ok: true, sheet: { ...sheet, rows: applyCellChanges(sheet.rows, changes) } });
 }

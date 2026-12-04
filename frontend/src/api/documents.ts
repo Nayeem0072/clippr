@@ -133,6 +133,13 @@ export const docsApi = {
       body: JSON.stringify(data),
     }),
 
+  /** Change sheet cells (0-based). `prev` is what each cell held before; 409 if it changed elsewhere. */
+  cells: (slug: string, changes: { row: number; col: number; value: string; prev: string }[]) =>
+    apiFetch<{ doc: Document }>(`/api/documents/${slug}/cells`, {
+      method: "POST",
+      body: JSON.stringify({ changes }),
+    }),
+
   /** File a paste in a collection, or take it out (null). Owner only; doesn't count as an edit. */
   setCollection: (slug: string, collectionId: number | null) =>
     apiFetch<{ collection_id: number | null; collection: Document["collection"] }>(
