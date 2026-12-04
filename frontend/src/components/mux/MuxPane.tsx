@@ -19,6 +19,7 @@ import { isChecklistDoc } from "../../lib/checklist";
 import { ChecklistEditor } from "../checklist/ChecklistEditor";
 import { ChecklistView } from "../checklist/ChecklistView";
 import { PaneMenu } from "./PaneMenu";
+import { seenDue } from "../../lib/focus";
 
 type DocWithOwner = Document & { owner: { handle: string; display_name: string | null } };
 
@@ -48,9 +49,10 @@ export function MuxPane({ paneId, slug, focused, onFocus, onSplit, canSplit, onC
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["doc", slug],
-    queryFn: () => docsApi.get(slug!),
+    // A pane sitting in the layout isn't the user going back to the paste: load without counting a
+    // view, and report one (reportSeen) only when they click, scroll, type or focus in the pane.
+    queryFn: () => docsApi.get(slug!, { countView: false }),
     enabled: !!slug,
-    // GET counts a view; don't re-fetch every time the window regains focus.
     refetchOnWindowFocus: false,
     staleTime: 60_000,
   });
@@ -171,11 +173,28 @@ export function MuxPane({ paneId, slug, focused, onFocus, onSplit, canSplit, onC
 
   const errStatus = error instanceof ApiError ? error.status : null;
 
+  // At most one "seen" per pane per 30 minutes; the server folds repeats anyway. Reset when the pane
+  // switches to another paste.
+  const seenAt = useRef<{ slug: string; at: number } | null>(null);
+  const reportSeen = () => {
+    if (!slug || !doc) return;
+    const now = Date.now();
+    const last = seenAt.current?.slug === slug ? seenAt.current.at : null;
+    if (!seenDue(last, now)) return;
+    seenAt.current = { slug, at: now };
+    docsApi.seen(slug).then(
+      () => qc.invalidateQueries({ queryKey: ["focus"] }),
+      () => { seenAt.current = null; } // try again on the next interaction
+    );
+  };
+
   return (
     <section
       className={`mux-pane ${focused ? "focused" : ""}`}
-      onMouseDownCapture={onFocus}
-      onFocusCapture={onFocus}
+      onMouseDownCapture={() => { onFocus(); reportSeen(); }}
+      onFocusCapture={() => { onFocus(); reportSeen(); }}
+      onTouchStartCapture={reportSeen}
+      onWheelCapture={reportSeen}
       aria-label={doc ? `Pane: ${doc.title || "Untitled"}` : "Empty pane"}
       data-testid="mux-pane"
       data-slug={slug ?? ""}

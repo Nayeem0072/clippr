@@ -237,3 +237,47 @@ describe("focus list: MCP", () => {
     expect(r.text).toContain("opened 1× this week");
   });
 });
+
+describe("focus list: views that don't come from opening a paste", () => {
+  it("?count_view=0 loads a paste without counting a view anywhere", async () => {
+    const alice = await signup("cv");
+    const owner = await signup("cw");
+    const slug = await paste(owner, { privacy: "public" });
+    const before = (await db.query<{ view_count: number }, [string]>("SELECT view_count FROM documents WHERE slug = ?").get(slug))!.view_count;
+    const r = await call("GET", `/api/documents/${slug}?count_view=0`, undefined, alice.token);
+    expect(r.status).toBe(200);
+    expect(r.data.doc.slug).toBe(slug);
+    expect(await focus(alice)).toEqual([]);
+    const after = (await db.query<{ view_count: number }, [string]>("SELECT view_count FROM documents WHERE slug = ?").get(slug))!.view_count;
+    expect(after).toBe(before);
+  });
+
+  it("still enforces access with ?count_view=0", async () => {
+    const alice = await signup("cx");
+    const bob = await signup("cy");
+    const secret = await paste(alice);
+    expect((await call("GET", `/api/documents/${secret}?count_view=0`, undefined, bob.token)).status).toBe(403);
+  });
+
+  it("POST /:slug/seen counts a view, folding repeats within 30 minutes", async () => {
+    const alice = await signup("sa");
+    const owner = await signup("sb");
+    const slug = await paste(owner, { privacy: "public" });
+    expect((await call("POST", `/api/documents/${slug}/seen`, undefined, alice.token)).status).toBe(200);
+    await call("POST", `/api/documents/${slug}/seen`, undefined, alice.token);
+    const items = await focus(alice);
+    expect(items.map((i) => i.slug)).toEqual([slug]);
+    expect(items[0].reasons.views_7d).toBe(1);
+    // Doesn't count as a public view.
+    expect((await db.query<{ view_count: number }, [string]>("SELECT view_count FROM documents WHERE slug = ?").get(slug))!.view_count).toBe(0);
+  });
+
+  it("POST /:slug/seen needs access and a session", async () => {
+    const alice = await signup("sc");
+    const bob = await signup("sd");
+    const secret = await paste(alice);
+    expect((await call("POST", `/api/documents/${secret}/seen`, undefined, bob.token)).status).toBe(403);
+    expect((await call("POST", `/api/documents/nope-${uid()}/seen`, undefined, bob.token)).status).toBe(404);
+    expect((await call("POST", `/api/documents/${secret}/seen`)).status).toBe(401);
+  });
+});
