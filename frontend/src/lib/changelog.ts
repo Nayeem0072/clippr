@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-04",
+    kind: "new",
+    title: "Sheets: spreadsheets in a paste",
+    description:
+      "Pick Sheet on the New Paste page for a small spreadsheet: type into cells, move around with the arrow keys, Tab and Enter, and paste blocks of cells straight from Excel or Google Sheets. Formulas work too, like =SUM(B2:B9), AVERAGE, MIN, MAX, COUNT, ROUND, ABS and maths such as =B2*C2. Add, remove and sort rows and columns, and mark the first row as a header. Anyone who can edit the paste can change cells right on its page, and changes save as you go without overwriting a teammate's edits. Copy the cells, download them as CSV, or ask Claude to make or update a sheet for you.",
+    link: { to: "/new", label: "New paste" },
+  },
+  {
+    date: "2026-12-04",
     kind: "improved",
     title: "Latest updates on the home page",
     description:

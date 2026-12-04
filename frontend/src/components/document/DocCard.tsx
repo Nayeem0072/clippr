@@ -9,6 +9,7 @@ const LANG_COLORS: Record<string, string> = {
   markdown: "#7CACF8", yaml: "#F06060", toml: "#D4845A", dockerfile: "#4A9EF5",
   diagram: "#00C4FF",
   checklist: "#3FB950",
+  sheet: "#21A366",
 };
 
 interface DocCardProps {

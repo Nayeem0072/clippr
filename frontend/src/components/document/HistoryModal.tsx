@@ -14,10 +14,11 @@ interface Props {
   /** The paste's current updated_at, sent with a restore so newer edits aren't overwritten. */
   updatedAt: number;
   isDiagram: boolean;
+  isSheet?: boolean;
 }
 
 /** Version history of a paste: pick a version to see what it changed, and restore it if you may edit. */
-export function HistoryModal({ open, onClose, slug, updatedAt, isDiagram }: Props) {
+export function HistoryModal({ open, onClose, slug, updatedAt, isDiagram, isSheet }: Props) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const [selected, setSelected] = useState<number | null>(null);
@@ -109,6 +110,7 @@ export function HistoryModal({ open, onClose, slug, updatedAt, isDiagram }: Prop
               </div>
             )}
             {isDiagram && <p className="history-note">Diagrams are compared by their text labels.</p>}
+            {isSheet && <p className="history-note">Sheets are compared row by row; cells in a row are separated by tabs.</p>}
             {detail.isLoading ? (
               <div style={{ display: "flex", justifyContent: "center", padding: 32 }}><Spinner /></div>
             ) : detail.data ? (

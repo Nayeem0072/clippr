@@ -14,6 +14,8 @@ import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 import { useToast } from "../ui/Toast";
 import { copyText } from "../../lib/clipboard";
+import { isSheetDoc, sheetCsv, sheetTsv } from "../../lib/sheet";
+import { saveBlob } from "../../lib/saveFile";
 
 const MENU_W = 220;
 
@@ -177,6 +179,14 @@ export function PaneMenu({ doc, isOwner, editing, onDeleted }: PaneMenuProps) {
     }
   };
 
+  const downloadCsv = async () => {
+    try {
+      await saveBlob(new Blob([sheetCsv(doc.content)], { type: "text/csv;charset=utf-8" }), `${doc.title || doc.slug}.csv`);
+    } catch {
+      toast("Couldn't download this sheet", "error");
+    }
+  };
+
   /** Runs an action and closes the menu. */
   const run = (fn: () => void) => () => {
     setOpen(false);
@@ -232,7 +242,14 @@ export function PaneMenu({ doc, isOwner, editing, onDeleted }: PaneMenuProps) {
                 {item("Export SVG", ICONS.download, () => exportDiagram("svg"))}
               </>
             ) : (
-              item("Copy content", ICONS.copy, () => copy(doc.content, "Content copied"))
+              isSheetDoc(doc.language) ? (
+                <>
+                  {item("Copy cells", ICONS.copy, () => copy(sheetTsv(doc.content), "Cells copied"))}
+                  {item("Download CSV", ICONS.download, () => downloadCsv())}
+                </>
+              ) : (
+                item("Copy content", ICONS.copy, () => copy(doc.content, "Content copied"))
+              )
             )}
             {user && doc.privacy !== "private" && item("Send…", ICONS.send, () => setModal("send"))}
             {user && item(isSaved ? "Unsave" : "Save", ICONS.bookmark(isSaved), () => saveDoc.mutate())}

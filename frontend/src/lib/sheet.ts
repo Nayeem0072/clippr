@@ -1,0 +1,189 @@
+// Sheet pastes: language "sheet", content = JSON
+//   { "type": "clippr-sheet", "version": 1, "header": true, "rows": [["Name", "Qty"], ["Bolts", "4"]] }
+// Mirrors backend/src/lib/sheet.ts. Formulas are in ./sheetFormula (an identical copy of the backend's).
+
+import { displayValue, evaluateSheet, type CellValue } from "./sheetFormula";
+
+export const SHEET_LANGUAGE = "sheet";
+export const SHEET_TYPE = "clippr-sheet";
+export const MAX_SHEET_CELL_LENGTH = 1000;
+
+export const isSheetDoc = (language: string | null | undefined) => language === SHEET_LANGUAGE;
+
+export interface Sheet {
+  header: boolean;
+  rows: string[][];
+}
+
+/** Trims trailing empty rows/columns and pads rows to one width; at least 1×1. */
+export function normalizeRows(rows: string[][]): string[][] {
+  let height = rows.length;
+  while (height > 0 && rows[height - 1].every((v) => v === "")) height--;
+  let width = 0;
+  for (let r = 0; r < height; r++) {
+    for (let c = rows[r].length - 1; c >= width; c--) {
+      if (rows[r][c] !== "") { width = c + 1; break; }
+    }
+  }
+  height = Math.max(height, 1);
+  width = Math.max(width, 1);
+  return Array.from({ length: height }, (_, r) => Array.from({ length: width }, (_, c) => rows[r]?.[c] ?? ""));
+}
+
+/** The sheet in `content`. Lenient: anything unreadable is an empty sheet. */
+export function parseSheet(content: string | null | undefined): Sheet {
+  try {
+    const d = JSON.parse(content ?? "");
+    if (d && d.type === SHEET_TYPE && Array.isArray(d.rows)) {
+      const rows = (d.rows as unknown[]).map((r) =>
+        Array.isArray(r) ? r.map((v) => (v === null || v === undefined ? "" : String(v))) : []
+      );
+      return { header: d.header === true, rows: normalizeRows(rows) };
+    }
+  } catch {
+    /* not a sheet */
+  }
+  return { header: true, rows: [[""]] };
+}
+
+export function serializeSheet(sheet: Sheet): string {
+  return JSON.stringify({ type: SHEET_TYPE, version: 1, header: sheet.header, rows: normalizeRows(sheet.rows) });
+}
+
+/** A new sheet: a header row, nothing typed yet. */
+export const EMPTY_SHEET = serializeSheet({ header: true, rows: [[""]] });
+
+export function isSheetEmpty(content: string | null | undefined): boolean {
+  return parseSheet(content).rows.every((r) => r.every((v) => !v.trim()));
+}
+
+export interface CellChange {
+  row: number;
+  col: number;
+  value: string;
+}
+
+/** Applies cell changes, growing the grid if a change lands past its edge. */
+export function applyCellChanges(rows: string[][], changes: CellChange[]): string[][] {
+  const grid = rows.map((r) => [...r]);
+  for (const ch of changes) {
+    while (grid.length <= ch.row) grid.push([]);
+    const row = grid[ch.row];
+    while (row.length <= ch.col) row.push("");
+    row[ch.col] = ch.value;
+  }
+  return grid;
+}
+
+/**
+ * Cells pasted from Excel, Google Sheets or Numbers: tab-separated, one row per line, with
+ * "quoted" cells for text holding tabs, newlines or quotes. Returns null for plain text with
+ * no tab or newline, which goes into a single cell instead.
+ */
+export function parsePastedGrid(text: string): string[][] | null {
+  const src = text.replace(/\r\n?/g, "\n").replace(/\n$/, "");
+  if (!src.includes("\t") && !src.includes("\n")) return null;
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let i = 0;
+  let quoted = false;
+  let atStart = true;
+  while (i < src.length) {
+    const ch = src[i];
+    if (quoted) {
+      if (ch === '"') {
+        if (src[i + 1] === '"') { cell += '"'; i += 2; continue; }
+        quoted = false;
+        i++;
+        continue;
+      }
+      cell += ch;
+      i++;
+      continue;
+    }
+    if (ch === '"' && atStart) { quoted = true; atStart = false; i++; continue; }
+    if (ch === "\t") { row.push(cell); cell = ""; atStart = true; i++; continue; }
+    if (ch === "\n") { row.push(cell); rows.push(row); row = []; cell = ""; atStart = true; i++; continue; }
+    cell += ch;
+    atStart = false;
+    i++;
+  }
+  row.push(cell);
+  rows.push(row);
+  return rows.map((r) => r.map((v) => v.slice(0, MAX_SHEET_CELL_LENGTH)));
+}
+
+const tsvCell = (v: string) => (/[\t\n"]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+const csvCell = (v: string) => (/[,\n"]/.test(v) || /^\s|\s$/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+
+/** What a grid of computed values shows, as text. */
+export function displayGrid(values: CellValue[][]): string[][] {
+  return values.map((r) => r.map(displayValue));
+}
+
+/** Tab-separated text, which pastes into Excel or Google Sheets as cells. */
+export function toTsv(grid: string[][]): string {
+  return grid.map((r) => r.map(tsvCell).join("\t")).join("\n");
+}
+
+/** CSV of the computed values (what the sheet shows). */
+export function sheetCsv(content: string): string {
+  return displayGrid(evaluateSheet(parseSheet(content).rows)).map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+}
+
+/** Tab-separated computed values, for "Copy". */
+export function sheetTsv(content: string): string {
+  return toTsv(displayGrid(evaluateSheet(parseSheet(content).rows)));
+}
+
+/** "Rows 3–5" style helpers for the editor toolbar. */
+export function insertRow(rows: string[][], at: number): string[][] {
+  const width = Math.max(1, ...rows.map((r) => r.length));
+  const next = rows.map((r) => [...r]);
+  while (next.length < at) next.push(Array(width).fill(""));
+  next.splice(at, 0, Array(width).fill(""));
+  return next;
+}
+
+export function deleteRow(rows: string[][], at: number): string[][] {
+  return rows.filter((_, i) => i !== at);
+}
+
+export function insertCol(rows: string[][], at: number): string[][] {
+  return rows.map((r) => {
+    const next = [...r];
+    while (next.length < at) next.push("");
+    next.splice(at, 0, "");
+    return next;
+  });
+}
+
+export function deleteCol(rows: string[][], at: number): string[][] {
+  return rows.map((r) => r.filter((_, i) => i !== at));
+}
+
+/**
+ * Sorts rows by one column (numbers as numbers, then text, blanks last), keeping the header row
+ * on top. Sorts what cells show, so formulas move with their row but keep their references.
+ */
+export function sortByColumn(sheet: Sheet, col: number, dir: "asc" | "desc"): string[][] {
+  const rows = normalizeRows(sheet.rows);
+  const values = evaluateSheet(rows);
+  const start = sheet.header ? 1 : 0;
+  const idx = rows.map((_, i) => i).slice(start);
+  const key = (i: number) => values[i][col];
+  idx.sort((a, b) => {
+    const x = key(a);
+    const y = key(b);
+    const blank = (v: CellValue | undefined) => v === undefined || v === "";
+    if (blank(x) || blank(y)) return blank(x) === blank(y) ? a - b : blank(x) ? 1 : -1;
+    let d: number;
+    if (typeof x === "number" && typeof y === "number") d = x - y;
+    else if (typeof x === "number") d = -1;
+    else if (typeof y === "number") d = 1;
+    else d = displayValue(x!).localeCompare(displayValue(y!), undefined, { numeric: true, sensitivity: "base" });
+    return (dir === "asc" ? d : -d) || a - b;
+  });
+  return [...rows.slice(0, start), ...idx.map((i) => rows[i])];
+}

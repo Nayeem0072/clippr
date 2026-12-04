@@ -840,3 +840,112 @@ describe("checklist pastes", () => {
     expect(html).not.toContain("- [ ]");
   });
 });
+
+describe("sheet pastes", () => {
+  const word = `ibis${uid}`;
+  const sheetOf = (rows: unknown[][], header = true) => JSON.stringify({ type: "clippr-sheet", version: 1, header, rows });
+  const base = [["Item", "Qty"], [`${word} bolts`, "4"], ["Total", "=SUM(B2:B2)"]];
+  const parsed = (doc: Json) => JSON.parse(doc.content) as { header: boolean; rows: string[][] };
+
+  async function createSheet(body: Json = {}, token = alice.token) {
+    return call("POST", "/api/documents", { title: "Parts", language: "sheet", content: sheetOf(base), ...body }, token);
+  }
+  async function cells(slug: string, changes: Json[], token?: string) {
+    return call("POST", `/api/documents/${slug}/cells`, { changes }, token);
+  }
+
+  it("creates a sheet without highlighting and stores the normalised form", async () => {
+    const r = await createSheet({ content: sheetOf([["a", "", ""], ["b", 2], ["", ""]], false) });
+    expect(r.status).toBe(201);
+    const got = await call("GET", `/api/documents/${r.data.slug}`, undefined, alice.token);
+    expect(got.data.doc.language).toBe("sheet");
+    expect(got.data.doc.highlighted_html).toBeNull();
+    expect(got.data.doc.search_text).toBeUndefined();
+    expect(parsed(got.data.doc).header).toBe(false);
+    expect(parsed(got.data.doc).rows).toEqual([["a", ""], ["b", "2"]]);
+    expect(got.data.doc.can_edit).toBe(true);
+  });
+
+  it("rejects content that isn't a sheet", async () => {
+    for (const content of ["a,b\n1,2", "{}", JSON.stringify({ type: "clippr-sheet", rows: "x" }), sheetOf([["x".repeat(1001)]])]) {
+      expect((await createSheet({ content })).status).toBe(400);
+    }
+  });
+
+  it("can't change between sheet and other kinds", async () => {
+    const { data } = await createSheet();
+    expect((await call("PATCH", `/api/documents/${data.slug}`, { language: "python", content: "x = 1" }, alice.token)).status).toBe(400);
+    const code = await call("POST", "/api/documents", { content: sheetOf([["x"]]) }, alice.token);
+    expect((await call("PATCH", `/api/documents/${code.data.slug}`, { language: "sheet" }, alice.token)).status).toBe(400);
+    const edit = await call("PATCH", `/api/documents/${data.slug}`, { content: sheetOf([["only"]]) }, alice.token);
+    expect(edit.status).toBe(200);
+    expect(parsed(edit.data.doc).rows).toEqual([["only"]]);
+    expect((await call("PATCH", `/api/documents/${data.slug}`, { content: "nope" }, alice.token)).status).toBe(400);
+  });
+
+  it("indexes cell text for search, never the JSON or formulas", async () => {
+    const own = `stork${uid}`;
+    await createSheet({ content: sheetOf([["Part"], [`${own} gear`], ["=SUM(A1:A2)"]]) });
+    const hit = await call("GET", `/api/search?q=${own}`);
+    expect(hit.data.total).toBe(1);
+    expect(hit.data.results[0].excerpt).not.toContain("{");
+    expect((await call("GET", `/api/search?q=clippr-sheet`)).data.results.some((r: Json) => r.language === "sheet")).toBe(false);
+  });
+
+  it("the owner changes cells; writing past the edge grows the sheet and records history", async () => {
+    const { data } = await createSheet();
+    const r = await cells(data.slug, [
+      { row: 1, col: 1, value: "7", prev: "4" },
+      { row: 3, col: 2, value: "note", prev: "" },
+    ], alice.token);
+    expect(r.status).toBe(200);
+    expect(parsed(r.data.doc).rows).toEqual([
+      ["Item", "Qty", ""], [`${word} bolts`, "7", ""], ["Total", "=SUM(B2:B2)", ""], ["", "", "note"],
+    ]);
+    const revs = await call("GET", `/api/documents/${data.slug}/revisions`, undefined, alice.token);
+    expect(revs.data.revisions.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("returns 409 when a cell changed elsewhere, without writing anything", async () => {
+    const { data } = await createSheet();
+    const before = (await call("GET", `/api/documents/${data.slug}`, undefined, alice.token)).data.doc;
+    const stale = await cells(data.slug, [{ row: 1, col: 1, value: "9", prev: "3" }], alice.token);
+    expect(stale.status).toBe(409);
+    expect(parsed(stale.data.doc).rows[1][1]).toBe("4");
+    expect((await call("GET", `/api/documents/${data.slug}`, undefined, alice.token)).data.doc.updated_at).toBe(before.updated_at);
+  });
+
+  it("validates cell changes", async () => {
+    const { data } = await createSheet();
+    for (const changes of [[], [{ row: -1, col: 0, value: "x", prev: "" }], [{ row: 0, col: 52, value: "x", prev: "" }], [{ row: 0, col: 0, value: 1, prev: "" }], [{ row: 0, col: 0, value: "x" }]]) {
+      expect((await cells(data.slug, changes, alice.token)).status).toBe(400);
+    }
+    expect((await cells(data.slug, [{ row: 0, col: 0, value: "x".repeat(1001), prev: "Item" }], alice.token)).status).toBe(400);
+    const code = await call("POST", "/api/documents", { content: "x" }, alice.token);
+    expect((await cells(code.data.slug, [{ row: 0, col: 0, value: "x", prev: "" }], alice.token)).status).toBe(400);
+    expect((await cells(`nope${uid}`, [{ row: 0, col: 0, value: "x", prev: "" }], alice.token)).status).toBe(404);
+  });
+
+  it("group members can change a group sheet; others can't", async () => {
+    const slug = `sh-${uid}`;
+    expect((await call("POST", "/api/groups", { slug, name: "Sheet Group" }, alice.token)).status).toBe(201);
+    const inv = await call("POST", `/api/groups/${slug}/invites`, {}, alice.token);
+    expect((await call("POST", `/api/groups/join/${inv.data.code}`, undefined, bob.token)).status).toBe(200);
+    const groupId = (await call("GET", `/api/groups/${slug}`, undefined, alice.token)).data.group.id as number;
+    const { data } = await createSheet({ privacy: "group", group_id: groupId });
+    expect((await cells(data.slug, [{ row: 0, col: 0, value: "Part", prev: "Item" }], bob.token)).status).toBe(200);
+
+    const pub = await createSheet();
+    expect((await cells(pub.data.slug, [{ row: 0, col: 0, value: "x", prev: "Item" }], bob.token)).status).toBe(403);
+    expect((await cells(pub.data.slug, [{ row: 0, col: 0, value: "x", prev: "Item" }])).status).toBe(401);
+  });
+
+  it("renders link previews with computed values, not JSON", async () => {
+    const { data } = await createSheet();
+    expect((await call("GET", `/api/og/image/${data.slug}.png`)).status).toBe(200);
+    const html = await (await app.fetch(new Request(`http://test.local/api/og/meta/${data.slug}`))).text();
+    expect(html).toContain(`${word} bolts`);
+    expect(html).not.toContain("clippr-sheet");
+    expect(html).not.toContain("=SUM");
+  });
+});

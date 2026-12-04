@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { db } from "../db/client.js";
 import { diagramText, isDiagram } from "../lib/diagram.js";
 import { isChecklist, parseChecklist } from "../lib/checklist.js";
+import { isSheet, parseSheet, sheetPreviewLines } from "../lib/sheet.js";
 
 // Fonts are bundled with the app (serverless hosts have no system fonts).
 // Shipped to Vercel functions via `includeFiles` in vercel.json.
@@ -47,6 +48,7 @@ const LANG_COLORS: Record<string, string> = {
   sh: "#89e051", markdown: "#083fa1", dockerfile: "#384d54",
   diagram: "#00C4FF",
   checklist: "#3FB950",
+  sheet: "#21A366",
 };
 
 function langColor(lang: string) {
@@ -85,7 +87,9 @@ app.get("/image/:slug", async (c) => {
     ? diagramBody(row.content, row.preview_svg)
     : isChecklist(row.language)
       ? textLines((parseChecklist(row.content) ?? []).map((i) => `${i.checked ? "[x]" : "[ ]"} ${i.text}`))
-      : textLines(row.content.split("\n"));
+      : isSheet(row.language)
+        ? sheetBody(row.content)
+        : textLines(row.content.split("\n"));
 
   return c.body(svgToPng(`<svg width="1200" height="630" viewBox="0 0 1200 630" xmlns="http://www.w3.org/2000/svg">
   <rect width="1200" height="630" fill="#1C1C22"/>
@@ -146,12 +150,23 @@ function diagramBody(content: string, previewSvg: string | null): string {
   return textLines(labels ? labels.split("\n") : ["A diagram on clippr"]);
 }
 
+/** A sheet's first rows, as computed values (never its JSON). */
+function sheetBody(content: string): string {
+  const sheet = parseSheet(content);
+  const lines = sheet ? sheetPreviewLines(sheet, 12, 6) : [];
+  return textLines(lines.length ? lines : ["A sheet on clippr"]);
+}
+
 // ── Paste meta shell ───────────────────────────────────────────────────────
 
 /** Text for the meta description: the paste itself, or a diagram's labels (never its JSON). */
 function metaText(content: string, language: string): string {
   if (isChecklist(language)) {
     return (parseChecklist(content) ?? []).map((i) => i.text).join(", ") || "A checklist on clippr";
+  }
+  if (isSheet(language)) {
+    const sheet = parseSheet(content);
+    return (sheet ? sheetPreviewLines(sheet, 3, 8).join(" / ") : "") || "A sheet on clippr";
   }
   if (!isDiagram(language)) return content;
   try {
