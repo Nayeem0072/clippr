@@ -22,10 +22,11 @@ export function CommandPalette({ open, onClose, userHandle }: CommandPaletteProp
   const allCommands: Command[] = useMemo(() => [
     { label: "New Paste", hint: "/new", path: "/new" },
     { label: "Search", hint: "/search", path: "/search" },
-    { label: "Saved Pastes", hint: "/saved", path: "/saved" },
+    { label: "Library", hint: "/library", path: "/library" },
+    { label: "Saved Pastes", hint: "/library?view=saved", path: "/library?view=saved" },
     { label: "Collections", hint: "/collections", path: "/collections" },
     { label: "Mux Panel", hint: "/mux", path: "/mux" },
-    { label: "Shared with me", hint: "/shared", path: "/shared" },
+    { label: "Shared with me", hint: "/library?view=shared", path: "/library?view=shared" },
     { label: "My Groups", hint: "/groups", path: "/groups" },
     { label: "Settings", hint: "/settings", path: "/settings" },
     ...(userHandle ? [{ label: `Profile (@${userHandle})`, hint: `/${userHandle}`, path: `/${userHandle}` }] : []),

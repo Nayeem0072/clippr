@@ -1,0 +1,197 @@
+/**
+ * Integration tests for the Library (/api/library, lib/library.ts) through the real app.
+ */
+import { describe, it, expect } from "bun:test";
+import { db } from "../db/client.js";
+import { call, signup, uid, type Json } from "../test/helpers.js";
+
+type User = Awaited<ReturnType<typeof signup>>;
+
+const library = async (u: User, query = "") => {
+  const r = await call("GET", `/api/library${query ? `?${query}` : ""}`, undefined, u.token);
+  expect(r.status).toBe(200);
+  return r.data as { items: Json[]; counts: Json; total: number; has_more: boolean };
+};
+const slugs = async (u: User, query = "") => (await library(u, query)).items.map((i) => i.slug);
+const paste = async (u: User, body: Json = {}) => {
+  const r = await call("POST", "/api/documents", { title: `T ${uid()}`, content: "x", privacy: "public", ...body }, u.token);
+  expect(r.status).toBe(201);
+  return r.data.slug as string;
+};
+const send = async (from: User, slug: string, to: User, message?: string) =>
+  expect((await call("POST", "/api/sends", { doc_slug: slug, handle_or_email: to.user.handle, message }, from.token)).status).toBe(201);
+const share = async (owner: User, slug: string, to: User) =>
+  expect((await call("POST", `/api/documents/${slug}/shares`, { handle_or_email: to.user.handle }, owner.token)).status).toBe(200);
+const save = async (u: User, slug: string) => expect((await call("POST", "/api/saved", { slug }, u.token)).status).toBe(201);
+const unread = async (u: User) => (await call("GET", "/api/library/unread", undefined, u.token)).data.count as number;
+/** Move every send/share/save of a paste back in time, so ordering doesn't depend on same-second ties. */
+const backdate = async (slug: string, seconds: number) => {
+  const id = (await db.query<{ id: number }, [string]>("SELECT id FROM documents WHERE slug = ?").get(slug))!.id;
+  await db.prepare("UPDATE document_sends SET created_at = created_at - ? WHERE doc_id = ?").run(seconds, id);
+  await db.prepare("UPDATE document_shares SET created_at = created_at - ? WHERE doc_id = ?").run(seconds, id);
+  await db.prepare("UPDATE saved_pastes SET saved_at = saved_at - ? WHERE doc_id = ?").run(seconds, id);
+};
+
+describe("library", () => {
+  it("needs auth and is empty for a new user", async () => {
+    expect((await call("GET", "/api/library")).status).toBe(401);
+    const u = await signup("lib-new");
+    const l = await library(u);
+    expect(l.items).toEqual([]);
+    expect(l.counts).toEqual({ all: 0, unread: 0, shared: 0, saved: 0 });
+  });
+
+  it("merges sent, privately shared and saved pastes, newest first, one row per paste", async () => {
+    const me = await signup("lib-me");
+    const rahim = await signup("lib-rahim");
+    const tanvir = await signup("lib-tanvir");
+
+    const sent = await paste(rahim, { title: "Incident timeline" });
+    await send(rahim, sent, me, "Can you add the failover part?");
+    await backdate(sent, 300);
+    const priv = await paste(tanvir, { title: "Terraform module", privacy: "private" });
+    await share(tanvir, priv, me);
+    await backdate(priv, 200);
+    const both = await paste(rahim, { title: "Rate limits" });
+    await send(rahim, both, me, "Thoughts?");
+    await save(me, both);
+    await backdate(both, 100);
+    const kept = await paste(tanvir, { title: "Bun test setup" });
+    await save(me, kept);
+
+    const l = await library(me);
+    expect(l.items.map((i) => i.slug)).toEqual([kept, both, priv, sent]);
+    expect(l.counts).toEqual({ all: 4, unread: 2, shared: 3, saved: 2 });
+
+    const s = l.items.find((i) => i.slug === sent)!;
+    expect(s.sent).toMatchObject({ by_handle: rahim.user.handle, message: "Can you add the failover part?" });
+    expect(s).toMatchObject({ unread: true, shared: null, saved_at: null, owner_handle: rahim.user.handle, senders: 1 });
+    const p = l.items.find((i) => i.slug === priv)!;
+    expect(p).toMatchObject({ sent: null, unread: false, privacy: "private" });
+    expect(p.shared.by_handle).toBe(tanvir.user.handle);
+    const b = l.items.find((i) => i.slug === both)!;
+    expect(b.sent.message).toBe("Thoughts?");
+    expect(b.saved_at).toBeNumber();
+  });
+
+  it("filters by tab", async () => {
+    const me = await signup("lib-tabs");
+    const other = await signup("lib-other");
+    const sent = await paste(other);
+    await send(other, sent, me);
+    const priv = await paste(other, { privacy: "private" });
+    await share(other, priv, me);
+    const kept = await paste(other);
+    await save(me, kept);
+    const mine = await paste(me);
+    await save(me, mine); // your own saved pastes are in the library too
+
+    expect((await slugs(me, "view=unread")).sort()).toEqual([sent].sort());
+    expect((await slugs(me, "view=shared")).sort()).toEqual([sent, priv].sort());
+    expect((await slugs(me, "view=saved")).sort()).toEqual([kept, mine].sort());
+    expect((await call("GET", "/api/library?view=nope", undefined, me.token)).status).toBe(400);
+  });
+
+  it("filters by title, owner or sender handle, and pages", async () => {
+    const me = await signup("lib-q");
+    const sender = await signup("lib-sender");
+    const owner = await signup("lib-owner");
+    const a = await paste(owner, { title: "Grafana alert rules" });
+    await send(sender, a, me);
+    await backdate(a, 50);
+    const b = await paste(owner, { title: "nginx gzip" });
+    await save(me, b);
+
+    expect(await slugs(me, "q=grafana")).toEqual([a]);
+    expect(await slugs(me, `q=@${sender.user.handle}`)).toEqual([a]);
+    expect((await slugs(me, `q=${owner.user.handle}`)).length).toBe(2);
+    const filtered = await library(me, "q=zzz-nothing");
+    expect(filtered.items).toEqual([]);
+    expect(filtered.counts.all).toBe(2); // counts ignore q
+
+    const p1 = await library(me, "limit=1");
+    expect(p1.items.map((i) => i.slug)).toEqual([b]);
+    expect(p1).toMatchObject({ total: 2, has_more: true });
+    const p2 = await library(me, "limit=1&page=2");
+    expect(p2.items.map((i) => i.slug)).toEqual([a]);
+    expect(p2.has_more).toBe(false);
+  });
+
+  it("shows only your own library", async () => {
+    const me = await signup("lib-mine");
+    const other = await signup("lib-nosy");
+    const s = await paste(other);
+    await save(other, s);
+    await send(other, await paste(other), me);
+    expect(await slugs(me, "view=saved")).toEqual([]);
+    expect(await slugs(other)).toEqual([s]);
+  });
+
+  it("drops pastes you can no longer view", async () => {
+    const me = await signup("lib-lost");
+    const owner = await signup("lib-owner2");
+    const s = await paste(owner);
+    await send(owner, s, me);
+    await save(me, s);
+    expect(await slugs(me)).toEqual([s]);
+    expect((await call("PATCH", `/api/documents/${s}`, { privacy: "private" }, owner.token)).status).toBe(200);
+    const l = await library(me);
+    expect(l.items).toEqual([]);
+    expect(l.counts.unread).toBe(0);
+    expect(await unread(me)).toBe(0);
+  });
+
+  it("counts several senders of one paste once, and stays unread until every send is read", async () => {
+    const me = await signup("lib-many");
+    const a = await signup("lib-a");
+    const b = await signup("lib-b");
+    const s = await paste(a);
+    await send(a, s, me, "first");
+    await backdate(s, 60);
+    await send(b, s, me, "second");
+    const [item] = (await library(me)).items;
+    expect(item).toMatchObject({ senders: 2, unread: true });
+    expect(item.sent).toMatchObject({ by_handle: b.user.handle, message: "second" });
+    expect(await unread(me)).toBe(1);
+  });
+});
+
+describe("library: read state", () => {
+  it("opening a paste marks its sends read, but only for the person opening it", async () => {
+    const me = await signup("lib-read");
+    const bob = await signup("lib-bob");
+    const sender = await signup("lib-s");
+    const s = await paste(sender);
+    await send(sender, s, me);
+    await send(sender, s, bob);
+    expect(await unread(me)).toBe(1);
+
+    // Loading without counting a view (Mux panes) doesn't read it; /seen does.
+    await call("GET", `/api/documents/${s}?count_view=0`, undefined, me.token);
+    expect(await unread(me)).toBe(1);
+    await call("GET", `/api/documents/${s}`, undefined, me.token);
+    expect(await unread(me)).toBe(0);
+    expect((await library(me)).items[0].unread).toBe(false);
+    expect(await unread(bob)).toBe(1);
+
+    await call("POST", `/api/documents/${s}/seen`, undefined, bob.token);
+    expect(await unread(bob)).toBe(0);
+  });
+
+  it("read-all marks sends read and leaves other notifications alone", async () => {
+    const me = await signup("lib-all");
+    const other = await signup("lib-o");
+    await send(other, await paste(other), me);
+    await send(other, await paste(other), me);
+    // A comment notification on my paste stays unread.
+    const mine = await paste(me);
+    expect((await call("POST", `/api/documents/${mine}/comments`, { body: "hi" }, other.token)).status).toBe(201);
+
+    expect(await unread(me)).toBe(2);
+    const r = await call("POST", "/api/library/read-all", undefined, me.token);
+    expect(r.data).toMatchObject({ ok: true, updated: 2 });
+    expect(await unread(me)).toBe(0);
+    expect((await call("GET", "/api/sends/unread-count", undefined, me.token)).data.count).toBe(1);
+    expect((await call("POST", "/api/library/read-all", undefined, me.token)).data.updated).toBe(0);
+  });
+});

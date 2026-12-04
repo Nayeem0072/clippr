@@ -10,6 +10,7 @@ import { NEXT_VERSION, createDocument, publicDoc, updateDocument } from "../lib/
 import { diffVersions, ensureBaseline, getRevision, listRevisions, previousRevision, recordRevision } from "../lib/revisions.js";
 import { addComment, commentPermissions, isAnswered, listComments } from "../lib/comments.js";
 import { recordActivity } from "../lib/focus.js";
+import { markSendsRead } from "../lib/library.js";
 import type { Variables, AuthUser, Document } from "../types/index.js";
 
 type Vars = Variables & { user: AuthUser | null };
@@ -98,7 +99,10 @@ app.get("/:slug", optionalAuth, async (c) => {
       await db.prepare("INSERT INTO document_views (doc_id) VALUES (?)").run(doc.id);
     }
     // For the viewer's focus list. /latest (polled by open pages) deliberately doesn't do this.
-    if (me) await recordActivity(me.id, doc.id, "view");
+    if (me) {
+      await recordActivity(me.id, doc.id, "view");
+      await markSendsRead(me.id, doc.id); // opening a paste someone sent you reads it (Library)
+    }
   }
 
   return c.json(await docResponse(doc, me?.id ?? null));
@@ -136,6 +140,7 @@ app.post("/:slug/seen", requireAuth, async (c) => {
   if (!doc) return c.json({ error: "Not found" }, 404);
   if (!(await canViewDoc(doc, me.id))) return c.json({ error: "Forbidden" }, 403);
   await recordActivity(me.id, doc.id, "view");
+  await markSendsRead(me.id, doc.id);
   return c.json({ ok: true });
 });
 

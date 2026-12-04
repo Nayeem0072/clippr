@@ -1,0 +1,177 @@
+import { db } from "../db/client.js";
+import { viewableSql } from "./docAccess.js";
+
+/**
+ * The Library (/library): one list of the pastes other people gave the user and the ones they
+ * saved. Three sources, merged per paste so each appears once:
+ *
+ * - **sent**: `document_sends` to the user (public/group pastes, with an optional message and read state)
+ * - **shared**: `document_shares` with the user (private pastes; no notification, never unread)
+ * - **saved**: `saved_pastes` of the user (any paste they can view, their own included)
+ *
+ * Pastes the user can no longer view drop out (`viewableSql`). A paste is unread while any send of
+ * it to the user is unread; opening it marks those read (`markSendsRead`).
+ */
+
+export type LibraryView = "all" | "unread" | "shared" | "saved";
+export const LIBRARY_VIEWS: LibraryView[] = ["all", "unread", "shared", "saved"];
+
+export type LibraryItem = {
+  slug: string;
+  title: string;
+  language: string;
+  privacy: string;
+  owner_handle: string;
+  owner_display: string | null;
+  /** When it last arrived or was saved: the newest of sent.at, shared.at and saved_at. */
+  at: number;
+  /** The newest send of this paste to the user (several people may have sent it). */
+  sent: { by_handle: string; by_display: string | null; message: string | null; at: number } | null;
+  /** How many people sent it. */
+  senders: number;
+  shared: { by_handle: string; by_display: string | null; at: number } | null;
+  saved_at: number | null;
+  unread: boolean;
+};
+
+export type LibraryCounts = Record<LibraryView, number>;
+
+type DocCols = {
+  doc_id: number;
+  slug: string;
+  title: string;
+  language: string;
+  privacy: string;
+  owner_handle: string;
+  owner_display: string | null;
+};
+
+const DOC_COLS = `d.id AS doc_id, d.slug, d.title, d.language, d.privacy,
+  o.handle AS owner_handle, o.display_name AS owner_display`;
+
+/** Every library item of the user (viewable only), newest first. */
+async function loadAll(userId: number): Promise<(LibraryItem & { search: string })[]> {
+  const viewable = viewableSql("d");
+  const sends = await db
+    .query<DocCols & { at: number; message: string | null; read_at: number | null; by_handle: string; by_display: string | null }, [number, number, number, number]>(
+      `SELECT ${DOC_COLS}, s.created_at AS at, s.message, s.read_at, u.handle AS by_handle, u.display_name AS by_display
+         FROM document_sends s
+         JOIN documents d ON d.id = s.doc_id
+         JOIN users o ON o.id = d.owner_id
+         JOIN users u ON u.id = s.sender_id
+        WHERE s.recipient_id = ? AND ${viewable}
+        ORDER BY s.created_at DESC`
+    )
+    .all(userId, userId, userId, userId);
+  const shares = await db
+    .query<DocCols & { at: number; by_handle: string; by_display: string | null }, [number, number, number, number]>(
+      `SELECT ${DOC_COLS}, sh.created_at AS at, u.handle AS by_handle, u.display_name AS by_display
+         FROM document_shares sh
+         JOIN documents d ON d.id = sh.doc_id
+         JOIN users o ON o.id = d.owner_id
+         JOIN users u ON u.id = sh.shared_by
+        WHERE sh.user_id = ? AND ${viewable}`
+    )
+    .all(userId, userId, userId, userId);
+  const saved = await db
+    .query<DocCols & { at: number }, [number, number, number, number]>(
+      `SELECT ${DOC_COLS}, sp.saved_at AS at
+         FROM saved_pastes sp
+         JOIN documents d ON d.id = sp.doc_id
+         JOIN users o ON o.id = d.owner_id
+        WHERE sp.user_id = ? AND ${viewable}`
+    )
+    .all(userId, userId, userId, userId);
+
+  const byDoc = new Map<number, LibraryItem & { search: string }>();
+  const item = (r: DocCols) => {
+    let it = byDoc.get(r.doc_id);
+    if (!it) {
+      it = {
+        slug: r.slug, title: r.title, language: r.language, privacy: r.privacy,
+        owner_handle: r.owner_handle, owner_display: r.owner_display,
+        at: 0, sent: null, senders: 0, shared: null, saved_at: null, unread: false,
+        search: `${r.title}\n${r.owner_handle}`.toLowerCase(),
+      };
+      byDoc.set(r.doc_id, it);
+    }
+    return it;
+  };
+
+  for (const s of sends) {
+    const it = item(s);
+    it.senders++;
+    if (!it.sent) it.sent = { by_handle: s.by_handle, by_display: s.by_display, message: s.message, at: s.at }; // newest first
+    if (s.read_at === null) it.unread = true;
+    it.at = Math.max(it.at, s.at);
+    it.search += `\n${s.by_handle}`.toLowerCase();
+  }
+  for (const s of shares) {
+    const it = item(s);
+    it.shared = { by_handle: s.by_handle, by_display: s.by_display, at: s.at };
+    it.at = Math.max(it.at, s.at);
+    it.search += `\n${s.by_handle}`.toLowerCase();
+  }
+  for (const s of saved) {
+    const it = item(s);
+    it.saved_at = s.at;
+    it.at = Math.max(it.at, s.at);
+  }
+
+  return [...byDoc.values()].sort((a, b) => b.at - a.at || a.slug.localeCompare(b.slug));
+}
+
+export function inView(item: LibraryItem, view: LibraryView): boolean {
+  if (view === "unread") return item.unread;
+  if (view === "shared") return !!(item.sent || item.shared);
+  if (view === "saved") return item.saved_at !== null;
+  return true;
+}
+
+/**
+ * One page of the user's library for a tab, filtered by `q` (title, owner or sender handle,
+ * case-insensitive). `counts` are per tab and ignore `q`.
+ */
+export async function getLibrary(
+  userId: number,
+  opts: { view?: LibraryView; q?: string; page?: number; limit?: number } = {}
+): Promise<{ items: LibraryItem[]; counts: LibraryCounts; total: number; page: number; limit: number; has_more: boolean }> {
+  const view = opts.view ?? "all";
+  const page = Math.max(1, Math.floor(opts.page ?? 1));
+  const limit = Math.max(1, Math.min(Math.floor(opts.limit ?? 30), 100));
+  const q = opts.q?.trim().toLowerCase().replace(/^@/, "") || null;
+
+  const all = await loadAll(userId);
+  const counts = Object.fromEntries(LIBRARY_VIEWS.map((v) => [v, all.filter((i) => inView(i, v)).length])) as LibraryCounts;
+  const matching = all.filter((i) => inView(i, view) && (!q || i.search.includes(q)));
+  const offset = (page - 1) * limit;
+  const items = matching.slice(offset, offset + limit).map(({ search: _search, ...i }) => i);
+  return { items, counts, total: matching.length, page, limit, has_more: offset + items.length < matching.length };
+}
+
+/** Pastes in the user's library with an unread send (for the nav badge). */
+export async function libraryUnreadCount(userId: number): Promise<number> {
+  const row = await db
+    .query<{ cnt: number }, [number, number, number, number]>(
+      `SELECT COUNT(DISTINCT s.doc_id) AS cnt
+         FROM document_sends s JOIN documents d ON d.id = s.doc_id
+        WHERE s.recipient_id = ? AND s.read_at IS NULL AND ${viewableSql("d")}`
+    )
+    .get(userId, userId, userId, userId);
+  return row?.cnt ?? 0;
+}
+
+/** The user opened this paste: every send of it to them is now read. */
+export async function markSendsRead(userId: number, docId: number): Promise<void> {
+  await db
+    .prepare("UPDATE document_sends SET read_at = unixepoch() WHERE recipient_id = ? AND doc_id = ? AND read_at IS NULL")
+    .run(userId, docId);
+}
+
+/** "Mark all read" in the Library: sends only (the bell's other notifications are left alone). */
+export async function markAllSendsRead(userId: number): Promise<number> {
+  const r = await db
+    .prepare("UPDATE document_sends SET read_at = unixepoch() WHERE recipient_id = ? AND read_at IS NULL")
+    .run(userId);
+  return r.changes;
+}

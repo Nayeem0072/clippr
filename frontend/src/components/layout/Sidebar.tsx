@@ -3,7 +3,7 @@ import { ThemePicker } from "./ThemePicker";
 import { useAuth } from "../../hooks/useAuth";
 import { useCallback, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { sendsApi } from "../../api/sends";
+import { libraryUnreadQuery } from "../../api/library";
 import { NotificationBell } from "./NotificationBell";
 import { FolderIcon } from "../collection/FolderIcon";
 
@@ -12,16 +12,23 @@ interface NavItem {
   label: string;
   icon: React.ReactNode;
   exact?: boolean;
+  /** A count shown after the label (a dot on the icon when the menu is collapsed). */
+  badge?: number;
 }
 
-function NavLink({ to, label, icon, exact }: NavItem) {
+function NavLink({ to, label, icon, exact, badge }: NavItem) {
   const { pathname } = useLocation();
   const active = exact ? pathname === to : pathname === to || pathname.startsWith(to + "/");
+  const name = badge ? `${label}, ${badge} unread` : label;
   return (
     // title/aria-label keep icon-only links (collapsed menu) named and give them a tooltip.
-    <Link to={to} className={`nav-link ${active ? "active" : ""}`} title={label} aria-label={label}>
-      {icon}
+    <Link to={to} className={`nav-link ${active ? "active" : ""}`} title={name} aria-label={name}>
+      <span className="nav-icon-wrap">
+        {icon}
+        {!!badge && <span className="nav-dot" aria-hidden="true" />}
+      </span>
       <span className="nav-label">{label}</span>
+      {!!badge && <span className="nav-badge" aria-hidden="true">{badge > 99 ? "99+" : badge}</span>}
     </Link>
   );
 }
@@ -65,16 +72,12 @@ const SettingsIcon = () => (
     <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/>
   </svg>
 );
-const SavedIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-    <path d="M3 2h10a1 1 0 011 1v11l-5.5-2.75L3 14V3a1 1 0 011-1z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"/>
-  </svg>
-);
-const SharedIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-    <path d="M2 9h3l1.5 2h3L11 9h3v4a.5.5 0 01-.5.5h-11A.5.5 0 012 13V9z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"/>
-    <path d="M2 9V4.5A.5.5 0 012.5 4h11a.5.5 0 01.5.5V9" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/>
-    <path d="M8 2v5M6 5l2 2 2-2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
+// Books on a shelf: pastes sent or shared with you, and the ones you saved.
+const LibraryIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <rect x="2" y="2.5" width="3" height="11" rx="0.8" stroke="currentColor" strokeWidth="1.4" />
+    <rect x="6.5" y="2.5" width="3" height="11" rx="0.8" stroke="currentColor" strokeWidth="1.4" />
+    <path d="M11.2 3.6l2.6-.7 2 9.7-2.6.7z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" transform="translate(-1.6 0.4)" />
   </svg>
 );
 
@@ -122,6 +125,8 @@ export function Sidebar() {
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useSidebarCollapsed();
   const toggleLabel = collapsed ? "Expand menu" : "Collapse menu";
+  const { data: unreadData } = useQuery(libraryUnreadQuery);
+  const libraryUnread = unreadData?.count ?? 0;
 
   return (
     <aside className={`app-sidebar${collapsed ? " collapsed" : ""}`} data-collapsed={collapsed}>
@@ -154,8 +159,7 @@ export function Sidebar() {
         <NavLink to="/new" label="New Paste" icon={<PlusIcon />} exact />
         <NavLink to="/search" label="Search" icon={<SearchIcon />} />
         <NavLink to={`/${user?.handle}`} label="My Pastes" icon={<DocsIcon />} />
-        <NavLink to="/shared" label="Shared" icon={<SharedIcon />} />
-        <NavLink to="/saved" label="Saved" icon={<SavedIcon />} />
+        <NavLink to="/library" label="Library" icon={<LibraryIcon />} badge={libraryUnread} />
         <NavLink to="/collections" label="Collections" icon={<FolderIcon />} />
         <NavLink to="/mux" label="Mux" icon={<MuxIcon />} />
       </nav>
@@ -250,7 +254,6 @@ const MoreIcon = () => (
 
 /** Pages reached from the phone nav's "More" sheet (the bar itself keeps five items). */
 const MORE_ITEMS = [
-  { to: "/saved", label: "Saved", icon: <SavedIcon /> },
   { to: "/collections", label: "Collections", icon: <FolderIcon /> },
   { to: "/mux", label: "Mux", icon: <MuxIcon /> },
   { to: "/groups", label: "Groups", icon: <OrgsIcon /> },
@@ -267,11 +270,7 @@ export function MobileNav() {
     exact ? pathname === path : pathname === path || pathname.startsWith(path + "/")
   , [pathname]);
 
-  const { data: countData } = useQuery({
-    queryKey: ["unread-count"],
-    queryFn: sendsApi.getUnreadCount,
-    refetchInterval: 30_000,
-  });
+  const { data: countData } = useQuery(libraryUnreadQuery);
   const unreadCount = countData?.count ?? 0;
 
   // Close the sheet on navigation and on Escape.
@@ -313,9 +312,13 @@ export function MobileNav() {
           <DocsIcon />
           Pastes
         </Link>
-        <Link to="/shared" className={`mobile-nav-item ${active("/shared") ? "active" : ""}`}>
+        <Link
+          to="/library"
+          className={`mobile-nav-item ${active("/library") ? "active" : ""}`}
+          aria-label={unreadCount > 0 ? `Library, ${unreadCount} unread` : undefined}
+        >
           <div style={{ position: "relative", display: "inline-flex" }}>
-            <SharedIcon />
+            <LibraryIcon />
             {unreadCount > 0 && (
               <span style={{
                 position: "absolute", top: -3, right: -4,
@@ -323,7 +326,7 @@ export function MobileNav() {
               }} />
             )}
           </div>
-          Shared
+          Library
         </Link>
         <button
           type="button"

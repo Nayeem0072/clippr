@@ -22,3 +22,11 @@ export function formatRelative(unixTs: number): string {
 export function truncate(str: string, maxLen: number): string {
   return str.length > maxLen ? str.slice(0, maxLen) + "…" : str;
 }
+
+/** "32m ago", "3d ago", then "Nov 26" (year only when it isn't this year): fits the narrow date column. */
+export function shortWhen(ts: number): string {
+  if (Date.now() / 1000 - ts < 7 * 86400) return formatRelative(ts);
+  const d = new Date(ts * 1000);
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleDateString("en-US", sameYear ? { month: "short", day: "numeric" } : { month: "short", year: "numeric" });
+}

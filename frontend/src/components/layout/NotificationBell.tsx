@@ -325,11 +325,11 @@ export function NotificationBell() {
           {/* Footer */}
           <div style={{ padding: "10px 16px", borderTop: "1px solid var(--color-border)" }}>
             <Link
-              to="/shared"
+              to="/library?view=shared"
               onClick={() => setIsOpen(false)}
               style={{ fontSize: 12, color: "var(--color-blue)", textDecoration: "none" }}
             >
-              View all shared pastes →
+              Open Library →
             </Link>
           </div>
         </div>,
