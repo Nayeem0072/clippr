@@ -277,7 +277,7 @@ export default function HomePage() {
 
           <Tile title="Works with Claude" isNew wide
             text="Connect Clippr to Claude.ai or Claude Code, then ask Claude to find, save or update your pastes."
-            action={<Link to="/settings" className="home-link home-tile-action">How to connect →</Link>}>
+            action={<Link to="/settings?section=claude" className="home-link home-tile-action">How to connect →</Link>}>
             <div className="home-well home-claude-chat" aria-hidden="true">
               <span className="home-claude-ask">Remember how we deploy the mail relay</span>
               <span className="home-claude-reply">

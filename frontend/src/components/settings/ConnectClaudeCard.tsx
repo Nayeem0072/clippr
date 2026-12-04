@@ -48,7 +48,11 @@ function CodeBlock({ text, label }: { text: string; label: string }) {
   );
 }
 
-export function ConnectClaudeCard() {
+/**
+ * Connecting Claude over MCP: connector URL, Claude Code tokens, memory instructions, and the tokens and
+ * connected apps to revoke. `bare` leaves out the card and its title (the Settings section supplies them).
+ */
+export function ConnectClaudeCard({ bare = false }: { bare?: boolean } = {}) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const [name, setName] = useState("Claude Code");
@@ -78,9 +82,7 @@ export function ConnectClaudeCard() {
 
   const command = `claude mcp add --transport http clippr ${mcpUrl} --header "Authorization: Bearer ${created ?? "<token>"}"`;
 
-  return (
-    <div className="pp-card" style={{ padding: 24 }}>
-      <h2 style={sectionTitle}>Connect Claude (memory vault)</h2>
+  const body = (
       <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
         <p style={{ ...hint, fontSize: 13 }}>
           Connect Claude to clippr over MCP. Claude saves notes about your work as private Markdown pastes in a{" "}
@@ -177,6 +179,13 @@ export function ConnectClaudeCard() {
           <LoadMore hasNextPage={tokens.hasNextPage} isFetchingNextPage={tokens.isFetchingNextPage} fetchNextPage={tokens.fetchNextPage} />
         </div>
       </div>
+  );
+
+  if (bare) return body;
+  return (
+    <div className="pp-card" style={{ padding: 24 }}>
+      <h2 style={sectionTitle}>Connect Claude (memory vault)</h2>
+      {body}
     </div>
   );
 }
