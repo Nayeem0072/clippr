@@ -2039,11 +2039,13 @@
 .activity-legend .activity-strip-team { width: 6px; height: 6px; }
 .heat-tip {
   position: absolute; bottom: calc(100% + 10px); right: -12px; width: 260px; box-sizing: border-box;
-  display: none; flex-direction: column; gap: 6px; padding: 12px 14px;
+  /* Hidden with visibility, not display, so ActivityStrip can measure it to choose up or down. */
+  display: flex; visibility: hidden; flex-direction: column; gap: 6px; padding: 12px 14px;
   background: var(--color-card); border: 1px solid var(--color-border); border-radius: 10px;
   box-shadow: var(--shadow-card-hover); font-size: 12.5px; color: var(--color-ink); text-align: left;
 }
-.activity-strip:hover .heat-tip, .activity-strip:focus-within .heat-tip, .activity-strip.open .heat-tip { display: flex; animation: fade-up 0.12s ease backwards; }
+.activity-strip:hover .heat-tip, .activity-strip:focus-within .heat-tip, .activity-strip.open .heat-tip { visibility: visible; animation: fade-up 0.12s ease backwards; }
+.activity-strip.below .heat-tip { bottom: auto; top: calc(100% + 10px); }
 .heat-tip-title { font-weight: 700; }
 .heat-tip-pin { color: var(--color-blue); font-size: 12px; }
 .heat-tip-summary { color: var(--color-ink-2); font-size: 12px; }
