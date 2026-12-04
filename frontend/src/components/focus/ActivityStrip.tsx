@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { FocusItem } from "../../api/focus";
 import { useIsMobile } from "../../hooks/useIsMobile";
 import { activityLine, barShade, heatLevel, pinLabel, stripBars, stripSummary } from "../../lib/focus";
@@ -13,6 +13,17 @@ const NO_DAYS = { you: [] as number[], team: [] as number[] };
 export function ActivityStrip({ item }: { item: FocusItem }) {
   const tipId = useId();
   const [open, setOpen] = useState(false);
+  const [below, setBelow] = useState(false);
+  const wrapRef = useRef<HTMLSpanElement>(null);
+  const tipRef = useRef<HTMLSpanElement>(null);
+  // The tooltip opens upward; near the top of the scrolling page it would be cut off, so it opens below.
+  const place = () => {
+    const wrap = wrapRef.current, tip = tipRef.current;
+    if (!wrap || !tip) return;
+    const r = wrap.getBoundingClientRect();
+    const clipTop = Math.max(0, wrap.closest(".app-content")?.getBoundingClientRect().top ?? 0);
+    setBelow(r.top - tip.offsetHeight - 10 < clipTop + 8);
+  };
   const mobile = useIsMobile();
   const days = item.activity.days ?? NO_DAYS;
   const bars = days.you.length ? stripBars(days, mobile ? 7 : 21) : [];
@@ -23,7 +34,13 @@ export function ActivityStrip({ item }: { item: FocusItem }) {
   const more = item.activity.total - events.length;
 
   return (
-    <span className={`activity-strip${open ? " open" : ""}`}>
+    <span
+      ref={wrapRef}
+      className={`activity-strip${open ? " open" : ""}${below ? " below" : ""}`}
+      onPointerEnter={place}
+      onFocus={place}
+      onPointerLeave={(e) => !open && !e.currentTarget.contains(document.activeElement) && setBelow(false)}
+    >
       <button
         type="button"
         className="activity-strip-btn"
@@ -43,7 +60,7 @@ export function ActivityStrip({ item }: { item: FocusItem }) {
           ))}
         </span>
       </button>
-      <span role="tooltip" id={tipId} className="heat-tip">
+      <span role="tooltip" id={tipId} ref={tipRef} className="heat-tip">
         <span className="heat-tip-title">Importance {level} of 5</span>
         {item.pin && <span className="heat-tip-pin">{pinLabel(item.pin.expires_at)}</span>}
         {summary && <span className="heat-tip-summary">{summary}</span>}
