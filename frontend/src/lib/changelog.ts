@@ -17,6 +17,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-05",
+    kind: "improved",
+    title: "Sheets on the home page",
+    description:
+      "The home page now shows sheet pastes, with a small working budget: change a cost and the total recalculates with the same formulas sheets use.",
+    link: { to: "/", label: "See the home page" },
+  },
+  {
     date: "2026-12-04",
     kind: "improved",
     title: "See the last 3 weeks of each paste on Activities",
