@@ -19,6 +19,14 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-04",
     kind: "improved",
+    title: "Latest updates on the home page",
+    description:
+      "The home page now shows the latest update at the top, with a link to this page. It also says plainly that pastes aren't encrypted, so keep passwords and keys out of them.",
+    link: { to: "/", label: "Home page" },
+  },
+  {
+    date: "2026-12-04",
+    kind: "improved",
     title: "A cleaner New Paste page",
     description:
       "Pick Code, Markdown, Checklist or Diagram from named tabs at the top, next to Save. The title, language, who can see it and collection now sit together above a taller editor; on phones they fold into one line that opens a settings sheet. Pasting into an empty editor now picks the language even when your default is set to something else. Jump back in and Recent moved under the editor, and the edit page uses the same layout.",

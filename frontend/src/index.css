@@ -1427,6 +1427,27 @@
   padding: 0 0.06em;
   margin: 0 -0.06em;
 }
+/* "What's new" pill above the headline (links to /whats-new). */
+.home-whatsnew {
+  align-self: flex-start; max-width: 100%; display: inline-flex; align-items: center; gap: 8px;
+  padding: 5px 12px 5px 5px; border-radius: 999px; text-decoration: none;
+  background: var(--color-surface); border: 1px solid var(--color-border);
+  font-size: 12.5px; color: var(--color-ink-2); transition: border-color 0.15s;
+}
+.home-whatsnew:hover { border-color: var(--color-blue); }
+.home-whatsnew-icon {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 24px; height: 24px; border-radius: 999px; color: var(--color-blue); background: var(--color-blue-dim);
+}
+.home-whatsnew-label { font-weight: 600; color: var(--color-ink); flex-shrink: 0; }
+.home-whatsnew-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-whatsnew-arrow { color: var(--color-blue); flex-shrink: 0; }
+/* Small print under the trending list. */
+.home-disclaimer {
+  margin: 0; padding-top: 20px; border-top: 1px solid var(--color-border);
+  font-size: 12.5px; line-height: 1.6; color: var(--color-ink-3); text-align: center; text-wrap: balance;
+}
+.home-disclaimer strong { color: var(--color-ink-2); font-weight: 600; }
 .home-lede { margin: 0; font-size: 16px; line-height: 1.6; color: var(--color-ink-2); }
 .home-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .home-checks li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.5; color: var(--color-ink); }

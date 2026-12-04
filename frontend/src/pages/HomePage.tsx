@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { trendingApi } from "../api/trending";
 import { DocCard } from "../components/document/DocCard";
+import { CHANGELOG } from "../lib/changelog";
 
 function TrendingPublicDocs() {
   const { data } = useQuery({
@@ -27,6 +28,26 @@ function TrendingPublicDocs() {
         ))}
       </div>
     </section>
+  );
+}
+
+const SparkleIcon = () => (
+  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path d="M8 1.5l1.6 4.1 4.1 1.6-4.1 1.6L8 12.9 6.4 8.8 2.3 7.2l4.1-1.6L8 1.5z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"/>
+    <path d="M13 11.5v3M11.5 13h3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/>
+  </svg>
+);
+
+/** Pill above the headline: the latest changelog entry, linking to /whats-new. */
+function WhatsNewPill() {
+  const latest = CHANGELOG[0];
+  return (
+    <Link to="/whats-new" className="home-whatsnew" aria-label={`What's new${latest ? `: ${latest.title}` : ""}`}>
+      <span className="home-whatsnew-icon"><SparkleIcon /></span>
+      <span className="home-whatsnew-label">What's new</span>
+      {latest && <span className="home-whatsnew-title">{latest.title}</span>}
+      <span aria-hidden="true" className="home-whatsnew-arrow">→</span>
+    </Link>
   );
 }
 
@@ -116,6 +137,7 @@ export default function HomePage() {
     <div className="home">
       <div className="home-split">
         <section className="home-intro">
+          <WhatsNewPill />
           <h1>One place for the <span className="home-accent">bits</span> your team keeps sharing</h1>
           <p className="home-lede">
             Stop digging through chat history for that one config. Put it in Clippr, share the link, and find it again later.
@@ -241,6 +263,11 @@ export default function HomePage() {
       </div>
 
       <TrendingPublicDocs />
+
+      <p className="home-disclaimer" role="note">
+        <strong>Heads up:</strong> pastes aren't encrypted. Clippr stores what you paste as it is, so please don't
+        put passwords, API keys or other secrets in it, even in private pastes.
+      </p>
     </div>
   );
 }
