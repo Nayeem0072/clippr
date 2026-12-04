@@ -14,7 +14,9 @@ import { viewableSql } from "./docAccess.js";
  * it to the user is unread; opening it marks those read (`markSendsRead`).
  *
  * Tabs: **all** = own pastes plus saved ones, saved first (newest save first), then own pastes by
- * last change; **unread** / **shared** = sends and shares; **saved** = saved pastes.
+ * last change; **shared** = sends and shares, unread ones first; **unread** = unread sends only
+ * (kept for the API and the badge count; the page shows them at the top of Shared);
+ * **saved** = saved pastes.
  */
 
 export type LibraryView = "all" | "unread" | "shared" | "saved";
@@ -155,6 +157,12 @@ function allOrder(a: LibraryItem, b: LibraryItem): number {
   return b.at - a.at || a.slug.localeCompare(b.slug);
 }
 
+/** The Shared tab's order: unread first, then newest first (`at`). */
+function sharedOrder(a: LibraryItem, b: LibraryItem): number {
+  if (a.unread !== b.unread) return a.unread ? -1 : 1;
+  return b.at - a.at || a.slug.localeCompare(b.slug);
+}
+
 /**
  * One page of the user's library for a tab, filtered by `q` (title, owner or sender handle,
  * case-insensitive). `counts` are per tab and ignore `q`.
@@ -172,6 +180,7 @@ export async function getLibrary(
   const counts = Object.fromEntries(LIBRARY_VIEWS.map((v) => [v, all.filter((i) => inView(i, v)).length])) as LibraryCounts;
   const matching = all.filter((i) => inView(i, view) && (!q || i.search.includes(q)));
   if (view === "all") matching.sort(allOrder);
+  else if (view === "shared") matching.sort(sharedOrder);
   const offset = (page - 1) * limit;
   const items = matching.slice(offset, offset + limit).map(({ search: _search, ...i }) => i);
   return { items, counts, total: matching.length, page, limit, has_more: offset + items.length < matching.length };

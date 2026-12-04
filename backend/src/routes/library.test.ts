@@ -63,7 +63,7 @@ describe("library", () => {
     expect(all.items.map((i) => i.slug)).toEqual([kept, both]); // All = your pastes + saved ones
     expect(all.counts).toEqual({ all: 2, unread: 2, shared: 3, saved: 2 });
     const l = await library(me, "view=shared");
-    expect(l.items.map((i) => i.slug)).toEqual([both, priv, sent]);
+    expect(l.items.map((i) => i.slug)).toEqual([both, sent, priv]); // unread first, then newest
 
     const s = l.items.find((i) => i.slug === sent)!;
     expect(s.sent).toMatchObject({ by_handle: rahim.user.handle, message: "Can you add the failover part?" });
@@ -213,6 +213,32 @@ describe("library: All tab (your pastes, saved first)", () => {
     expect((await slugs(me)).length).toBe(2);
     expect(await slugs(me, "q=kafka")).toEqual([a]);
     expect(await slugs(me, "q=other")).toEqual([]);
+  });
+});
+
+describe("library: Shared tab (unread first)", () => {
+  it("puts unread sends on top, newest first, then the rest newest first; opening one moves it down", async () => {
+    const me = await signup("lib-sh");
+    const other = await signup("lib-sh-from");
+    const oldUnread = await paste(other);
+    await send(other, oldUnread, me);
+    await backdate(oldUnread, 400);
+    const priv = await paste(other, { privacy: "private" });
+    await share(other, priv, me);
+    await backdate(priv, 300);
+    const read = await paste(other);
+    await send(other, read, me);
+    await backdate(read, 200);
+    await call("GET", `/api/documents/${read}`, undefined, me.token); // opened → read
+    const newUnread = await paste(other);
+    await send(other, newUnread, me);
+
+    expect(await slugs(me, "view=shared")).toEqual([newUnread, oldUnread, read, priv]);
+    const l = await library(me, "view=shared");
+    expect(l.counts).toMatchObject({ shared: 4, unread: 2 });
+
+    await call("GET", `/api/documents/${newUnread}`, undefined, me.token);
+    expect(await slugs(me, "view=shared")).toEqual([oldUnread, newUnread, read, priv]);
   });
 });
 
