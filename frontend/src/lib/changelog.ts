@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-04",
+    kind: "improved",
+    title: "A cleaner New Paste page",
+    description:
+      "Pick Code, Markdown, Checklist or Diagram from named tabs at the top, next to Save. The title, language, who can see it and collection now sit together above a taller editor; on phones they fold into one line that opens a settings sheet. Pasting into an empty editor now picks the language even when your default is set to something else. Jump back in and Recent moved under the editor, and the edit page uses the same layout.",
+    link: { to: "/new", label: "New paste" },
+  },
+  {
+    date: "2026-12-04",
     kind: "new",
     title: "Library: Shared with me and Saved in one place",
     description:

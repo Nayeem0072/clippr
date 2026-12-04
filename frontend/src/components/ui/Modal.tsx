@@ -24,12 +24,12 @@ export function Modal({ open, onClose, title, children, width = 440 }: ModalProp
       {/* Fixed backdrop — always covers the full viewport */}
       <div
         onClick={onClose}
-        style={{ position: "fixed", inset: 0, zIndex: 50, background: "rgba(0,0,0,0.4)" }}
+        style={{ position: "fixed", inset: 0, zIndex: 300, background: "rgba(0,0,0,0.4)" }}
         className="animate-fade-in"
       />
       {/* Scrollable container sits on top of backdrop */}
       <div style={{
-        position: "fixed", inset: 0, zIndex: 51,
+        position: "fixed", inset: 0, zIndex: 301,
         overflowY: "auto",
         display: "flex", justifyContent: "center",
         padding: "60px 16px 32px",

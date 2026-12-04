@@ -5,13 +5,18 @@ interface StickyEditorHeaderProps {
   subtitle?: ReactNode;
   /** Buttons on the right (Save, Cancel, ...). */
   children: ReactNode;
+  /**
+   * Controls shown in place of the title on wide screens (the new-paste kind tabs). The title
+   * then stays for screen readers, and on phones it shows with these on a row of their own.
+   */
+  lead?: ReactNode;
 }
 
 /**
  * Page header for the paste editors (New / Edit). It sticks to the top while scrolling so
  * Save stays reachable on long pastes; once stuck it compacts and shows a divider.
  */
-export function StickyEditorHeader({ title, subtitle, children }: StickyEditorHeaderProps) {
+export function StickyEditorHeader({ title, subtitle, children, lead }: StickyEditorHeaderProps) {
   const sentinelRef = useRef<HTMLDivElement>(null);
   const [stuck, setStuck] = useState(false);
 
@@ -27,11 +32,12 @@ export function StickyEditorHeader({ title, subtitle, children }: StickyEditorHe
     <>
       {/* Zero-height marker: once it scrolls out of view, the header below is stuck. */}
       <div ref={sentinelRef} aria-hidden="true" />
-      <div className={`editor-header${stuck ? " stuck" : ""}`} data-testid="editor-header">
-        <div style={{ minWidth: 0 }}>
+      <div className={`editor-header${stuck ? " stuck" : ""}${lead ? " has-lead" : ""}`} data-testid="editor-header">
+        <div className="editor-header-text" style={{ minWidth: 0 }}>
           <h1 className="editor-header-title">{title}</h1>
           {subtitle && <p className="editor-header-sub">{subtitle}</p>}
         </div>
+        {lead && <div className="editor-header-lead">{lead}</div>}
         <div className="editor-header-actions">{children}</div>
       </div>
     </>
