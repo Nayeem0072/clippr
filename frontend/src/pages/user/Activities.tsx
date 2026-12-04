@@ -70,8 +70,7 @@ export function Activities({ handle }: { handle: string }) {
           <h1 style={{ fontSize: 22, fontWeight: 700, color: "var(--color-ink)", margin: "0 0 4px" }}>Activities</h1>
           <p style={{ fontSize: 13, color: "var(--color-ink-2)", margin: 0 }}>
             What you and your teams worked on lately ·{" "}
-            <Link to="/library" style={{ color: "var(--color-blue)", textDecoration: "none" }}>All your pastes</Link> ·{" "}
-            <Link to="/settings" style={{ color: "var(--color-blue)", textDecoration: "none" }}>Edit profile</Link>
+            <Link to="/library" style={{ color: "var(--color-blue)", textDecoration: "none" }}>All your pastes</Link>
           </p>
         </div>
         <Link to="/new"><Button>New paste</Button></Link>
