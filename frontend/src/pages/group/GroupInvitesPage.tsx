@@ -118,7 +118,7 @@ export default function GroupInvitesPage() {
   if (isLoading) return <PageLoader />;
 
   return (
-    <div style={{ maxWidth: 700, margin: "0 auto", display: "flex", flexDirection: "column", gap: 40 }}>
+    <div className="page-col" style={{ display: "flex", flexDirection: "column", gap: 40 }}>
 
       {/* ── Invite by Handle ── */}
       <section style={{ display: "flex", flexDirection: "column", gap: 20 }}>

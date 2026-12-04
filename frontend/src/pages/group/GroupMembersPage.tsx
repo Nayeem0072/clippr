@@ -42,7 +42,7 @@ export default function GroupMembersPage() {
   const isAdminOrAbove = my_role === "owner" || my_role === "admin";
 
   return (
-    <div style={{ maxWidth: 700, margin: "0 auto", display: "flex", flexDirection: "column", gap: 24 }}>
+    <div className="page-col" style={{ display: "flex", flexDirection: "column", gap: 24 }}>
       <h1 style={{ fontSize: 22, fontWeight: 700, color: "var(--color-ink)", margin: 0 }}>
         Members{q.total !== undefined && <span style={{ fontSize: 14, fontWeight: 500, color: "var(--color-ink-3)" }}> · {q.total}</span>}
       </h1>

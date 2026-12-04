@@ -12,6 +12,8 @@ import { isChecklistDoc, isChecklistEmpty } from "../../lib/checklist";
 import { isMarkdownDoc } from "../../lib/markdown";
 import { isSheetDoc, isSheetEmpty } from "../../lib/sheet";
 import { Button } from "../../components/ui/Button";
+import { FullscreenToggle } from "../../components/ui/FullscreenToggle";
+import { useFullscreen } from "../../hooks/useFullscreen";
 import { PageLoader } from "../../components/ui/Spinner";
 import { useToast } from "../../components/ui/Toast";
 import { ApiError } from "../../api/client";
@@ -25,6 +27,7 @@ export default function EditDocPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { toast } = useToast();
+  const fs = useFullscreen();
 
   const { data, isLoading } = useQuery({
     queryKey: ["doc", slug],
@@ -132,11 +135,12 @@ export default function EditDocPage() {
   }
 
   return (
-    <div>
+    <div className={`page-col editor-page${fs.full ? " is-full" : ""}`}>
       <StickyEditorHeader
         title={isDiagram ? "Edit diagram" : isChecklist ? "Edit checklist" : isSheet ? "Edit sheet" : isMarkdown ? "Edit Markdown" : "Edit paste"}
         subtitle={otherEditors.length > 0 ? <EditorsBadge editors={otherEditors} also /> : undefined}
       >
+        <FullscreenToggle full={fs.full} onToggle={fs.toggle} />
         <Button variant="ghost" onClick={() => navigate(`/docs/${slug}`)}>Cancel</Button>
         <Button onClick={() => update.mutate()} loading={update.isPending} title="Save (⌘S / Ctrl+S)">
           <span>Save<span className="save-label-long"> changes</span></span>
@@ -160,6 +164,7 @@ export default function EditDocPage() {
           diagram={isDiagram ? data.doc.content : null}
           diagramRef={diagramRef}
           canChangePrivacy={isOwner}
+          fill={fs.full}
         />
       </div>
     </div>

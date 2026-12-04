@@ -49,7 +49,7 @@ export default function ProfilePage() {
     : docs;
 
   return (
-    <div style={{ maxWidth: 900, margin: "0 auto", display: "flex", flexDirection: "column", gap: 40 }}>
+    <div className="page-col" style={{ display: "flex", flexDirection: "column", gap: 40 }}>
       {/* Profile header */}
       <div style={{ display: "flex", alignItems: "flex-start", gap: 20 }}>
         <div style={{

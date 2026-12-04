@@ -19,6 +19,8 @@ import { CollectionSelect } from "../collection/CollectionSelect";
 export type EditorMode = "code" | "markdown" | "checklist" | "sheet" | "diagram";
 
 interface DocEditorProps {
+  /** Full screen: the editor fills the space it is given (see .is-full in index.css). */
+  fill?: boolean;
   title: string;
   content: string;
   language: string;
@@ -71,7 +73,7 @@ export function DocEditor({
   title, content, language, privacy, groupId, userGroups, showSetDefault, onSetDefault, onChange,
   mode = "code", diagram = null, onDiagramChange, diagramRef,
   checklist = "", onChecklistChange, sheet = "", onSheetChange, markdown = "", onMarkdownChange,
-  collectionId, onCollectionChange, canChangePrivacy = true,
+  collectionId, onCollectionChange, canChangePrivacy = true, fill = false,
 }: DocEditorProps) {
   const isDiagram = mode === "diagram";
   const isChecklist = mode === "checklist";
@@ -226,12 +228,12 @@ export function DocEditor({
             value={diagram}
             editable
             onChange={(json) => onDiagramChange?.(json)}
-            height="var(--diagram-editor-h)"
+            height={fill ? "100%" : "var(--diagram-editor-h)"}
           />
         ) : isChecklist ? (
           <ChecklistEditor value={checklist} onChange={(v) => onChecklistChange?.(v)} />
         ) : isSheet ? (
-          <SheetEditor value={sheet} onChange={(v) => onSheetChange?.(v)} />
+          <SheetEditor value={sheet} onChange={(v) => onSheetChange?.(v)} maxHeight={fill ? "none" : undefined} />
         ) : isMarkdown ? (
           <MarkdownEditor value={markdown} onChange={(v) => onMarkdownChange?.(v)} />
         ) : (
@@ -240,7 +242,7 @@ export function DocEditor({
             onChange={(v) => onChange("content", v)}
             language={language}
             placeholder="// Paste your code, config, or text here. The language is picked for you."
-            minHeight={isMobile ? "300px" : "420px"}
+            minHeight={fill ? "0" : isMobile ? "300px" : "420px"}
             onPaste={(text) => {
               if (!shouldDetectLanguage(content, language)) return;
               const found = detectLanguage(text);

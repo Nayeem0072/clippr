@@ -35,7 +35,7 @@ export default function GroupRequestsPage() {
   if (isLoading) return <PageLoader />;
 
   return (
-    <div style={{ maxWidth: 700, margin: "0 auto", display: "flex", flexDirection: "column", gap: 24 }}>
+    <div className="page-col" style={{ display: "flex", flexDirection: "column", gap: 24 }}>
       <h1 style={{ fontSize: 22, fontWeight: 700, color: "var(--color-ink)", margin: 0 }}>Join Requests</h1>
 
       {requests.length === 0 ? (

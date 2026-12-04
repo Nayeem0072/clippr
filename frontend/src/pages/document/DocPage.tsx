@@ -9,6 +9,8 @@ import { DocViewer } from "../../components/document/DocViewer";
 import { SendPanel } from "../../components/document/SendPanel";
 import { Badge, PrivacyBadge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
+import { FullscreenToggle } from "../../components/ui/FullscreenToggle";
+import { useFullscreen } from "../../hooks/useFullscreen";
 import { Modal } from "../../components/ui/Modal";
 import { PageLoader } from "../../components/ui/Spinner";
 import { useToast } from "../../components/ui/Toast";
@@ -35,6 +37,7 @@ export default function DocPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { toast } = useToast();
+  const fs = useFullscreen();
 const [sendOpen, setSendOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
@@ -171,7 +174,7 @@ const [sendOpen, setSendOpen] = useState(false);
   );
 
   return (
-    <div className="max-w-4xl mx-auto space-y-5">
+    <div className="page-col space-y-5">
       {/* Header */}
       <div className="flex items-start gap-4">
         <div className="flex-1 min-w-0">
@@ -302,22 +305,24 @@ const [sendOpen, setSendOpen] = useState(false);
       </div>
 
       {/* Code viewer */}
-      <div style={{ borderRadius: 14, overflow: "hidden", border: "1px solid var(--color-border)" }}>
+      <div className={`doc-content${fs.full ? " is-full" : ""}`}>
         {/* Tab bar */}
-        <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 16px", background: "var(--color-surface)", borderBottom: "1px solid var(--color-border)" }}>
+        <div className="doc-content-bar">
           <div style={{ display: "flex", gap: 6 }}>
             <div style={{ width: 10, height: 10, borderRadius: "50%", background: "var(--color-border)" }} />
             <div style={{ width: 10, height: 10, borderRadius: "50%", background: "var(--color-border)" }} />
             <div style={{ width: 10, height: 10, borderRadius: "50%", background: "var(--color-border)" }} />
           </div>
-          <span style={{ fontSize: 11, fontFamily: "monospace", color: "var(--color-ink-3)" }}>{doc.title}.{isDiagram ? "excalidraw" : isChecklist ? "todo" : isSheet ? "csv" : isMarkdownDoc(doc.language) ? "md" : doc.language}</span>
+          <span style={{ fontSize: 11, fontFamily: "monospace", color: "var(--color-ink-3)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{doc.title}.{isDiagram ? "excalidraw" : isChecklist ? "todo" : isSheet ? "csv" : isMarkdownDoc(doc.language) ? "md" : doc.language}</span>
+          <span style={{ flex: 1 }} />
+          <FullscreenToggle full={fs.full} onToggle={fs.toggle} label="Fit screen" size="sm" />
         </div>
 
         {isDiagram ? (
-          <LazyDiagramCanvas key={doc.updated_at} value={doc.content} editable={false} height="var(--diagram-view-h)" />
+          <LazyDiagramCanvas key={doc.updated_at} value={doc.content} editable={false} height={fs.full ? "100%" : "var(--diagram-view-h)"} />
         ) : isSheet ? (
           <div style={{ background: "var(--color-paste-bg)" }}>
-            <SheetView slug={doc.slug} content={doc.content} canEdit={!!doc.can_edit} />
+            <SheetView slug={doc.slug} content={doc.content} canEdit={!!doc.can_edit} maxHeight={fs.full ? "none" : undefined} />
           </div>
         ) : isChecklist ? (
           <div style={{ background: "var(--color-paste-bg)" }}>
