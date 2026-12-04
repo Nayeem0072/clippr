@@ -11,7 +11,7 @@ import {
   type DividerRect, type MuxNode, type Size, type SplitDir, type SplitSide,
 } from "../../lib/muxTree";
 import { useToast } from "../../components/ui/Toast";
-import type { Document } from "../../api/documents";
+import { docsApi, type Document } from "../../api/documents";
 
 const GAP = 4; // px on each side of a divider (PANE_GAP = 2 × GAP)
 
@@ -109,7 +109,13 @@ function Divider({ d, containerRef, onResize }: {
 
 /** Tab label for mobile: reads the paste title from the cache the pane fills (no extra fetch). */
 function TabLabel({ slug }: { slug: string | null }) {
-  const { data } = useQuery<{ doc: Document }>({ queryKey: ["doc", slug], enabled: false });
+  // Same fetcher as MuxPane (no view counted): `enabled: false` means it never runs from here, but
+  // without one a refetch of this key (live refresh, a save) logs "No queryFn was passed".
+  const { data } = useQuery<{ doc: Document }>({
+    queryKey: ["doc", slug],
+    queryFn: () => docsApi.get(slug!, { countView: false }),
+    enabled: false,
+  });
   if (!slug) return <>Empty</>;
   return <>{data?.doc.title || slug}</>;
 }

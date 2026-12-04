@@ -2,7 +2,7 @@
 //   { "type": "clippr-sheet", "version": 1, "header": true, "rows": [["Name", "Qty"], ["Bolts", "4"]] }
 // Mirrors backend/src/lib/sheet.ts. Formulas are in ./sheetFormula (an identical copy of the backend's).
 
-import { displayValue, evaluateSheet, type CellValue } from "./sheetFormula";
+import { SHEET_MAX_COLS, SHEET_MAX_ROWS, displayValue, evaluateSheet, type CellValue } from "./sheetFormula";
 
 export const SHEET_LANGUAGE = "sheet";
 export const SHEET_TYPE = "clippr-sheet";
@@ -76,13 +76,12 @@ export function applyCellChanges(rows: string[][], changes: CellChange[]): strin
 }
 
 /**
- * Cells pasted from Excel, Google Sheets or Numbers: tab-separated, one row per line, with
- * "quoted" cells for text holding tabs, newlines or quotes. Returns null for plain text with
- * no tab or newline, which goes into a single cell instead.
+ * Splits delimited text into rows of cells, the way spreadsheets write it: a cell may be
+ * "quoted" to hold the delimiter, newlines or quotes ("" is one quote). \r\n and \r count as
+ * line breaks; one trailing line break is ignored.
  */
-export function parsePastedGrid(text: string): string[][] | null {
+export function parseDelimited(text: string, delim: string): string[][] {
   const src = text.replace(/\r\n?/g, "\n").replace(/\n$/, "");
-  if (!src.includes("\t") && !src.includes("\n")) return null;
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
@@ -103,7 +102,7 @@ export function parsePastedGrid(text: string): string[][] | null {
       continue;
     }
     if (ch === '"' && atStart) { quoted = true; atStart = false; i++; continue; }
-    if (ch === "\t") { row.push(cell); cell = ""; atStart = true; i++; continue; }
+    if (ch === delim) { row.push(cell); cell = ""; atStart = true; i++; continue; }
     if (ch === "\n") { row.push(cell); rows.push(row); row = []; cell = ""; atStart = true; i++; continue; }
     cell += ch;
     atStart = false;
@@ -111,7 +110,49 @@ export function parsePastedGrid(text: string): string[][] | null {
   }
   row.push(cell);
   rows.push(row);
-  return rows.map((r) => r.map((v) => v.slice(0, MAX_SHEET_CELL_LENGTH)));
+  return rows;
+}
+
+/**
+ * Cells pasted from Excel, Google Sheets or Numbers: tab-separated, one row per line. Returns
+ * null for plain text with no tab or newline, which goes into a single cell instead.
+ */
+export function parsePastedGrid(text: string): string[][] | null {
+  if (!text.includes("\t") && !/[\r\n]./.test(text)) return null;
+  return parseDelimited(text, "\t").map((r) => r.map((v) => v.slice(0, MAX_SHEET_CELL_LENGTH)));
+}
+
+/** Tab, else semicolon (Excel's CSV in many locales), else comma: whichever the first line uses most. */
+export function detectDelimiter(text: string): string {
+  const first = (text.replace(/^\uFEFF/, "").split(/\r?\n/)[0] ?? "").replace(/"[^"]*"/g, "");
+  const count = (d: string) => first.split(d).length - 1;
+  if (count("\t") > 0) return "\t";
+  return count(";") > count(",") ? ";" : ",";
+}
+
+/**
+ * A CSV / TSV file as sheet rows (normalised), clipped to the sheet limits. `truncated` says
+ * whether rows, columns or cell text had to be cut.
+ */
+export function parseCsv(text: string): { rows: string[][]; truncated: boolean } {
+  const body = text.replace(/^\uFEFF/, "");
+  const all = parseDelimited(body, detectDelimiter(body));
+  let truncated = all.length > SHEET_MAX_ROWS;
+  const rows = all.slice(0, SHEET_MAX_ROWS).map((r) => {
+    if (r.length > SHEET_MAX_COLS) truncated = true;
+    return r.slice(0, SHEET_MAX_COLS).map((v) => {
+      if (v.length > MAX_SHEET_CELL_LENGTH) truncated = true;
+      return v.slice(0, MAX_SHEET_CELL_LENGTH);
+    });
+  });
+  return { rows: normalizeRows(rows), truncated };
+}
+
+/** A header row looks like: every cell of the first row is text, and the second row has a number. */
+export function looksLikeHeader(rows: string[][]): boolean {
+  if (rows.length < 2) return false;
+  const isNum = (v: string) => v.trim() !== "" && !Number.isNaN(Number(v));
+  return rows[0].every((v) => v.trim() === "" || !isNum(v)) && rows[0].some((v) => v.trim()) && rows[1].some(isNum);
 }
 
 const tsvCell = (v: string) => (/[\t\n"]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
