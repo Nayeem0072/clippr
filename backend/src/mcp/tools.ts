@@ -33,6 +33,7 @@ import {
   VAULT_COLLECTION_NAME,
   type TopicAdjusted,
 } from "../lib/memory.js";
+import { getFocus, type FocusItem } from "../lib/focus.js";
 import { pasteUrl, siteUrl } from "../lib/siteUrl.js";
 import type { AuthUser, Collection, Document } from "../types/index.js";
 
@@ -58,6 +59,26 @@ export class ToolError extends Error {}
 const text = (t: string): ToolResult => ({ content: [{ type: "text", text: t }] });
 const fail = (t: string): never => { throw new ToolError(t); };
 const date = (ts: number) => new Date(ts * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+
+/** "3h ago", "2d ago": for focus reasons. */
+function ago(ts: number, now = Math.floor(Date.now() / 1000)): string {
+  const s = Math.max(0, now - ts);
+  if (s < 3600) return `${Math.max(1, Math.round(s / 60))}m ago`;
+  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
+  return `${Math.round(s / 86400)}d ago`;
+}
+
+/** One line of list_focus: the paste, then why it's there. */
+function focusLine(f: FocusItem): string {
+  const why: string[] = [];
+  if (f.pin) why.push(f.pin.expires_at ? `pinned until ${date(f.pin.expires_at)}` : "pinned");
+  if (f.reasons.views_7d) why.push(`opened ${f.reasons.views_7d}× this week`);
+  const lo = f.reasons.last_other;
+  if (lo) why.push(`@${lo.handle} ${lo.kind === "edit" ? "edited" : "commented"} ${ago(lo.at)}`);
+  if (f.reasons.new_comments) why.push(`${f.reasons.new_comments} new comment${f.reasons.new_comments === 1 ? "" : "s"}`);
+  if (f.reasons.updated_since_seen) why.push("changed since you last looked");
+  return `- ${f.title} — slug ${f.slug} · @${f.owner_handle} · ${f.language}${why.length ? " · " + why.join(" · ") : ""}`;
+}
 
 function str(args: Args, key: string, opts: { required?: boolean } = {}): string | undefined {
   const v = args[key];
@@ -405,6 +426,24 @@ export const TOOLS: Tool[] = [
         .all(user.id, limit);
       if (docs.length === 0) return text("No pastes yet.");
       return text(docs.map((d) => `- ${d.title} — slug ${d.slug} · ${d.language} · ${d.privacy} · updated ${date(d.updated_at)}`).join("\n"));
+    },
+  },
+  {
+    name: "list_focus",
+    title: "List what I'm focused on",
+    description:
+      "The pastes the user is busy with right now, most important first: ones they pinned, then ones they (and teammates on shared pastes) opened, edited or commented on lately, where recent activity counts more and old activity fades after a few days. Each line says why it's there (opened 5× this week, @someone edited 2h ago, new comments). Use it for \"what was I working on?\", \"what needs my attention?\" or to find the paste the user means by \"that thing from yesterday\".",
+    inputSchema: {
+      type: "object",
+      properties: { limit: { type: "number", description: "1–50, default 10." } },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    async run(user, args) {
+      const limit = Math.max(1, Math.min(num(args, "limit") ?? 10, 50));
+      const items = await getFocus(user.id, limit);
+      if (items.length === 0) return text("Nothing in focus yet: the list fills up as the user opens, edits and comments on pastes, or pins them.");
+      return text(items.map(focusLine).join("\n"));
     },
   },
   {

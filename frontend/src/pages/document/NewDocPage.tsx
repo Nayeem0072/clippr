@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { JumpBackIn } from "../../components/focus/JumpBackIn";
 import { useNavigate, Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { docsApi } from "../../api/documents";
@@ -127,6 +128,8 @@ export default function NewDocPage() {
           Save Paste
         </Button>
       </StickyEditorHeader>
+
+      <JumpBackIn />
 
       <div className="pp-card editor-card">
         <DocEditor

@@ -1,4 +1,5 @@
 import { db } from "../db/client.js";
+import { recordActivity } from "./focus.js";
 import { canEditDoc, canViewDoc } from "./docAccess.js";
 import type { AuthUser, Document } from "../types/index.js";
 
@@ -108,6 +109,7 @@ export async function addComment(
   const id = Number(res.lastInsertRowid);
 
   await notify(user, doc, id, v.body, parent, input.via ?? "web");
+  await recordActivity(user.id, doc.id, "comment");
   return { ok: true, comment: (await getComment(id))! };
 }
 

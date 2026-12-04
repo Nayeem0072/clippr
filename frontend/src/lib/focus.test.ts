@@ -1,0 +1,49 @@
+import { describe, it, expect } from "bun:test";
+import { focusReason, pinExpiry, pinLabel } from "./focus";
+import type { FocusReasons } from "../api/focus";
+
+const base: FocusReasons = { views_7d: 0, last_seen_at: null, last_other: null, new_comments: 0, updated_since_seen: false };
+const NOW_S = 1_800_000_000;
+
+describe("pinExpiry", () => {
+  const now = new Date(2026, 11, 4, 15, 30); // Fri Dec 4, 15:30 local
+
+  it("ends 'today' at local midnight", () => {
+    const end = new Date(pinExpiry("today", now)! * 1000);
+    expect([end.getDate(), end.getHours(), end.getMinutes()]).toEqual([5, 0, 0]);
+  });
+
+  it("makes 'week' last 7 days and 'forever' never expire", () => {
+    expect(pinExpiry("week", now)).toBe(Math.floor(now.getTime() / 1000) + 7 * 86400);
+    expect(pinExpiry("forever", now)).toBeNull();
+  });
+});
+
+describe("pinLabel", () => {
+  const now = new Date(2026, 11, 4, 15, 30);
+  it("describes each kind of pin", () => {
+    expect(pinLabel(null, now)).toBe("Pinned");
+    expect(pinLabel(pinExpiry("today", now), now)).toBe("Pinned today");
+    expect(pinLabel(Math.floor(new Date(2026, 11, 7, 12).getTime() / 1000), now)).toBe("Pinned until Mon");
+    expect(pinLabel(pinExpiry("week", now), now)).toBe("Pinned until Dec 11");
+  });
+});
+
+describe("focusReason", () => {
+  it("lists views, teammate activity and new comments", () => {
+    const r = focusReason(
+      { ...base, views_7d: 6, last_other: { handle: "rahim", display_name: null, kind: "edit", at: NOW_S - 7200 }, new_comments: 1 },
+      NOW_S
+    );
+    expect(r).toBe("opened 6× this week · @rahim edited 2h ago · 1 new comment");
+  });
+
+  it("falls back to when the user was last there", () => {
+    expect(focusReason({ ...base, views_7d: 1, last_seen_at: NOW_S - 3 * 86400 }, NOW_S)).toBe("you were here 3d ago");
+    expect(focusReason(base, NOW_S)).toBe("");
+  });
+
+  it("pluralises comments", () => {
+    expect(focusReason({ ...base, new_comments: 3 }, NOW_S)).toBe("3 new comments");
+  });
+});

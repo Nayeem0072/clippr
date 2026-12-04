@@ -3,6 +3,7 @@ import { useParams, useNavigate, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { docsApi } from "../../api/documents";
 import { savedApi } from "../../api/saved";
+import { PinButton } from "../../components/focus/PinButton";
 import { useAuth } from "../../hooks/useAuth";
 import { DocViewer } from "../../components/document/DocViewer";
 import { SendPanel } from "../../components/document/SendPanel";
@@ -240,6 +241,8 @@ const [sendOpen, setSendOpen] = useState(false);
             )}
           </Button>
         )}
+
+        {user && <PinButton slug={slug!} />}
 
         <Button variant="ghost" size="sm" onClick={() => setHistoryOpen(true)}>
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M1.5 6a4.5 4.5 0 101.3-3.2M1.5 1.5v2h2" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/><path d="M6 3.5V6l1.75 1.25" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/></svg>

@@ -9,6 +9,7 @@ import { isChecklist, parseChecklist, serializeChecklist } from "../lib/checklis
 import { NEXT_VERSION, createDocument, publicDoc, updateDocument } from "../lib/documentWrites.js";
 import { diffVersions, ensureBaseline, getRevision, listRevisions, previousRevision, recordRevision } from "../lib/revisions.js";
 import { addComment, commentPermissions, isAnswered, listComments } from "../lib/comments.js";
+import { recordActivity } from "../lib/focus.js";
 import type { Variables, AuthUser, Document } from "../types/index.js";
 
 type Vars = Variables & { user: AuthUser | null };
@@ -88,6 +89,8 @@ app.get("/:slug", optionalAuth, async (c) => {
     await db.prepare("UPDATE documents SET view_count = view_count + 1 WHERE id = ?").run(doc.id);
     await db.prepare("INSERT INTO document_views (doc_id) VALUES (?)").run(doc.id);
   }
+  // For the viewer's focus list. /latest (polled by open pages) deliberately doesn't do this.
+  if (me) await recordActivity(me.id, doc.id, "view");
 
   return c.json(await docResponse(doc, me?.id ?? null));
 });
@@ -182,6 +185,7 @@ app.post("/:slug/check", requireAuth, async (c) => {
       .prepare(`UPDATE documents SET content = ?, updated_at = ${NEXT_VERSION} WHERE id = ?`)
       .run(serializeChecklist(items), doc.id);
     await recordRevision(doc.id, me.id);
+    await recordActivity(me.id, doc.id, "edit");
   }
 
   const updated = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(slug);

@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { db } from "../db/client.js";
 import { requireAuth } from "../middleware/auth.js";
-import { canViewDoc } from "../lib/docAccess.js";
+import { canViewDoc, viewableSql } from "../lib/docAccess.js";
 import type { Variables, Document } from "../types/index.js";
 
 const app = new Hono<{ Variables: Variables }>();
@@ -72,27 +72,8 @@ app.get("/", requireAuth, async (c) => {
   const q      = c.req.query("q") ?? null;
   const filter = q ? `%${q}%` : null;
 
-  // Dynamic access filter — mirrors canViewDoc but as inline SQL to avoid N+1.
-  // Rule: group pastes disappear automatically when user leaves the group.
-  const accessFilter = `(
-    d.owner_id = ?
-    OR d.privacy = 'public'
-    OR (
-      d.privacy = 'group'
-      AND d.group_id IS NOT NULL
-      AND EXISTS (
-        SELECT 1 FROM group_members gm
-        WHERE gm.group_id = d.group_id AND gm.user_id = ?
-      )
-    )
-    OR (
-      d.privacy = 'private'
-      AND EXISTS (
-        SELECT 1 FROM document_shares ds2
-        WHERE ds2.doc_id = d.id AND ds2.user_id = ?
-      )
-    )
-  )`;
+  // Pastes the user can no longer view drop out of the list.
+  const accessFilter = viewableSql("d");
 
   type SavedRow = {
     saved_at:      number;

@@ -46,3 +46,24 @@ export async function canEditDoc(doc: Document, userId: number | null): Promise<
 export function canCheckDoc(doc: Document, userId: number | null): Promise<boolean> {
   return canEditDoc(doc, userId);
 }
+
+/**
+ * SQL condition for "the user may view paste `alias`", mirroring canViewDoc for list queries
+ * (no N+1). Takes the user's id three times as parameters. Group pastes drop out when the user
+ * leaves the group, private ones when the share is removed.
+ */
+export function viewableSql(alias = "d"): string {
+  return `(
+    ${alias}.owner_id = ?
+    OR ${alias}.privacy = 'public'
+    OR (
+      ${alias}.privacy = 'group'
+      AND ${alias}.group_id IS NOT NULL
+      AND EXISTS (SELECT 1 FROM group_members gm WHERE gm.group_id = ${alias}.group_id AND gm.user_id = ?)
+    )
+    OR (
+      ${alias}.privacy = 'private'
+      AND EXISTS (SELECT 1 FROM document_shares ds2 WHERE ds2.doc_id = ${alias}.id AND ds2.user_id = ?)
+    )
+  )`;
+}

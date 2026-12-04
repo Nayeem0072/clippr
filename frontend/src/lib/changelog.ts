@@ -17,6 +17,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-04",
+    kind: "new",
+    title: "Focus: the pastes that matter right now",
+    description:
+      "A new Focus page (and a \"Jump back in\" row above the editor) lists the pastes you keep coming back to. Opening, editing and commenting move a paste up, and so do teammates' edits, comments and @mentions on pastes you're involved in. It fades out over a few days once nobody touches it. Pin a paste for today, a week, or until you unpin it, and a dot shows when a teammate changed it since you last looked.",
+    link: { to: "/focus", label: "Open Focus" },
+  },
+  {
     date: "2026-12-03",
     kind: "improved",
     title: "Simpler comments",

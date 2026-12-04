@@ -6,6 +6,7 @@ import { canFileInCollection, getCollection, stillFits } from "./collections.js"
 import { isDiagram, sanitizePreviewSvg, validateDiagram } from "./diagram.js";
 import { isChecklist, parseChecklist, serializeChecklist, validateChecklist, type ChecklistItem } from "./checklist.js";
 import { ensureBaseline, recordRevision } from "./revisions.js";
+import { recordActivity } from "./focus.js";
 import type { AuthUser, Document } from "../types/index.js";
 
 /**
@@ -106,6 +107,7 @@ export async function createDocument(
 
   const doc = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(slug);
   await recordRevision(doc!.id, me.id);
+  await recordActivity(me.id, doc!.id, "edit");
   return { ok: true, doc: doc! };
 }
 
@@ -230,6 +232,7 @@ export async function updateDocument(
   if (touchesHistory) await ensureBaseline(doc);
   await db.prepare(`UPDATE documents SET ${updates.join(", ")} WHERE slug = ?`).run(...values, slug);
   if (touchesHistory) await recordRevision(doc.id, me.id, { fold: !opts.separateRevision });
+  await recordActivity(me.id, doc.id, "edit");
 
   const updated = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(slug);
   return { ok: true, doc: updated! };
@@ -266,6 +269,7 @@ export async function changeChecklist(
       .run(check.content, check.text, doc.id, doc.updated_at);
     if (res.changes === 0) continue; // saved elsewhere in the meantime: re-apply to the new version
     await recordRevision(doc.id, me.id);
+    await recordActivity(me.id, doc.id, "edit");
 
     const updated = await db.query<Document, [number]>("SELECT * FROM documents WHERE id = ?").get(doc.id);
     return { ok: true, doc: updated!, items: check.items, changed: true };
