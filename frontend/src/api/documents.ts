@@ -26,6 +26,7 @@ export interface DocSummary {
   title: string;
   language: string;
   privacy: string;
+  group_id?: number | null;
   created_at: number;
   updated_at?: number;
 }
@@ -159,10 +160,15 @@ export const docsApi = {
       body: JSON.stringify({ expected_updated_at }),
     }),
 
-  list: (page = 1, limit = 20) =>
-    apiFetch<{ docs: DocSummary[]; page: number; limit: number; total: number; has_more: boolean }>(
-      `/api/documents?page=${page}&limit=${limit}`
-    ),
+  /** The user's own pastes. sort: "created" (default) or "updated"; q filters by title or language. */
+  list: (page = 1, limit = 20, opts: { sort?: "created" | "updated"; q?: string } = {}) => {
+    const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+    if (opts.sort) params.set("sort", opts.sort);
+    if (opts.q) params.set("q", opts.q);
+    return apiFetch<{ docs: DocSummary[]; page: number; limit: number; total: number; has_more: boolean }>(
+      `/api/documents?${params}`
+    );
+  },
 
   getShares: (slug: string) =>
     apiFetch<{ shares: (ShareTarget & { shared_at: number })[] }>(`/api/documents/${slug}/shares`),
