@@ -1812,59 +1812,97 @@
 .comment-more { font-size: 12px; font-weight: 500; }
 .comment-badge-answered { color: var(--color-ink-3); }
 
-/* ── Focus (pages/focus, components/focus) ─────────────────────────────── */
-.focus-section { display: flex; flex-direction: column; gap: 8px; }
+/* ── Focus: My Pastes tabs + rows (pages/user/MyPastes.tsx), "Jump back in" (components/focus) ── */
+.pastes-toolbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding-bottom: 14px; border-bottom: 1px solid var(--color-border-subtle);
+}
+.pastes-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.pastes-tab {
+  display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 9px;
+  border: 1px solid transparent; background: none; color: var(--color-ink-2);
+  font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
+}
+.pastes-tab:hover { color: var(--color-ink); background: var(--color-hover-overlay); }
+.pastes-tab.active { color: var(--color-ink); background: var(--color-blue-dim); border-color: var(--color-blue-glow); }
+.pastes-tab:focus-visible { outline: 2px solid var(--color-blue); outline-offset: 2px; }
+.pastes-tab-count { font-weight: 400; color: var(--color-ink-2); font-size: 12px; }
+
+.paste-rows { display: flex; flex-direction: column; }
+.paste-rows-divider {
+  display: flex; align-items: center; gap: 12px; padding: 18px 4px 8px;
+  font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--color-ink-2);
+}
+.paste-rows-divider::after { content: ""; flex: 1; height: 1px; background: var(--color-border-subtle); }
+.paste-row {
+  position: relative; display: grid; align-items: center; gap: 14px; padding: 11px 12px;
+  grid-template-columns: 10px minmax(0, 2.2fr) minmax(0, 2.4fr) 66px 64px 32px;
+  border-bottom: 1px solid var(--color-border-subtle); border-radius: 10px;
+  transition: background 120ms ease;
+}
+.paste-row:hover { background: var(--color-hover-overlay); }
+.paste-row.fading { opacity: 0.6; }
+.paste-row.fading:hover { opacity: 1; }
+.paste-row-dot { width: 8px; height: 8px; border-radius: 50%; }
+.paste-row-dot.on { background: var(--color-blue); box-shadow: 0 0 0 3px var(--color-blue-dim); }
+.paste-row-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.paste-row-link {
+  font-size: 14px; font-weight: 600; color: var(--color-ink); text-decoration: none;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* The whole row opens the paste; the pin button sits above this layer. */
+.paste-row-link::after { content: ""; position: absolute; inset: 0; border-radius: 10px; }
+.paste-row-link:focus-visible { outline: none; }
+.paste-row-link:focus-visible::after { outline: 2px solid var(--color-blue); outline-offset: -2px; }
+.paste-row-meta { font-family: "JetBrains Mono", monospace; font-size: 11px; color: var(--color-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.paste-row-why { font-size: 12.5px; color: var(--color-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.paste-row-why.mobile { display: none; }
+.paste-row-heat { display: flex; gap: 3px; }
+.paste-row-heat span { width: 10px; height: 14px; border-radius: 2px; background: var(--color-border); }
+.paste-row-heat span.on { background: var(--color-blue); }
+.paste-row-when { font-size: 12px; color: var(--color-ink-2); text-align: right; white-space: nowrap; }
+.pin-menu-wrap.compact { position: relative; z-index: 1; justify-self: end; }
+.pin-menu-wrap.compact.open { z-index: 30; }
+.paste-row-pin {
+  width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--color-border); background: none; color: var(--color-ink-2);
+}
+.paste-row-pin:hover { color: var(--color-ink); border-color: var(--color-border-hover); }
+.paste-row-pin.on { color: var(--color-blue); border-color: var(--color-blue-glow); background: var(--color-blue-dim); }
+.paste-row-pin:focus-visible { outline: 2px solid var(--color-blue); outline-offset: 2px; }
+
 .focus-section-title {
   margin: 0; font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
-  color: var(--color-ink-3);
+  color: var(--color-ink-2);
 }
-.focus-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.focus-list { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; }
 .focus-row {
   display: flex; align-items: center; gap: 8px; min-width: 0;
   background: var(--color-card); border: 1px solid var(--color-border); border-radius: 12px;
   transition: border-color 150ms ease;
 }
 .focus-row:hover { border-color: var(--color-border-hover); }
-.focus-row-link {
-  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 11px 14px;
-  text-decoration: none; color: inherit;
-}
+.focus-row-link { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 9px 12px; text-decoration: none; color: inherit; }
 .focus-row-title { display: flex; align-items: center; gap: 7px; min-width: 0; }
-.focus-row-name {
-  font-size: 14px; font-weight: 600; color: var(--color-ink);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.focus-row-meta {
-  font-size: 12px; color: var(--color-ink-2);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.focus-dot {
-  flex: none; width: 7px; height: 7px; border-radius: 50%;
-  background: var(--color-blue); box-shadow: 0 0 0 3px var(--color-blue-dim);
-}
+.focus-row-name { font-size: 13px; font-weight: 600; color: var(--color-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.focus-row-meta { font-size: 11.5px; color: var(--color-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.focus-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--color-blue); box-shadow: 0 0 0 3px var(--color-blue-dim); }
 .focus-pin-badge {
-  flex: none; display: inline-flex; align-items: center; gap: 5px; margin-right: 10px; padding: 4px 8px;
+  flex: none; display: inline-flex; align-items: center; margin-right: 8px; padding: 4px 6px;
   border: 1px solid var(--color-blue-glow); border-radius: 999px; background: var(--color-blue-dim);
-  color: var(--color-blue); font: inherit; font-size: 11.5px; cursor: pointer;
+  color: var(--color-blue); cursor: pointer;
 }
 .focus-pin-badge:hover { border-color: var(--color-blue); }
 
-/* Compact list above the new-paste editor: a row of cards that scrolls sideways. */
+/* "Jump back in" above the new-paste editor: a row of cards that scrolls sideways. */
 .jump-back-in { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
 .jump-back-in-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .jump-back-in-all { font-size: 12px; color: var(--color-blue); text-decoration: none; }
 .jump-back-in-all:hover { text-decoration: underline; }
-.focus-list.compact {
-  flex-direction: row; overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px;
-  scroll-snap-type: x proximity;
-}
+.focus-list.compact { overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px; scroll-snap-type: x proximity; }
 .focus-list.compact .focus-row { flex: 0 0 auto; width: 230px; scroll-snap-align: start; }
-.focus-list.compact .focus-row-link { padding: 9px 12px; }
-.focus-list.compact .focus-row-name { font-size: 13px; }
-.focus-list.compact .focus-row-meta { font-size: 11.5px; }
-.focus-list.compact .focus-pin-badge { margin-right: 8px; padding: 4px 6px; }
 
-/* Pin menu on DocPage */
+/* Pin menu (DocPage button and My Pastes rows) */
 .pin-menu-wrap { position: relative; display: inline-flex; }
 .pin-menu {
   position: absolute; top: calc(100% + 6px); right: 0; z-index: 50; min-width: 170px;
@@ -1874,7 +1912,7 @@
 }
 .pin-menu-label {
   margin: 2px 6px 4px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
-  color: var(--color-ink-3);
+  color: var(--color-ink-2);
 }
 .pin-menu-item {
   padding: 7px 10px; border: none; border-radius: 7px; background: none; text-align: left;
@@ -1883,11 +1921,11 @@
 .pin-menu-item:hover, .pin-menu-item:focus-visible { background: var(--color-hover-overlay); outline: none; }
 .pin-menu-item.danger { color: #F87171; }
 
-.focus-row-reason { color: var(--color-ink); opacity: 0.8; }
 @media (max-width: 768px) {
-  .focus-row-link { padding: 10px 12px; }
-  .focus-list:not(.compact) .focus-row-meta { white-space: normal; line-height: 1.45; }
-  .focus-list:not(.compact) .focus-pin-badge span { display: none; }
+  .paste-row { grid-template-columns: 10px minmax(0, 1fr) auto 32px; gap: 10px; padding: 11px 6px; }
+  .paste-row-why.desktop, .paste-row-when { display: none; }
+  .paste-row-why.mobile { display: block; white-space: normal; line-height: 1.4; }
+  .paste-row-heat span { width: 6px; height: 12px; }
   .focus-list.compact .focus-row { width: 200px; }
-  .pin-menu { right: auto; left: 0; }
+  .pin-menu-wrap:not(.compact) .pin-menu { right: auto; left: 0; }
 }

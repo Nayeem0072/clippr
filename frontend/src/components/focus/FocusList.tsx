@@ -10,8 +10,8 @@ export const PinIcon = ({ filled = false, size = 12 }: { filled?: boolean; size?
   </svg>
 );
 
-/** Pastes in the user's focus list: title, why it's there, pin and "changed since you looked". */
-export function FocusList({ items, compact = false }: { items: FocusItem[]; compact?: boolean }) {
+/** A sideways row of focus cards ("Jump back in" above the editor): title, why, pin, "changed" dot. */
+export function FocusList({ items }: { items: FocusItem[] }) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const unpin = useMutation({
@@ -24,7 +24,7 @@ export function FocusList({ items, compact = false }: { items: FocusItem[]; comp
   });
 
   return (
-    <ul className={`focus-list${compact ? " compact" : ""}`}>
+    <ul className="focus-list compact">
       {items.map((item) => {
         const reason = focusReason(item.reasons);
         return (
@@ -36,13 +36,7 @@ export function FocusList({ items, compact = false }: { items: FocusItem[]; comp
                 )}
                 <span className="focus-row-name">{item.title || "Untitled"}</span>
               </span>
-              {!compact && (
-                <span className="focus-row-meta">
-                  {reason && <span className="focus-row-reason">{reason} · </span>}
-                  @{item.owner_handle} · {item.language}
-                </span>
-              )}
-              {compact && reason && <span className="focus-row-meta">{reason}</span>}
+              {reason && <span className="focus-row-meta">{reason}</span>}
             </Link>
             {item.pin && (
               <button
@@ -54,7 +48,6 @@ export function FocusList({ items, compact = false }: { items: FocusItem[]; comp
                 aria-label={`${pinLabel(item.pin.expires_at)}. Unpin ${item.title}`}
               >
                 <PinIcon filled />
-                {!compact && <span>{pinLabel(item.pin.expires_at)}</span>}
               </button>
             )}
           </li>
