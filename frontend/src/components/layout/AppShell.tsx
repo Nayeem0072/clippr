@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { Sidebar, MobileNav, MobileTopBar } from "./Sidebar";
 import { TopNav } from "./TopNav";
@@ -15,9 +15,26 @@ function AnimatedOutlet() {
   );
 }
 
+/**
+ * Start each page at the top. Signed-in pages scroll inside `.app-content`, not the window, so
+ * the browser never resets it on navigation: without this a page opened scrolled as far down as
+ * the last one was. Only path changes count (tabs in `?view=` keep their place), and a `#hash`
+ * link is left to scroll to its target.
+ */
+function useScrollToTopOnNavigate(scroller: React.RefObject<HTMLElement | null>, ready: boolean) {
+  const { pathname, hash } = useLocation();
+  useLayoutEffect(() => {
+    if (hash) return;
+    if (scroller.current) scroller.current.scrollTop = 0;
+    window.scrollTo(0, 0);
+  }, [pathname, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 export function AppShell() {
   const { isLoggedIn, isLoading, user } = useAuth();
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const contentRef = useRef<HTMLDivElement>(null);
+  useScrollToTopOnNavigate(contentRef, !isLoading && isLoggedIn);
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -65,7 +82,7 @@ export function AppShell() {
       />
       <div className="app-layout">
         <Sidebar />
-        <div className="app-content">
+        <div className="app-content" ref={contentRef}>
           <MobileTopBar />
           <main className="app-main">
             <AnimatedOutlet />
