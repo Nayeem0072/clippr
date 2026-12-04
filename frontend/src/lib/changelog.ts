@@ -19,6 +19,14 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-04",
     kind: "improved",
+    title: "My Pastes is now Activities; all your pastes are in the Library",
+    description:
+      "The page that ranks what you and your teammates worked on lately is now called Activities, with Focus and Team activity tabs. Pinned pastes still lead the Focus tab. The list of every paste you own moved to the Library's All tab, newest change first, with the pastes you saved kept on top.",
+    link: { to: "/library", label: "Open the Library" },
+  },
+  {
+    date: "2026-12-04",
+    kind: "improved",
     title: "See the sum of selected cells in sheets",
     description:
       "Select a few cells in a sheet and a bar under it shows their sum, average, min, max and count, like in Google Sheets. Click a figure to copy it. Click a column letter or row number to select the whole column or row, which also works on phones (Shift+click selects several).",

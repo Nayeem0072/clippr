@@ -1968,7 +1968,7 @@
 .comment-more { font-size: 12px; font-weight: 500; }
 .comment-badge-answered { color: var(--color-ink-3); }
 
-/* ── Focus: My Pastes tabs + rows (pages/user/MyPastes.tsx), "Jump back in" (components/focus) ── */
+/* ── Focus: Activities tabs + rows (pages/user/Activities.tsx), "Jump back in" (components/focus) ── */
 .pastes-toolbar {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
   padding-bottom: 14px; border-bottom: 1px solid var(--color-border-subtle);
@@ -2163,7 +2163,7 @@
   .recent-pastes-head { padding: 0 6px 4px; }
 }
 
-/* Pin menu (DocPage button and My Pastes rows) */
+/* Pin menu (DocPage button and Activities rows) */
 .pin-menu-wrap { position: relative; display: inline-flex; }
 .pin-menu {
   position: absolute; top: calc(100% + 6px); right: 0; z-index: 50; min-width: 170px;
@@ -2190,7 +2190,7 @@
   .pin-menu-wrap:not(.compact) .pin-menu { right: auto; left: 0; }
 }
 
-/* ── Library (pages/library/LibraryPage.tsx): reuses the My Pastes tabs and .paste-row ── */
+/* ── Library (pages/library/LibraryPage.tsx): reuses the Activities tabs and .paste-row ── */
 .pastes-tab-count.accent { color: var(--color-blue); font-weight: 600; }
 .paste-row.library-row { grid-template-columns: 10px 32px minmax(0, 1fr) 66px 32px; }
 .paste-row.library-row.unread { background: var(--color-blue-dim); }

@@ -9,14 +9,14 @@ import { Button } from "../../components/ui/Button";
 import { PageLoader } from "../../components/ui/Spinner";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { formatDate } from "../../lib/utils";
-import { MyPastes } from "./MyPastes";
+import { Activities } from "./Activities";
 
 export default function ProfilePage() {
   const { handle } = useParams<{ handle: string }>();
   const { user: me } = useAuth();
   const [filterQ, setFilterQ] = useState("");
 
-  // Your own profile is My Pastes: Focus, All, Pinned and Team activity in one list.
+  // Your own profile is Activities: Focus and Team activity (all your pastes are in the Library).
   const ownPage = !!me && me.handle === handle;
   const { data, isLoading, error } = useQuery({
     queryKey: ["profile", handle],
@@ -24,7 +24,7 @@ export default function ProfilePage() {
     enabled: !ownPage,
   });
 
-  if (ownPage) return <MyPastes handle={me!.handle} />;
+  if (ownPage) return <Activities handle={me!.handle} />;
 
   if (isLoading) return <PageLoader />;
   if (error) return (

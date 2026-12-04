@@ -3,7 +3,7 @@ import type { FocusItem } from "../../api/focus";
 import { activityLine, heatLevel, pinLabel } from "../../lib/focus";
 
 /**
- * The 5-bar importance meter on My Pastes rows. Hover, keyboard focus or a tap shows the activity
+ * The 5-bar importance meter on Activities rows. Hover, keyboard focus or a tap shows the activity
  * behind it: who opened, edited, commented or mentioned you, and when.
  */
 export function HeatMeter({ item }: { item: FocusItem | null }) {

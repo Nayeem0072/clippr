@@ -33,10 +33,10 @@ function NavLink({ to, label, icon, exact, badge }: NavItem) {
   );
 }
 
-const DocsIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-    <rect x="2" y="1.5" width="10" height="13" rx="2" stroke="currentColor" strokeWidth="1.4"/>
-    <path d="M5 5.5h5M5 8h5M5 10.5h3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/>
+// A pulse line: Activities (what you and your teams worked on lately).
+const ActivityIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path d="M1.5 8.5h3l2-5 3 9 2-4h3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/>
   </svg>
 );
 const OrgsIcon = () => (
@@ -72,7 +72,7 @@ const SettingsIcon = () => (
     <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/>
   </svg>
 );
-// Books on a shelf: pastes sent or shared with you, and the ones you saved.
+// Books on a shelf: your pastes, pastes sent or shared with you, and the ones you saved.
 const LibraryIcon = () => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
     <rect x="2" y="2.5" width="3" height="11" rx="0.8" stroke="currentColor" strokeWidth="1.4" />
@@ -158,7 +158,7 @@ export function Sidebar() {
       <nav aria-label="Menu" style={{ display: "flex", flexDirection: "column", gap: 2, marginBottom: 24 }}>
         <NavLink to="/new" label="New Paste" icon={<PlusIcon />} exact />
         <NavLink to="/search" label="Search" icon={<SearchIcon />} />
-        <NavLink to={`/${user?.handle}`} label="My Pastes" icon={<DocsIcon />} />
+        <NavLink to={`/${user?.handle}`} label="Activities" icon={<ActivityIcon />} />
         <NavLink to="/library" label="Library" icon={<LibraryIcon />} badge={libraryUnread} />
         <NavLink to="/collections" label="Collections" icon={<FolderIcon />} />
         <NavLink to="/mux" label="Mux" icon={<MuxIcon />} />
@@ -309,8 +309,8 @@ export function MobileNav() {
           Search
         </Link>
         <Link to={`/${user?.handle}`} className={`mobile-nav-item ${active(`/${user?.handle ?? "__"}`) ? "active" : ""}`}>
-          <DocsIcon />
-          Pastes
+          <ActivityIcon />
+          Activities
         </Link>
         <Link
           to="/library"

@@ -56,10 +56,10 @@ export function focusReason(r: FocusReasons, nowS = Math.floor(Date.now() / 1000
   return parts.join(" · ");
 }
 
-// ── My Pastes tabs (pages/user/MyPastes.tsx) ───────────────────────────────
+// ── Activities tabs (pages/user/Activities.tsx) ────────────────────────────
 
-export type PastesView = "focus" | "all" | "pinned" | "team";
-export const PASTES_VIEWS: PastesView[] = ["focus", "all", "pinned", "team"];
+export type PastesView = "focus" | "team";
+export const PASTES_VIEWS: PastesView[] = ["focus", "team"];
 
 export function parseView(v: string | null): PastesView {
   return PASTES_VIEWS.includes(v as PastesView) ? (v as PastesView) : "focus";
@@ -79,13 +79,12 @@ export function isFading(item: Pick<FocusItem, "score" | "pin">): boolean {
 }
 
 /** The items each focus-based tab shows, in rank order. */
-export function itemsForView(items: FocusItem[], view: Exclude<PastesView, "all">): FocusItem[] {
-  if (view === "pinned") return items.filter((i) => i.pin);
+export function itemsForView(items: FocusItem[], view: PastesView): FocusItem[] {
   if (view === "team") return items.filter((i) => i.reasons.last_other);
   return items;
 }
 
-/** Case-insensitive match on title or language, like the All tab's server-side filter. */
+/** Case-insensitive match on title or language (the Activities filter box). */
 export function matchesFilter(item: { title: string; language: string }, q: string): boolean {
   const needle = q.trim().toLowerCase();
   if (!needle) return true;

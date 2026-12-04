@@ -1,0 +1,168 @@
+import { Fragment, useMemo, useState } from "react";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { focusQuery, type FocusItem } from "../../api/focus";
+import { PinButton } from "../../components/focus/PinButton";
+import { HeatMeter } from "../../components/focus/HeatMeter";
+import { Button } from "../../components/ui/Button";
+import { Input } from "../../components/ui/Input";
+import { EmptyState } from "../../components/ui/EmptyState";
+import { PageLoader } from "../../components/ui/Spinner";
+import { formatRelative, shortWhen } from "../../lib/utils";
+import {
+  focusReason,
+  isFading,
+  itemsForView,
+  matchesFilter,
+  parseView,
+  pinLabel,
+  type PastesView,
+} from "../../lib/focus";
+
+const HINTS: Record<PastesView, string> = {
+  focus: "Ranked by what you and your teammates did lately. Pinned pastes come first; bars drop a step every few quiet days.",
+  team: "Pastes where a teammate edited or commented lately.",
+};
+
+/** Your own Activities page (your profile URL): Focus (default) and Team activity. All your pastes live in the Library. */
+export function Activities({ handle }: { handle: string }) {
+  const [params, setParams] = useSearchParams();
+  const view = parseView(params.get("view"));
+  const setView = (v: PastesView) =>
+    setParams((p) => {
+      const next = new URLSearchParams(p);
+      if (v === "focus") next.delete("view");
+      else next.set("view", v);
+      return next;
+    }, { replace: true });
+
+  const [filter, setFilter] = useState("");
+
+  const focusQ = useQuery({ ...focusQuery(50), refetchOnWindowFocus: true });
+  const focusItems = focusQ.data?.items ?? [];
+  const rows = useMemo(
+    () => itemsForView(focusItems, view).filter((i) => matchesFilter(i, filter)),
+    [view, focusItems, filter]
+  );
+
+  // All your pastes moved to the Library; keep old ?view=all links working.
+  if (params.get("view") === "all") return <Navigate to="/library" replace />;
+
+  const tabs: { id: PastesView; label: string; count?: number }[] = [
+    { id: "focus", label: "Focus" },
+    { id: "team", label: "Team activity", count: itemsForView(focusItems, "team").length },
+  ];
+
+  const firstFading = view === "focus" ? rows.findIndex((r) => isFading(r)) : -1;
+
+  return (
+    <div style={{ maxWidth: 1000, margin: "0 auto", display: "flex", flexDirection: "column", gap: 18 }}>
+      <header style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+        <div>
+          <h1 style={{ fontSize: 22, fontWeight: 700, color: "var(--color-ink)", margin: "0 0 4px" }}>Activities</h1>
+          <p style={{ fontSize: 13, color: "var(--color-ink-2)", margin: 0 }}>
+            What you and your teams worked on lately ·{" "}
+            <Link to="/library" style={{ color: "var(--color-blue)", textDecoration: "none" }}>All your pastes</Link> ·{" "}
+            <Link to="/settings" style={{ color: "var(--color-blue)", textDecoration: "none" }}>Edit profile</Link>
+          </p>
+        </div>
+        <Link to="/new"><Button>New paste</Button></Link>
+      </header>
+
+      <div className="pastes-toolbar">
+        <div role="tablist" aria-label="Which pastes" className="pastes-tabs">
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={view === t.id}
+              className={`pastes-tab${view === t.id ? " active" : ""}`}
+              onClick={() => setView(t.id)}
+            >
+              {t.label}
+              {t.count !== undefined && t.count > 0 && <span className="pastes-tab-count">{t.count}</span>}
+            </button>
+          ))}
+        </div>
+        <div style={{ width: 240, maxWidth: "100%" }}>
+          <Input
+            aria-label="Filter pastes"
+            placeholder="Filter…"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            prefix={
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                <circle cx="6" cy="6" r="4" stroke="currentColor" strokeWidth="1.3" />
+                <path d="M9.5 9.5L13 13" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+              </svg>
+            }
+          />
+        </div>
+      </div>
+
+      <p style={{ margin: 0, fontSize: 12, color: "var(--color-ink-2)" }}>{HINTS[view]}</p>
+
+      {focusQ.isLoading ? (
+        <PageLoader />
+      ) : rows.length === 0 ? (
+        <Empty view={view} filtered={!!filter.trim()} />
+      ) : (
+        <div role="tabpanel" className="paste-rows">
+          {rows.map((r, i) => (
+            <Fragment key={r.slug}>
+              {i === firstFading && (
+                <div className="paste-rows-divider" role="separator">
+                  <span>Fading out · quiet for a while</span>
+                </div>
+              )}
+              <PasteRow item={r} me={handle} fading={i >= firstFading && firstFading >= 0} />
+            </Fragment>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PasteRow({ item: f, me, fading }: { item: FocusItem; me: string; fading: boolean }) {
+  const why = [f.pin ? pinLabel(f.pin.expires_at) : "", focusReason(f.reasons)].filter(Boolean).join(" · ");
+  const reason = why || `Updated ${formatRelative(f.updated_at)}`;
+  const changed = !!f.reasons.updated_since_seen;
+
+  return (
+    <div className={`paste-row${fading ? " fading" : ""}`}>
+      <span
+        className={`paste-row-dot${changed ? " on" : ""}`}
+        title={changed ? "Changed since you last looked" : undefined}
+        aria-label={changed ? "Changed since you last looked" : undefined}
+        role={changed ? "img" : undefined}
+      />
+      <div className="paste-row-main">
+        <Link to={`/docs/${f.slug}`} className="paste-row-link">{f.title || "Untitled"}</Link>
+        <span className="paste-row-meta">
+          {f.language} · {f.privacy}
+          {f.owner_handle !== me && <> · @{f.owner_handle}</>}
+        </span>
+        <span className="paste-row-why mobile">{reason}</span>
+      </div>
+      <span className="paste-row-why desktop">{reason}</span>
+      <HeatMeter item={f} />
+      <span className="paste-row-when" title={new Date(f.updated_at * 1000).toLocaleString()}>{shortWhen(f.updated_at)}</span>
+      <PinButton slug={f.slug} compact known={f.pin ?? null} title={f.title} />
+    </div>
+  );
+}
+
+function Empty({ view, filtered }: { view: PastesView; filtered: boolean }) {
+  if (filtered) return <EmptyState title="No results" description="No pastes here match your filter." />;
+  if (view === "team")
+    return <EmptyState title="No team activity" description="When a teammate edits or comments on a paste you work on, it shows up here." />;
+  return (
+    <EmptyState
+      title="Nothing in focus yet"
+      description="This fills up as you open, edit and comment on pastes. Pin one to keep it here."
+      action={<Link to="/library"><Button variant="ghost">See all your pastes</Button></Link>}
+    />
+  );
+}

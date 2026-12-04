@@ -10,7 +10,7 @@ import { Input } from "../../components/ui/Input";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { PageLoader, Spinner } from "../../components/ui/Spinner";
 import { shortWhen } from "../../lib/utils";
-import { libraryHow, libraryTags, parseLibraryView } from "../../lib/library";
+import { inLibraryTab, libraryHow, libraryTags, parseLibraryView } from "../../lib/library";
 
 const PAGE = 30;
 
@@ -22,13 +22,13 @@ const TABS: { id: LibraryView; label: string }[] = [
 ];
 
 const HINTS: Record<LibraryView, string> = {
-  all: "Pastes people sent you, pastes shared privately with you, and pastes you saved. Newest first.",
+  all: "Your pastes, most recently changed first. Pastes you saved stay on top.",
   unread: "Sent to you and not opened yet. Opening a paste marks it read.",
   shared: "Pastes people sent you or shared privately with you.",
   saved: "Pastes you saved. They stay until you unsave them.",
 };
 
-/** Library: Shared with me and Saved in one list (tabs in ?view=). */
+/** Library: your pastes (saved ones on top), Shared with me and Saved (tabs in ?view=). */
 export default function LibraryPage() {
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -75,7 +75,7 @@ export default function LibraryPage() {
   const counts = q.data?.pages[0]?.counts;
   const items = (q.data?.pages ?? []).flatMap((p) => p.items);
   // A stale page from another tab (placeholderData) shouldn't flash under this tab's heading.
-  const showingOtherTab = q.isPlaceholderData && q.data?.pages[0] && !items.every((i) => tabHas(i, view));
+  const showingOtherTab = q.isPlaceholderData && q.data?.pages[0] && !items.every((i) => inLibraryTab(i, view));
 
   return (
     <div style={{ maxWidth: 1000, margin: "0 auto", display: "flex", flexDirection: "column", gap: 18 }}>
@@ -83,14 +83,17 @@ export default function LibraryPage() {
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 700, color: "var(--color-ink)", margin: "0 0 4px" }}>Library</h1>
           <p style={{ fontSize: 13, color: "var(--color-ink-2)", margin: 0 }}>
-            What other people gave you, and what you kept
+            Your pastes, what other people gave you, and what you kept
           </p>
         </div>
-        {!!counts?.unread && (
-          <Button variant="secondary" size="sm" loading={readAll.isPending} onClick={() => readAll.mutate()}>
-            Mark all read
-          </Button>
-        )}
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {!!counts?.unread && (
+            <Button variant="secondary" size="sm" loading={readAll.isPending} onClick={() => readAll.mutate()}>
+              Mark all read
+            </Button>
+          )}
+          <Link to="/new"><Button size="sm">New paste</Button></Link>
+        </div>
       </header>
 
       <div className="pastes-toolbar">
@@ -157,13 +160,6 @@ export default function LibraryPage() {
   );
 }
 
-function tabHas(i: LibraryItem, view: LibraryView): boolean {
-  if (view === "unread") return i.unread;
-  if (view === "shared") return !!(i.sent || i.shared);
-  if (view === "saved") return i.saved_at !== null;
-  return true;
-}
-
 function LibraryRow({ item, me, onChanged }: { item: LibraryItem; me?: string; onChanged: () => void }) {
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -197,7 +193,7 @@ function LibraryRow({ item, me, onChanged }: { item: LibraryItem; me?: string; o
             <span key={t.label} className={`library-tag${t.accent ? " accent" : ""}`}>{t.label}</span>
           ))}
           <span>{libraryHow(item, me)}</span>
-          <span className="library-meta">· {item.language}</span>
+          <span className="library-meta">· {item.language}{item.mine && <> · {item.privacy}</>}</span>
         </span>
         {message && <span className="library-msg">“{message}”</span>}
       </div>
@@ -228,9 +224,9 @@ function Empty({ view, filtered }: { view: LibraryView; filtered: boolean }) {
     return <EmptyState title="Nothing saved yet" description="Press Save on any paste to keep it here." />;
   return (
     <EmptyState
-      title="Your library is empty"
-      description="Pastes people send or share with you, and pastes you save, collect here."
-      action={<Link to="/search"><Button variant="ghost">Find pastes</Button></Link>}
+      title="No pastes yet"
+      description="Your pastes and the ones you save collect here."
+      action={<Link to="/new"><Button>Create Paste</Button></Link>}
     />
   );
 }

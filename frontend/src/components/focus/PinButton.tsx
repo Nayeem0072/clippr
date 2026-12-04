@@ -15,7 +15,7 @@ type Props = {
   title?: string;
 };
 
-/** Pin a paste to the top of Focus for today, a week, or until unpinned (DocPage, My Pastes rows). */
+/** Pin a paste to the top of Focus for today, a week, or until unpinned (DocPage, Activities rows). */
 export function PinButton({ slug, compact = false, known, title }: Props) {
   const qc = useQueryClient();
   const { toast } = useToast();

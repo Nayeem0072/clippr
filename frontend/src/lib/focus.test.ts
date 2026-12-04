@@ -72,11 +72,12 @@ describe("tabs", () => {
   it("picks each tab's items in rank order", () => {
     const all = [pinned, team, plain];
     expect(itemsForView(all, "focus").map((i) => i.slug)).toEqual(["p", "t", "x"]);
-    expect(itemsForView(all, "pinned").map((i) => i.slug)).toEqual(["p"]);
     expect(itemsForView(all, "team").map((i) => i.slug)).toEqual(["t"]);
   });
   it("parses the view from the URL, defaulting to focus", () => {
-    expect(parseView("all")).toBe("all");
+    expect(parseView("team")).toBe("team");
+    expect(parseView("all")).toBe("focus"); // moved to the Library
+    expect(parseView("pinned")).toBe("focus"); // pins lead the Focus tab
     expect(parseView(null)).toBe("focus");
     expect(parseView("nope")).toBe("focus");
   });
