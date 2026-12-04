@@ -2,15 +2,19 @@ import { db } from "../db/client.js";
 import { viewableSql } from "./docAccess.js";
 
 /**
- * The Library (/library): one list of the pastes other people gave the user and the ones they
- * saved. Three sources, merged per paste so each appears once:
+ * The Library (/library): the user's own pastes, the pastes other people gave them and the ones
+ * they saved. Four sources, merged per paste so each appears once:
  *
+ * - **mine**: pastes the user owns (`at` = their `updated_at`)
  * - **sent**: `document_sends` to the user (public/group pastes, with an optional message and read state)
  * - **shared**: `document_shares` with the user (private pastes; no notification, never unread)
  * - **saved**: `saved_pastes` of the user (any paste they can view, their own included)
  *
  * Pastes the user can no longer view drop out (`viewableSql`). A paste is unread while any send of
  * it to the user is unread; opening it marks those read (`markSendsRead`).
+ *
+ * Tabs: **all** = own pastes plus saved ones, saved first (newest save first), then own pastes by
+ * last change; **unread** / **shared** = sends and shares; **saved** = saved pastes.
  */
 
 export type LibraryView = "all" | "unread" | "shared" | "saved";
@@ -23,7 +27,7 @@ export type LibraryItem = {
   privacy: string;
   owner_handle: string;
   owner_display: string | null;
-  /** When it last arrived or was saved: the newest of sent.at, shared.at and saved_at. */
+  /** When it last arrived, was saved or (own pastes) changed: the newest of sent.at, shared.at, saved_at and updated_at. */
   at: number;
   /** The newest send of this paste to the user (several people may have sent it). */
   sent: { by_handle: string; by_display: string | null; message: string | null; at: number } | null;
@@ -32,6 +36,8 @@ export type LibraryItem = {
   shared: { by_handle: string; by_display: string | null; at: number } | null;
   saved_at: number | null;
   unread: boolean;
+  /** The user owns this paste. */
+  mine: boolean;
 };
 
 export type LibraryCounts = Record<LibraryView, number>;
@@ -82,6 +88,15 @@ async function loadAll(userId: number): Promise<(LibraryItem & { search: string 
         WHERE sp.user_id = ? AND ${viewable}`
     )
     .all(userId, userId, userId, userId);
+  // Your own pastes: you can always view them, so no viewableSql.
+  const owned = await db
+    .query<DocCols & { at: number }, [number]>(
+      `SELECT ${DOC_COLS}, COALESCE(d.updated_at, d.created_at) AS at
+         FROM documents d
+         JOIN users o ON o.id = d.owner_id
+        WHERE d.owner_id = ?`
+    )
+    .all(userId);
 
   const byDoc = new Map<number, LibraryItem & { search: string }>();
   const item = (r: DocCols) => {
@@ -90,7 +105,7 @@ async function loadAll(userId: number): Promise<(LibraryItem & { search: string 
       it = {
         slug: r.slug, title: r.title, language: r.language, privacy: r.privacy,
         owner_handle: r.owner_handle, owner_display: r.owner_display,
-        at: 0, sent: null, senders: 0, shared: null, saved_at: null, unread: false,
+        at: 0, sent: null, senders: 0, shared: null, saved_at: null, unread: false, mine: false,
         search: `${r.title}\n${r.owner_handle}`.toLowerCase(),
       };
       byDoc.set(r.doc_id, it);
@@ -117,6 +132,11 @@ async function loadAll(userId: number): Promise<(LibraryItem & { search: string 
     it.saved_at = s.at;
     it.at = Math.max(it.at, s.at);
   }
+  for (const s of owned) {
+    const it = item(s);
+    it.mine = true;
+    it.at = Math.max(it.at, s.at);
+  }
 
   return [...byDoc.values()].sort((a, b) => b.at - a.at || a.slug.localeCompare(b.slug));
 }
@@ -125,7 +145,14 @@ export function inView(item: LibraryItem, view: LibraryView): boolean {
   if (view === "unread") return item.unread;
   if (view === "shared") return !!(item.sent || item.shared);
   if (view === "saved") return item.saved_at !== null;
-  return true;
+  return item.mine || item.saved_at !== null;
+}
+
+/** The All tab's order: saved pastes first (newest save first), then the rest by `at`. */
+function allOrder(a: LibraryItem, b: LibraryItem): number {
+  if ((a.saved_at !== null) !== (b.saved_at !== null)) return a.saved_at !== null ? -1 : 1;
+  if (a.saved_at !== null && b.saved_at !== null && a.saved_at !== b.saved_at) return b.saved_at - a.saved_at;
+  return b.at - a.at || a.slug.localeCompare(b.slug);
 }
 
 /**
@@ -144,6 +171,7 @@ export async function getLibrary(
   const all = await loadAll(userId);
   const counts = Object.fromEntries(LIBRARY_VIEWS.map((v) => [v, all.filter((i) => inView(i, v)).length])) as LibraryCounts;
   const matching = all.filter((i) => inView(i, view) && (!q || i.search.includes(q)));
+  if (view === "all") matching.sort(allOrder);
   const offset = (page - 1) * limit;
   const items = matching.slice(offset, offset + limit).map(({ search: _search, ...i }) => i);
   return { items, counts, total: matching.length, page, limit, has_more: offset + items.length < matching.length };

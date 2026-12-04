@@ -35,7 +35,7 @@ export function JumpBackIn() {
           );
         })}
         <li className="jump-back-in-more">
-          <Link to={`/${user?.handle ?? ""}`} className="jump-back-in-all">My Pastes →</Link>
+          <Link to={`/${user?.handle ?? ""}`} className="jump-back-in-all">Activities →</Link>
         </li>
       </ul>
     </nav>

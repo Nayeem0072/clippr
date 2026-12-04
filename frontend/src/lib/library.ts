@@ -6,6 +6,14 @@ export function parseLibraryView(v: string | null): LibraryView {
   return LIBRARY_VIEWS.includes(v as LibraryView) ? (v as LibraryView) : "all";
 }
 
+/** Whether a row belongs on a tab (mirrors the server's `inView`). All = your pastes + saved ones. */
+export function inLibraryTab(item: LibraryItem, view: LibraryView): boolean {
+  if (view === "unread") return item.unread;
+  if (view === "shared") return !!(item.sent || item.shared);
+  if (view === "saved") return item.saved_at !== null;
+  return item.mine || item.saved_at !== null;
+}
+
 export type LibraryTag = { label: string; accent: boolean };
 
 /** The labels on a row: how the paste got into your library. */
@@ -25,7 +33,7 @@ export function libraryHow(item: LibraryItem, me?: string): string {
     parts.push(`@${item.sent.by_handle}${others > 0 ? ` and ${others} other${others === 1 ? "" : "s"}` : ""} sent you this`);
   }
   if (item.shared) parts.push(`@${item.shared.by_handle} shared it privately with you`);
-  if (parts.length === 0) parts.push(item.owner_handle === me ? "yours" : `by @${item.owner_handle}`);
+  if (parts.length === 0) parts.push(item.mine || item.owner_handle === me ? "yours" : `by @${item.owner_handle}`);
   if (item.saved_at !== null) parts.push("you saved it");
   return parts.join(" · ");
 }

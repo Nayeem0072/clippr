@@ -34,7 +34,7 @@ function HomeRedirect() {
   return isLoggedIn ? <Navigate to="/new" replace /> : <HomePage />;
 }
 
-/** Focus now lives on My Pastes (its default tab); keep old /focus links working. */
+/** Focus now lives on Activities (its default tab); keep old /focus links working. */
 function FocusRedirect() {
   const { user } = useAuth();
   return user ? <Navigate to={`/${user.handle}`} replace /> : null;

@@ -1,10 +1,10 @@
 import { describe, it, expect } from "bun:test";
-import { libraryHow, libraryTags, parseLibraryView } from "./library";
+import { inLibraryTab, libraryHow, libraryTags, parseLibraryView } from "./library";
 import type { LibraryItem } from "../api/library";
 
 const base: LibraryItem = {
   slug: "s", title: "T", language: "text", privacy: "public", owner_handle: "kim", owner_display: null,
-  at: 1, sent: null, senders: 0, shared: null, saved_at: null, unread: false,
+  at: 1, sent: null, senders: 0, shared: null, saved_at: null, unread: false, mine: false,
 };
 const sent = { by_handle: "rahim", by_display: null, message: "hi", at: 1 };
 
@@ -14,6 +14,17 @@ describe("parseLibraryView", () => {
     expect(parseLibraryView("unread")).toBe("unread");
     expect(parseLibraryView(null)).toBe("all");
     expect(parseLibraryView("nope")).toBe("all");
+  });
+});
+
+describe("inLibraryTab", () => {
+  it("puts your own and saved pastes under All, sends and shares under Shared", () => {
+    expect(inLibraryTab({ ...base, mine: true }, "all")).toBe(true);
+    expect(inLibraryTab({ ...base, saved_at: 3 }, "all")).toBe(true);
+    expect(inLibraryTab({ ...base, sent, senders: 1, unread: true }, "all")).toBe(false);
+    expect(inLibraryTab({ ...base, sent, senders: 1, unread: true }, "shared")).toBe(true);
+    expect(inLibraryTab({ ...base, sent, senders: 1, unread: true }, "unread")).toBe(true);
+    expect(inLibraryTab({ ...base, mine: true }, "saved")).toBe(false);
   });
 });
 
@@ -38,5 +49,6 @@ describe("libraryHow", () => {
     expect(libraryHow({ ...base, shared: { by_handle: "tanvir", by_display: null, at: 1 } })).toBe("@tanvir shared it privately with you");
     expect(libraryHow({ ...base, saved_at: 2 })).toBe("by @kim · you saved it");
     expect(libraryHow({ ...base, saved_at: 2 }, "kim")).toBe("yours · you saved it");
+    expect(libraryHow({ ...base, mine: true })).toBe("yours");
   });
 });

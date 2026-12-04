@@ -59,9 +59,11 @@ describe("library", () => {
     const kept = await paste(tanvir, { title: "Bun test setup" });
     await save(me, kept);
 
-    const l = await library(me);
-    expect(l.items.map((i) => i.slug)).toEqual([kept, both, priv, sent]);
-    expect(l.counts).toEqual({ all: 4, unread: 2, shared: 3, saved: 2 });
+    const all = await library(me);
+    expect(all.items.map((i) => i.slug)).toEqual([kept, both]); // All = your pastes + saved ones
+    expect(all.counts).toEqual({ all: 2, unread: 2, shared: 3, saved: 2 });
+    const l = await library(me, "view=shared");
+    expect(l.items.map((i) => i.slug)).toEqual([both, priv, sent]);
 
     const s = l.items.find((i) => i.slug === sent)!;
     expect(s.sent).toMatchObject({ by_handle: rahim.user.handle, message: "Can you add the failover part?" });
@@ -72,6 +74,7 @@ describe("library", () => {
     const b = l.items.find((i) => i.slug === both)!;
     expect(b.sent.message).toBe("Thoughts?");
     expect(b.saved_at).toBeNumber();
+    expect(b.mine).toBe(false);
   });
 
   it("filters by tab", async () => {
@@ -98,6 +101,7 @@ describe("library", () => {
     const owner = await signup("lib-owner");
     const a = await paste(owner, { title: "Grafana alert rules" });
     await send(sender, a, me);
+    await save(me, a);
     await backdate(a, 50);
     const b = await paste(owner, { title: "nginx gzip" });
     await save(me, b);
@@ -124,7 +128,8 @@ describe("library", () => {
     await save(other, s);
     await send(other, await paste(other), me);
     expect(await slugs(me, "view=saved")).toEqual([]);
-    expect(await slugs(other)).toEqual([s]);
+    expect(await slugs(me)).toEqual([]); // nothing of yours, nothing saved
+    expect(await slugs(other, "view=saved")).toEqual([s]);
   });
 
   it("drops pastes you can no longer view", async () => {
@@ -149,10 +154,65 @@ describe("library", () => {
     await send(a, s, me, "first");
     await backdate(s, 60);
     await send(b, s, me, "second");
-    const [item] = (await library(me)).items;
+    const [item] = (await library(me, "view=shared")).items;
     expect(item).toMatchObject({ senders: 2, unread: true });
     expect(item.sent).toMatchObject({ by_handle: b.user.handle, message: "second" });
     expect(await unread(me)).toBe(1);
+  });
+});
+
+describe("library: All tab (your pastes, saved first)", () => {
+  /** Set a paste's last change (updated_at) to `ago` seconds in the past. */
+  const changedAgo = async (slug: string, ago: number) =>
+    db.prepare("UPDATE documents SET updated_at = unixepoch() - ? WHERE slug = ?").run(ago, slug);
+
+  it("lists your own pastes by last change, with saved pastes on top", async () => {
+    const me = await signup("lib-own");
+    const other = await signup("lib-own-other");
+    const old = await paste(me, { title: "Old notes" });
+    await changedAgo(old, 500);
+    const priv = await paste(me, { title: "Private draft", privacy: "private" });
+    await changedAgo(priv, 300);
+    const fresh = await paste(me, { title: "Fresh" });
+    const savedMine = await paste(me, { title: "Saved own" });
+    await changedAgo(savedMine, 900);
+    await save(me, savedMine);
+    await backdate(savedMine, 100);
+    const savedTheirs = await paste(other, { title: "Their snippet" });
+    await save(me, savedTheirs);
+
+    const l = await library(me);
+    expect(l.items.map((i) => i.slug)).toEqual([savedTheirs, savedMine, fresh, priv, old]);
+    expect(l.counts.all).toBe(5);
+    expect(l.items.find((i) => i.slug === priv)).toMatchObject({ mine: true, privacy: "private", saved_at: null });
+    expect(l.items.find((i) => i.slug === savedTheirs)!.mine).toBe(false);
+  });
+
+  it("leaves out pastes only sent or shared with you; they stay under Shared and Unread", async () => {
+    const me = await signup("lib-own-in");
+    const other = await signup("lib-own-from");
+    const mine = await paste(me);
+    const sent = await paste(other);
+    await send(other, sent, me);
+    const priv = await paste(other, { privacy: "private" });
+    await share(other, priv, me);
+
+    expect(await slugs(me)).toEqual([mine]);
+    expect((await slugs(me, "view=shared")).sort()).toEqual([sent, priv].sort());
+    expect(await slugs(me, "view=unread")).toEqual([sent]);
+  });
+
+  it("never shows someone else's pastes you didn't save, and filters your own by title", async () => {
+    const me = await signup("lib-own-q");
+    const other = await signup("lib-own-nosy");
+    await paste(other, { title: "Other private", privacy: "private" });
+    await paste(other, { title: "Other public" });
+    const a = await paste(me, { title: "Kafka consumer" });
+    await paste(me, { title: "Redis cache" });
+
+    expect((await slugs(me)).length).toBe(2);
+    expect(await slugs(me, "q=kafka")).toEqual([a]);
+    expect(await slugs(me, "q=other")).toEqual([]);
   });
 });
 
@@ -171,7 +231,7 @@ describe("library: read state", () => {
     expect(await unread(me)).toBe(1);
     await call("GET", `/api/documents/${s}`, undefined, me.token);
     expect(await unread(me)).toBe(0);
-    expect((await library(me)).items[0].unread).toBe(false);
+    expect((await library(me, "view=shared")).items[0].unread).toBe(false);
     expect(await unread(bob)).toBe(1);
 
     await call("POST", `/api/documents/${s}/seen`, undefined, bob.token);

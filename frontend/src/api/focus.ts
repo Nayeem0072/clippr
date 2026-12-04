@@ -44,7 +44,7 @@ export const focusApi = {
 };
 
 /**
- * The focus list query, shared by My Pastes and "Jump back in". Always stale: the list changes as
+ * The focus list query, shared by Activities and "Jump back in". Always stale: the list changes as
  * soon as the user opens, edits or pins a paste elsewhere, so coming back shows the cached list at
  * once and refreshes it straight away (the app-wide default would keep it for 30 s).
  */

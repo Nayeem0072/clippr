@@ -2,7 +2,7 @@ import { apiFetch } from "./client";
 
 export type LibraryView = "all" | "unread" | "shared" | "saved";
 
-/** One paste in the Library: sent to you, shared privately with you, and/or saved by you. */
+/** One paste in the Library: yours, sent to you, shared privately with you, and/or saved by you. */
 export interface LibraryItem {
   slug: string;
   title: string;
@@ -10,7 +10,7 @@ export interface LibraryItem {
   privacy: string;
   owner_handle: string;
   owner_display: string | null;
-  /** Newest of sent.at, shared.at and saved_at. */
+  /** Newest of sent.at, shared.at, saved_at and (your own pastes) the last change. */
   at: number;
   /** The newest send of it to you. */
   sent: { by_handle: string; by_display: string | null; message: string | null; at: number } | null;
@@ -19,6 +19,8 @@ export interface LibraryItem {
   shared: { by_handle: string; by_display: string | null; at: number } | null;
   saved_at: number | null;
   unread: boolean;
+  /** You own this paste. */
+  mine: boolean;
 }
 
 export interface LibraryPage {
