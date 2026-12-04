@@ -22,6 +22,7 @@ import JoinGroupPage from "./pages/group/JoinGroupPage";
 import GroupListPage from "./pages/group/GroupListPage";
 import SharedPage from "./pages/shared/SharedPage";
 import SavedPage from "./pages/saved/SavedPage";
+import FocusPage from "./pages/focus/FocusPage";
 import MuxPage from "./pages/mux/MuxPage";
 import CollectionsPage from "./pages/collections/CollectionsPage";
 import CollectionPage from "./pages/collections/CollectionPage";
@@ -65,6 +66,7 @@ export default function App() {
 
         <Route path="/shared" element={<ProtectedRoute><SharedPage /></ProtectedRoute>} />
         <Route path="/saved"  element={<ProtectedRoute><SavedPage /></ProtectedRoute>} />
+        <Route path="/focus"  element={<ProtectedRoute><FocusPage /></ProtectedRoute>} />
         <Route path="/mux"    element={<ProtectedRoute><MuxPage /></ProtectedRoute>} />
         <Route path="/collections" element={<ProtectedRoute><CollectionsPage /></ProtectedRoute>} />
         <Route path="/collections/:id" element={<ProtectedRoute><CollectionPage /></ProtectedRoute>} />

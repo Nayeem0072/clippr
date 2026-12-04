@@ -1811,3 +1811,83 @@
 .comment-body-more:focus-visible { outline: 2px solid var(--color-blue-glow); outline-offset: 2px; }
 .comment-more { font-size: 12px; font-weight: 500; }
 .comment-badge-answered { color: var(--color-ink-3); }
+
+/* ── Focus (pages/focus, components/focus) ─────────────────────────────── */
+.focus-section { display: flex; flex-direction: column; gap: 8px; }
+.focus-section-title {
+  margin: 0; font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--color-ink-3);
+}
+.focus-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.focus-row {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+  background: var(--color-card); border: 1px solid var(--color-border); border-radius: 12px;
+  transition: border-color 150ms ease;
+}
+.focus-row:hover { border-color: var(--color-border-hover); }
+.focus-row-link {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 11px 14px;
+  text-decoration: none; color: inherit;
+}
+.focus-row-title { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.focus-row-name {
+  font-size: 14px; font-weight: 600; color: var(--color-ink);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.focus-row-meta {
+  font-size: 12px; color: var(--color-ink-2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.focus-dot {
+  flex: none; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--color-blue); box-shadow: 0 0 0 3px var(--color-blue-dim);
+}
+.focus-pin-badge {
+  flex: none; display: inline-flex; align-items: center; gap: 5px; margin-right: 10px; padding: 4px 8px;
+  border: 1px solid var(--color-blue-glow); border-radius: 999px; background: var(--color-blue-dim);
+  color: var(--color-blue); font: inherit; font-size: 11.5px; cursor: pointer;
+}
+.focus-pin-badge:hover { border-color: var(--color-blue); }
+
+/* Compact list above the new-paste editor: a row of cards that scrolls sideways. */
+.jump-back-in { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.jump-back-in-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.jump-back-in-all { font-size: 12px; color: var(--color-blue); text-decoration: none; }
+.jump-back-in-all:hover { text-decoration: underline; }
+.focus-list.compact {
+  flex-direction: row; overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px;
+  scroll-snap-type: x proximity;
+}
+.focus-list.compact .focus-row { flex: 0 0 auto; width: 230px; scroll-snap-align: start; }
+.focus-list.compact .focus-row-link { padding: 9px 12px; }
+.focus-list.compact .focus-row-name { font-size: 13px; }
+.focus-list.compact .focus-row-meta { font-size: 11.5px; }
+.focus-list.compact .focus-pin-badge { margin-right: 8px; padding: 4px 6px; }
+
+/* Pin menu on DocPage */
+.pin-menu-wrap { position: relative; display: inline-flex; }
+.pin-menu {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 50; min-width: 170px;
+  display: flex; flex-direction: column; gap: 2px; padding: 6px;
+  background: var(--color-card); border: 1px solid var(--color-border); border-radius: 10px;
+  box-shadow: var(--shadow-card-hover); animation: fade-up 0.15s ease backwards;
+}
+.pin-menu-label {
+  margin: 2px 6px 4px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--color-ink-3);
+}
+.pin-menu-item {
+  padding: 7px 10px; border: none; border-radius: 7px; background: none; text-align: left;
+  color: var(--color-ink); font: inherit; font-size: 13px; cursor: pointer;
+}
+.pin-menu-item:hover, .pin-menu-item:focus-visible { background: var(--color-hover-overlay); outline: none; }
+.pin-menu-item.danger { color: #F87171; }
+
+.focus-row-reason { color: var(--color-ink); opacity: 0.8; }
+@media (max-width: 768px) {
+  .focus-row-link { padding: 10px 12px; }
+  .focus-list:not(.compact) .focus-row-meta { white-space: normal; line-height: 1.45; }
+  .focus-list:not(.compact) .focus-pin-badge span { display: none; }
+  .focus-list.compact .focus-row { width: 200px; }
+  .pin-menu { right: auto; left: 0; }
+}
