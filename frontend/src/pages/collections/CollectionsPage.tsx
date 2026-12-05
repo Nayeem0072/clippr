@@ -8,7 +8,7 @@ import { EmptyState } from "../../components/ui/EmptyState";
 import { PageLoader } from "../../components/ui/Spinner";
 import { FolderIcon, NewCollectionModal, type CollectionScope } from "../../components/collection";
 import { formatRelative } from "../../lib/utils";
-import { FilterSelect } from "../../components/ui/ListFilters";
+import { FilterField, FilterPopover } from "../../components/ui/ListFilters";
 
 export function CollectionGrid({ collections }: { collections: Collection[] }) {
   return (
@@ -68,21 +68,21 @@ export default function CollectionsPage() {
             Group related pastes into folders, for yourself or your groups
           </p>
         </div>
-        <Button onClick={() => setCreating(allScopes)}>+ New collection</Button>
-      </div>
-
-      {groups.length > 0 && (
-        <div className="list-filters" role="group" aria-label="Filter collections">
-          <FilterSelect
-            label="Show"
-            anyLabel="All collections"
-            value={scope}
-            options={[{ value: "personal", label: "Personal" }, ...groups.map((g) => ({ value: String(g.id), label: g.name }))]}
-            onChange={setScope}
-          />
-          {scope && <button type="button" className="list-filters-clear" onClick={() => setScope("")}>Clear</button>}
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          {groups.length > 0 && (
+            <FilterPopover count={scope ? 1 : 0} onClear={() => setScope("")}>
+              <FilterField
+                label="Show"
+                anyLabel="All"
+                value={scope}
+                options={[{ value: "personal", label: "Personal" }, ...groups.map((g) => ({ value: String(g.id), label: g.name }))]}
+                onChange={setScope}
+              />
+            </FilterPopover>
+          )}
+          <Button onClick={() => setCreating(allScopes)}>+ New collection</Button>
         </div>
-      )}
+      </div>
 
       {(!scope || scope === "personal") && (
       <section className="collection-section">

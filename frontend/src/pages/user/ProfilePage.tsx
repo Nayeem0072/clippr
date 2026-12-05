@@ -92,10 +92,12 @@ export default function ProfilePage() {
       {/* Docs */}
       <section>
         <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 16 }}>
-          <h2 style={{ fontSize: 11, fontWeight: 600, color: "var(--color-ink-3)", textTransform: "uppercase", letterSpacing: "0.1em", margin: 0 }}>
-            Pastes {docs.length > 0 && <span style={{ color: "var(--color-border)", fontWeight: 400, fontSize: 11 }}>({filterQ ? `${filteredDocs.length}/` : ""}{total})</span>}
-          </h2>
-          <ListFilters state={filters} />
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <h2 style={{ fontSize: 11, fontWeight: 600, color: "var(--color-ink-3)", textTransform: "uppercase", letterSpacing: "0.1em", margin: 0 }}>
+              Pastes {docs.length > 0 && <span style={{ color: "var(--color-border)", fontWeight: 400, fontSize: 11 }}>({filterQ ? `${filteredDocs.length}/` : ""}{total})</span>}
+            </h2>
+            <ListFilters state={filters} />
+          </div>
           {isSelf && docs.length > 0 && (
             <Input
               placeholder="Filter pastes..."

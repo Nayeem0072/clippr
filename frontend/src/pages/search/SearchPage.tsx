@@ -8,7 +8,7 @@ import { DocCard } from "../../components/document/DocCard";
 import { Button } from "../../components/ui/Button";
 import { Spinner } from "../../components/ui/Spinner";
 import { SUPPORTED_LANGUAGES } from "../../lib/constants";
-import { ListFilters } from "../../components/ui/ListFilters";
+import { FilterField, ListFilters } from "../../components/ui/ListFilters";
 import { useListFilters } from "../../hooks/useListFilters";
 import { LIST_FILTER_FIELDS, filterParams } from "../../lib/listFilters";
 import { useAuth } from "../../hooks/useAuth";
@@ -116,14 +116,21 @@ export default function SearchPage() {
             autoFocus
           />
         </div>
-        <select value={lang} onChange={(e) => setLang(e.target.value)} className="pp-input search-lang" aria-label="Language">
-          <option value="">All languages</option>
-          {SUPPORTED_LANGUAGES.map((l) => (
-            <option key={l.value} value={l.value}>{l.label}</option>
-          ))}
-        </select>
+        <ListFilters
+          state={filters}
+          extraCount={lang ? 1 : 0}
+          onClearExtra={() => setLang("")}
+          extra={
+            <FilterField
+              label="Language"
+              anyLabel="All languages"
+              value={lang}
+              options={SUPPORTED_LANGUAGES}
+              onChange={setLang}
+            />
+          }
+        />
       </form>
-      <ListFilters state={filters} />
 
       <section className="search-results" aria-label="Search results" aria-busy={isFetching}>
         {!searching ? (

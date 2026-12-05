@@ -152,7 +152,12 @@ export default function GroupPage() {
 
       {/* Docs */}
       <section style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-        {role && <ListFilters state={filters} authors={authors} />}
+        {role && (
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <h2 className="collection-section-title">Pastes</h2>
+            <ListFilters state={filters} authors={authors} />
+          </div>
+        )}
         {!groupDocs.length && filters.count > 0 ? (
           <EmptyState title="No results" description="No group pastes match the filters." />
         ) : !groupDocs.length ? (
