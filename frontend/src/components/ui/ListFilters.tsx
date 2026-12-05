@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { groupsApi } from "../../api/groups";
 import { KIND_OPTIONS, PRIVACY_FILTER_OPTIONS, type ListFilterField } from "../../lib/listFilters";
@@ -135,7 +135,8 @@ export function FilterField({
 /**
  * The filter button for a paste list (`useListFilters`): kind, visibility, group and author, as the
  * page offers them. Groups come from your groups (`["my-groups"]`); authors are given by the page.
- * `extra` adds page-specific fields to the card (e.g. Search's language).
+ * `extra` adds page-specific fields to the card, right under Kind (e.g. Search's language, which only
+ * applies to code).
  */
 export function ListFilters({
   state,
@@ -188,16 +189,18 @@ export function ListFilters({
         onClearExtra?.();
       }}
     >
-      {extra}
+      {!shown.includes("kind") && extra}
       {shown.map((field) => (
-        <FilterField
-          key={field}
-          label={LABELS[field]}
-          anyLabel={field === "group" ? "Any group" : field === "author" ? "Anyone" : "Any"}
-          value={filter[field]}
-          options={options(field)}
-          onChange={(v) => set(field, v)}
-        />
+        <Fragment key={field}>
+          <FilterField
+            label={LABELS[field]}
+            anyLabel={field === "group" ? "Any group" : field === "author" ? "Anyone" : "Any"}
+            value={filter[field]}
+            options={options(field)}
+            onChange={(v) => set(field, v)}
+          />
+          {field === "kind" && extra}
+        </Fragment>
       ))}
     </FilterPopover>
   );
