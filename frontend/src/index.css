@@ -2357,6 +2357,8 @@ html.has-fullscreen .app-content { overflow: hidden; }
 .doc-content.is-full { border: 0; border-radius: 0; }
 .doc-content.is-full > :not(.doc-content-bar) { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
 .doc-content.is-full > :not(.doc-content-bar) > * { flex: 1; min-height: 0; }
+/* Markdown is rendered straight into the box: as a flex column its paragraphs would shrink to nothing and overlap. */
+.doc-content.is-full > .md-body { display: block; }
 .fullscreen-toggle { flex-shrink: 0; }
 @media (max-width: 768px) {
   .editor-page.is-full { padding: 0 12px 12px; }
