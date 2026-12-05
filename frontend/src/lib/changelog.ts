@@ -21,7 +21,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     kind: "new",
     title: "Filter your lists",
     description:
-      "Library, Activities, Search, collections, group pages and profiles have a filter button (the funnel next to the search box) that opens a card of filters: show only code, Markdown, diagrams, checklists or sheets, only public, group or private pastes, or one group's pastes. On a group page you can also filter by author, and Collections and Groups filter by group and by your role, and Search's language picker moved into the card. Filters stay in the address, so a filtered list can be shared.",
+      "Library, Activities, Search, collections, group pages and profiles have a filter button (the funnel next to the search box) that opens a card of filters: show only code, Markdown, diagrams, checklists or sheets, only public, group or private pastes, or one group's pastes. On a group page you can also filter by author, and Collections and Groups filter by group and by your role. Filters stay in the address, so a filtered list can be shared.",
     link: { to: "/library", label: "Open your Library" },
   },
   {

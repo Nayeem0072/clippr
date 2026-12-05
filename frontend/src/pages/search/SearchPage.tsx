@@ -7,8 +7,7 @@ import { trendingApi } from "../../api/trending";
 import { DocCard } from "../../components/document/DocCard";
 import { Button } from "../../components/ui/Button";
 import { Spinner } from "../../components/ui/Spinner";
-import { SUPPORTED_LANGUAGES } from "../../lib/constants";
-import { FilterField, ListFilters } from "../../components/ui/ListFilters";
+import { ListFilters } from "../../components/ui/ListFilters";
 import { useListFilters } from "../../hooks/useListFilters";
 import { LIST_FILTER_FIELDS, filterParams } from "../../lib/listFilters";
 import { useAuth } from "../../hooks/useAuth";
@@ -67,17 +66,11 @@ function TrendingSection() {
 export default function SearchPage() {
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState(params.get("q") ?? "");
-  const [lang, setLang] = useState(params.get("lang") ?? "");
   const [page, setPage] = useState(1);
   const { user } = useAuth();
   // Signed out, you only ever find public pastes, so only the kind filter means anything.
   const filters = useListFilters(user ? ["kind", "privacy", "group"] : ["kind"]);
   const filterKey = JSON.stringify(filterParams(filters.filter));
-  // A language only means something for code: picking another kind drops it.
-  const codeKind = !filters.filter.kind || filters.filter.kind === "code";
-  useEffect(() => {
-    if (!codeKind) setLang("");
-  }, [codeKind]);
 
   // Results update as you type (useSearch debounces); the URL follows so searches can be shared.
   // The filters write the URL themselves, so keep them.
@@ -86,7 +79,6 @@ export default function SearchPage() {
       setParams((p) => {
         const next = new URLSearchParams();
         if (q.trim()) next.set("q", q.trim());
-        if (lang) next.set("lang", lang);
         for (const k of LIST_FILTER_FIELDS) {
           const v = p.get(k);
           if (v) next.set(k, v);
@@ -95,11 +87,11 @@ export default function SearchPage() {
       }, { replace: true });
     }, 300);
     return () => clearTimeout(t);
-  }, [q, lang, setParams]);
+  }, [q, setParams]);
 
-  useEffect(() => setPage(1), [q, lang, filterKey]);
+  useEffect(() => setPage(1), [q, filterKey]);
 
-  const { data, isFetching } = useSearch({ q: q.trim(), lang: (codeKind && lang) || undefined, page, filter: filters.filter });
+  const { data, isFetching } = useSearch({ q: q.trim(), page, filter: filters.filter });
   const searching = q.trim().length >= 2;
 
   return (
@@ -121,22 +113,7 @@ export default function SearchPage() {
             autoFocus
           />
         </div>
-        <ListFilters
-          state={filters}
-          extraCount={codeKind && lang ? 1 : 0}
-          onClearExtra={() => setLang("")}
-          extra={
-            codeKind && (
-              <FilterField
-                label="Language"
-                anyLabel="All languages"
-                value={lang}
-                options={SUPPORTED_LANGUAGES}
-                onChange={setLang}
-              />
-            )
-          }
-        />
+        <ListFilters state={filters} />
       </form>
 
       <section className="search-results" aria-label="Search results" aria-busy={isFetching}>
