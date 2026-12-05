@@ -110,12 +110,13 @@ export default function CollectionPage() {
             </div>
           )}
         </div>
-        <p style={{ fontSize: 13, color: "var(--color-ink-3)", margin: "6px 0 0" }}>
-          {total} paste{total === 1 ? "" : "s"}{filters.count > 0 && (total === 1 ? " matches the filters" : " match the filters")}
-        </p>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 6 }}>
+          <p style={{ fontSize: 13, color: "var(--color-ink-3)", margin: 0 }}>
+            {total} paste{total === 1 ? "" : "s"}{filters.count > 0 && (total === 1 ? " matches the filters" : " match the filters")}
+          </p>
+          <ListFilters state={filters} />
+        </div>
       </div>
-
-      <ListFilters state={filters} />
 
       {docs.length === 0 && filters.count > 0 ? (
         <EmptyState title="No results" description="No pastes in this collection match the filters." />

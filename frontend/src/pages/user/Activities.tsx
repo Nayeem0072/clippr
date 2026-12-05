@@ -97,23 +97,24 @@ export function Activities({ handle }: { handle: string }) {
             </button>
           ))}
         </div>
-        <div style={{ width: 240, maxWidth: "100%" }}>
-          <Input
-            aria-label="Filter pastes"
-            placeholder="Filter…"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            prefix={
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-                <circle cx="6" cy="6" r="4" stroke="currentColor" strokeWidth="1.3" />
-                <path d="M9.5 9.5L13 13" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-              </svg>
-            }
-          />
+        <div className="list-tools">
+          <div className="list-tools-search">
+            <Input
+              aria-label="Filter pastes"
+              placeholder="Filter…"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              prefix={
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                  <circle cx="6" cy="6" r="4" stroke="currentColor" strokeWidth="1.3" />
+                  <path d="M9.5 9.5L13 13" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+                </svg>
+              }
+            />
+          </div>
+          <ListFilters state={filters} />
         </div>
       </div>
-
-      <ListFilters state={filters} />
 
       <p style={{ margin: 0, fontSize: 12, color: "var(--color-ink-2)" }}>{HINTS[view]}</p>
 

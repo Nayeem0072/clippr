@@ -6,7 +6,7 @@ import { Button } from "../../components/ui/Button";
 import { PageLoader } from "../../components/ui/Spinner";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { ApiError } from "../../api/client";
-import { FilterSelect } from "../../components/ui/ListFilters";
+import { FilterField, FilterPopover } from "../../components/ui/ListFilters";
 
 const ROLES = [
   { value: "owner", label: "Owner" },
@@ -45,22 +45,22 @@ export default function GroupListPage() {
 
   return (
     <div className="page-col" style={{ display: "flex", flexDirection: "column", gap: 24 }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 700, color: "var(--color-ink)", margin: "0 0 4px" }}>Groups</h1>
           <p style={{ fontSize: 13, color: "var(--color-ink-3)", margin: 0 }}>Teams and groups you belong to</p>
         </div>
-        <Link to="/groups/new">
-          <Button>+ New Group</Button>
-        </Link>
-      </div>
-
-      {allGroups.length > 1 && (
-        <div className="list-filters" role="group" aria-label="Filter groups">
-          <FilterSelect label="Your role" anyLabel="Any role" value={role} options={ROLES} onChange={setRole} />
-          {role && <button type="button" className="list-filters-clear" onClick={() => setRole("")}>Clear</button>}
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          {allGroups.length > 1 && (
+            <FilterPopover count={role ? 1 : 0} onClear={() => setRole("")}>
+              <FilterField label="Your role" value={role} options={ROLES} onChange={setRole} />
+            </FilterPopover>
+          )}
+          <Link to="/groups/new">
+            <Button>+ New Group</Button>
+          </Link>
         </div>
-      )}
+      </div>
 
       {allGroups.length > 0 && groups.length === 0 ? (
         <EmptyState title="No results" description="You don't have that role in any group." />
