@@ -73,6 +73,11 @@ export default function SearchPage() {
   // Signed out, you only ever find public pastes, so only the kind filter means anything.
   const filters = useListFilters(user ? ["kind", "privacy", "group"] : ["kind"]);
   const filterKey = JSON.stringify(filterParams(filters.filter));
+  // A language only means something for code: picking another kind drops it.
+  const codeKind = !filters.filter.kind || filters.filter.kind === "code";
+  useEffect(() => {
+    if (!codeKind) setLang("");
+  }, [codeKind]);
 
   // Results update as you type (useSearch debounces); the URL follows so searches can be shared.
   // The filters write the URL themselves, so keep them.
@@ -94,7 +99,7 @@ export default function SearchPage() {
 
   useEffect(() => setPage(1), [q, lang, filterKey]);
 
-  const { data, isFetching } = useSearch({ q: q.trim(), lang: lang || undefined, page, filter: filters.filter });
+  const { data, isFetching } = useSearch({ q: q.trim(), lang: (codeKind && lang) || undefined, page, filter: filters.filter });
   const searching = q.trim().length >= 2;
 
   return (
@@ -118,16 +123,18 @@ export default function SearchPage() {
         </div>
         <ListFilters
           state={filters}
-          extraCount={lang ? 1 : 0}
+          extraCount={codeKind && lang ? 1 : 0}
           onClearExtra={() => setLang("")}
           extra={
-            <FilterField
-              label="Language"
-              anyLabel="All languages"
-              value={lang}
-              options={SUPPORTED_LANGUAGES}
-              onChange={setLang}
-            />
+            codeKind && (
+              <FilterField
+                label="Language"
+                anyLabel="All languages"
+                value={lang}
+                options={SUPPORTED_LANGUAGES}
+                onChange={setLang}
+              />
+            )
           }
         />
       </form>
