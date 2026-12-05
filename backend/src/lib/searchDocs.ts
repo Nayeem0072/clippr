@@ -1,4 +1,5 @@
 import { db } from "../db/client.js";
+import { listFilterSql, type ListFilter } from "./listFilters.js";
 
 /**
  * Full-text search over pastes the viewer may see (public, own, their groups', shared with them).
@@ -14,6 +15,8 @@ export type SearchOptions = {
   collectionId?: number;
   /** Only the viewer's own pastes. */
   mine?: boolean;
+  /** Kind, privacy and group filters (lib/listFilters.ts). */
+  filter?: ListFilter;
   page?: number;
   limit?: number;
 };
@@ -71,6 +74,14 @@ export async function searchDocs(opts: SearchOptions) {
     if (!me) return { results: [] as SearchResult[], total: 0, page, limit, has_more: false };
     filters.push("d.owner_id = ?");
     params.push(me);
+  }
+
+  if (opts.filter) {
+    const f = listFilterSql(opts.filter);
+    if (f.sql) {
+      filters.push(`(1${f.sql})`);
+      params.push(...f.args);
+    }
   }
 
   const where = filters.map((f) => `AND ${f}`).join("\n      ");

@@ -1,6 +1,7 @@
 import { apiFetch } from "./client";
 import { withPage, type PageMeta } from "./paging";
 import type { User } from "./auth";
+import { withFilterQuery, type ListFilter } from "../lib/listFilters";
 
 export interface PublicProfile {
   id: number;
@@ -12,8 +13,10 @@ export interface PublicProfile {
 }
 
 export const usersApi = {
-  getProfile: (handle: string, page = 1, limit = 30) =>
-    apiFetch<{ user: User | PublicProfile; docs: any[] } & PageMeta>(withPage(`/api/users/${handle}`, page, limit)),
+  getProfile: (handle: string, page = 1, limit = 30, filter?: ListFilter) =>
+    apiFetch<{ user: User | PublicProfile; docs: any[] } & PageMeta>(
+      withPage(filter ? withFilterQuery(`/api/users/${handle}`, filter) : `/api/users/${handle}`, page, limit)
+    ),
 
   updateMe: (data: {
     display_name?: string;

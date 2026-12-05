@@ -3,15 +3,18 @@ import { db } from "../db/client.js";
 import { requireAuth } from "../middleware/auth.js";
 import { canViewDoc } from "../lib/docAccess.js";
 import { getFocusPage, getPin, pinDoc, unpinDoc, validPinExpiry } from "../lib/focus.js";
+import { parseListFilter } from "../lib/listFilters.js";
 import { pageMeta, pageParams } from "../lib/pagination.js";
 import type { Variables, Document } from "../types/index.js";
 
 const app = new Hono<{ Variables: Variables }>();
 
-// GET /api/focus?page=&limit= — the pastes the user is busy with: pinned first, then by decayed activity.
+// GET /api/focus?kind=&privacy=&group=&page=&limit= — the pastes the user is busy with: pinned first, then by decayed activity.
 app.get("/", requireAuth, async (c) => {
   const p = pageParams((k) => c.req.query(k), { defaultLimit: 8, maxLimit: 50 });
-  const { items, total } = await getFocusPage(c.var.user.id, p.limit, p.offset);
+  const filter = parseListFilter((k) => c.req.query(k));
+  if ("error" in filter) return c.json({ error: filter.error }, 400);
+  const { items, total } = await getFocusPage(c.var.user.id, p.limit, p.offset, filter);
   return c.json({ items, ...pageMeta(p, items.length, total) });
 });
 

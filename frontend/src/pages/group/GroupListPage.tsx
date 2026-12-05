@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { groupsApi } from "../../api/groups";
 import { GroupCard } from "../../components/group/GroupCard";
@@ -6,6 +6,13 @@ import { Button } from "../../components/ui/Button";
 import { PageLoader } from "../../components/ui/Spinner";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { ApiError } from "../../api/client";
+import { FilterSelect } from "../../components/ui/ListFilters";
+
+const ROLES = [
+  { value: "owner", label: "Owner" },
+  { value: "admin", label: "Admin" },
+  { value: "member", label: "Member" },
+];
 
 export default function GroupListPage() {
   const { data, isLoading, error } = useQuery({
@@ -13,6 +20,17 @@ export default function GroupListPage() {
     queryFn: () => groupsApi.list(),
     retry: (_, err) => !(err instanceof ApiError && err.status === 401),
   });
+
+  // ?role= shows only the groups where you have that role.
+  const [params, setParams] = useSearchParams();
+  const role = params.get("role") ?? "";
+  const setRole = (v: string) =>
+    setParams((p) => {
+      const next = new URLSearchParams(p);
+      if (v) next.set("role", v);
+      else next.delete("role");
+      return next;
+    }, { replace: true });
 
   if (isLoading) return <PageLoader />;
 
@@ -22,7 +40,8 @@ export default function GroupListPage() {
     </div>
   );
 
-  const groups = data?.groups ?? [];
+  const allGroups = data?.groups ?? [];
+  const groups = role ? allGroups.filter((g) => g.role === role) : allGroups;
 
   return (
     <div className="page-col" style={{ display: "flex", flexDirection: "column", gap: 24 }}>
@@ -36,7 +55,16 @@ export default function GroupListPage() {
         </Link>
       </div>
 
-      {groups.length === 0 ? (
+      {allGroups.length > 1 && (
+        <div className="list-filters" role="group" aria-label="Filter groups">
+          <FilterSelect label="Your role" anyLabel="Any role" value={role} options={ROLES} onChange={setRole} />
+          {role && <button type="button" className="list-filters-clear" onClick={() => setRole("")}>Clear</button>}
+        </div>
+      )}
+
+      {allGroups.length > 0 && groups.length === 0 ? (
+        <EmptyState title="No results" description="You don't have that role in any group." />
+      ) : groups.length === 0 ? (
         <EmptyState
           title="No groups yet"
           description="Create a group to collaborate with others."
@@ -45,7 +73,7 @@ export default function GroupListPage() {
       ) : (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 12 }}>
           {groups.map((group) => (
-            <GroupCard key={group.id} group={group} role={(group as any).role} />
+            <GroupCard key={group.id} group={group} role={group.role} />
           ))}
         </div>
       )}

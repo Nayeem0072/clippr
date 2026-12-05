@@ -1,5 +1,6 @@
 import { db } from "../db/client.js";
 import { viewableSql } from "./docAccess.js";
+import { matchesListFilter, NO_FILTER, type ListFilter } from "./listFilters.js";
 
 /**
  * The Library (/library): the user's own pastes, the pastes other people gave them and the ones
@@ -27,6 +28,7 @@ export type LibraryItem = {
   title: string;
   language: string;
   privacy: string;
+  group_id: number | null;
   owner_handle: string;
   owner_display: string | null;
   /** When it last arrived, was saved or (own pastes) changed: the newest of sent.at, shared.at, saved_at and updated_at. */
@@ -50,11 +52,12 @@ type DocCols = {
   title: string;
   language: string;
   privacy: string;
+  group_id: number | null;
   owner_handle: string;
   owner_display: string | null;
 };
 
-const DOC_COLS = `d.id AS doc_id, d.slug, d.title, d.language, d.privacy,
+const DOC_COLS = `d.id AS doc_id, d.slug, d.title, d.language, d.privacy, d.group_id,
   o.handle AS owner_handle, o.display_name AS owner_display`;
 
 /** Every library item of the user (viewable only), newest first. */
@@ -105,7 +108,7 @@ async function loadAll(userId: number): Promise<(LibraryItem & { search: string 
     let it = byDoc.get(r.doc_id);
     if (!it) {
       it = {
-        slug: r.slug, title: r.title, language: r.language, privacy: r.privacy,
+        slug: r.slug, title: r.title, language: r.language, privacy: r.privacy, group_id: r.group_id,
         owner_handle: r.owner_handle, owner_display: r.owner_display,
         at: 0, sent: null, senders: 0, shared: null, saved_at: null, unread: false, mine: false,
         search: `${r.title}\n${r.owner_handle}`.toLowerCase(),
@@ -166,11 +169,11 @@ function sharedOrder(a: LibraryItem, b: LibraryItem): number {
 
 /**
  * One page of the user's library for a tab, filtered by `q` (title, owner or sender handle,
- * case-insensitive). `counts` are per tab and ignore `q`.
+ * case-insensitive) and `filter` (kind, privacy, group). `counts` are per tab and ignore both.
  */
 export async function getLibrary(
   userId: number,
-  opts: { view?: LibraryView; q?: string; page?: number; limit?: number } = {}
+  opts: { view?: LibraryView; q?: string; filter?: ListFilter; page?: number; limit?: number } = {}
 ): Promise<{ items: LibraryItem[]; counts: LibraryCounts; total: number; page: number; limit: number; has_more: boolean }> {
   const view = opts.view ?? "all";
   const page = Math.max(1, Math.floor(opts.page ?? 1));
@@ -179,7 +182,8 @@ export async function getLibrary(
 
   const all = await loadAll(userId);
   const counts = Object.fromEntries(LIBRARY_VIEWS.map((v) => [v, all.filter((i) => inView(i, v)).length])) as LibraryCounts;
-  const matching = all.filter((i) => inView(i, view) && (!q || i.search.includes(q)));
+  const filter = opts.filter ?? NO_FILTER;
+  const matching = all.filter((i) => inView(i, view) && (!q || i.search.includes(q)) && matchesListFilter(i, filter));
   if (view === "all") matching.sort(allOrder);
   else if (view === "shared") matching.sort(sharedOrder);
   const offset = (page - 1) * limit;

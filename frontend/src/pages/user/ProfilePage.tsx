@@ -11,6 +11,9 @@ import { PageLoader } from "../../components/ui/Spinner";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { formatDate } from "../../lib/utils";
 import { Activities } from "./Activities";
+import { ListFilters } from "../../components/ui/ListFilters";
+import { useListFilters } from "../../hooks/useListFilters";
+import { filterParams } from "../../lib/listFilters";
 
 export default function ProfilePage() {
   const { handle } = useParams<{ handle: string }>();
@@ -19,11 +22,14 @@ export default function ProfilePage() {
 
   // Your own profile is Activities: Focus and Team activity (all your pastes are in the Library).
   const ownPage = !!me && me.handle === handle;
+  // Someone else's profile only lists their public pastes, so only the kind can vary.
+  const filters = useListFilters(["kind"]);
   const q = usePagedList({
-    queryKey: ["profile", handle],
-    fetchPage: (page) => usersApi.getProfile(handle!, page),
+    queryKey: ["profile", handle, filterParams(filters.filter)],
+    fetchPage: (page) => usersApi.getProfile(handle!, page, undefined, filters.filter),
     items: (p) => p.docs,
     enabled: !ownPage,
+    keepPrevious: true,
   });
   const { isLoading, error } = q;
 
@@ -89,6 +95,7 @@ export default function ProfilePage() {
           <h2 style={{ fontSize: 11, fontWeight: 600, color: "var(--color-ink-3)", textTransform: "uppercase", letterSpacing: "0.1em", margin: 0 }}>
             Pastes {docs.length > 0 && <span style={{ color: "var(--color-border)", fontWeight: 400, fontSize: 11 }}>({filterQ ? `${filteredDocs.length}/` : ""}{total})</span>}
           </h2>
+          <ListFilters state={filters} />
           {isSelf && docs.length > 0 && (
             <Input
               placeholder="Filter pastes..."
@@ -103,7 +110,9 @@ export default function ProfilePage() {
             />
           )}
         </div>
-        {docs.length === 0 ? (
+        {docs.length === 0 && filters.count > 0 ? (
+          <EmptyState title="No results" description="No pastes match the filters." />
+        ) : docs.length === 0 ? (
           <EmptyState
             title="No pastes yet"
             description={isSelf ? "Create your first paste to share code or configs." : undefined}

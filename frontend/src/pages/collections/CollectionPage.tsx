@@ -13,6 +13,9 @@ import { useAuth } from "../../hooks/useAuth";
 import { FolderIcon } from "../../components/collection";
 import { LoadMore } from "../../components/ui/LoadMore";
 import { usePagedList } from "../../hooks/usePagedList";
+import { ListFilters } from "../../components/ui/ListFilters";
+import { useListFilters } from "../../hooks/useListFilters";
+import { filterParams } from "../../lib/listFilters";
 
 export default function CollectionPage() {
   const id = Number(useParams<{ id: string }>().id);
@@ -24,14 +27,19 @@ export default function CollectionPage() {
   const [name, setName] = useState("");
   const [deleteOpen, setDeleteOpen] = useState(false);
 
+  // A group collection only holds that group's group pastes, so only its kind can vary.
+  const [groupCollection, setGroupCollection] = useState(false);
+  const filters = useListFilters(groupCollection ? ["kind"] : ["kind", "privacy", "group"]);
   const q = usePagedList({
-    queryKey: ["collection", id],
-    fetchPage: (page) => collectionsApi.get(id, page),
+    queryKey: ["collection", id, filterParams(filters.filter)],
+    fetchPage: (page) => collectionsApi.get(id, page, undefined, filters.filter),
     items: (p) => p.documents,
     enabled: Number.isInteger(id),
+    keepPrevious: true,
   });
   const { isLoading, error } = q;
   const col = q.first?.collection;
+  useEffect(() => setGroupCollection(!!col?.group_id), [col?.group_id]);
 
   useEffect(() => {
     if (col) {
@@ -103,11 +111,15 @@ export default function CollectionPage() {
           )}
         </div>
         <p style={{ fontSize: 13, color: "var(--color-ink-3)", margin: "6px 0 0" }}>
-          {total} paste{total === 1 ? "" : "s"}
+          {total} paste{total === 1 ? "" : "s"}{filters.count > 0 && (total === 1 ? " matches the filters" : " match the filters")}
         </p>
       </div>
 
-      {docs.length === 0 ? (
+      <ListFilters state={filters} />
+
+      {docs.length === 0 && filters.count > 0 ? (
+        <EmptyState title="No results" description="No pastes in this collection match the filters." />
+      ) : docs.length === 0 ? (
         <EmptyState
           title="This collection is empty"
           description={

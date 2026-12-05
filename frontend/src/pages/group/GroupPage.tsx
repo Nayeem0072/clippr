@@ -13,6 +13,10 @@ import { NewCollectionModal } from "../../components/collection";
 import { CollectionGrid } from "../collections/CollectionsPage";
 import { LoadMore } from "../../components/ui/LoadMore";
 import { usePagedList } from "../../hooks/usePagedList";
+import { fetchAllPages } from "../../api/paging";
+import { ListFilters } from "../../components/ui/ListFilters";
+import { useListFilters } from "../../hooks/useListFilters";
+import { filterParams } from "../../lib/listFilters";
 
 export default function GroupPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -23,12 +27,25 @@ export default function GroupPage() {
     queryFn: () => groupsApi.get(slug!),
   });
 
+  // Every paste here is a group paste of this group, so filter by kind and author.
+  const filters = useListFilters(["kind", "author"]);
   const docsQ = usePagedList({
-    queryKey: ["group-docs", slug],
-    fetchPage: (page) => groupsApi.getDocuments(slug!, page),
+    queryKey: ["group-docs", slug, filterParams(filters.filter)],
+    fetchPage: (page) => groupsApi.getDocuments(slug!, page, undefined, filters.filter),
     items: (p) => p.documents,
     enabled: !!data,
+    keepPrevious: true,
   });
+  const { data: members } = useQuery({
+    queryKey: ["group-members-all", slug],
+    queryFn: () => fetchAllPages((page) => groupsApi.getMembers(slug!, page, 100), (p) => p.members, 5),
+    enabled: !!data?.role,
+    staleTime: 60_000,
+  });
+  const authors = (members?.items ?? []).map((m) => ({
+    handle: m.handle,
+    label: m.display_name ? `${m.display_name} (@${m.handle})` : `@${m.handle}`,
+  }));
   const groupDocs = docsQ.items;
 
   const [creating, setCreating] = useState(false);
@@ -134,8 +151,11 @@ export default function GroupPage() {
       )}
 
       {/* Docs */}
-      <section>
-        {!groupDocs.length ? (
+      <section style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        {role && <ListFilters state={filters} authors={authors} />}
+        {!groupDocs.length && filters.count > 0 ? (
+          <EmptyState title="No results" description="No group pastes match the filters." />
+        ) : !groupDocs.length ? (
           <EmptyState
             title="No pastes yet"
             description="Group members can create pastes visible only to this group."

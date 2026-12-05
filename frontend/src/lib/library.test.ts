@@ -3,7 +3,7 @@ import { inLibraryTab, libraryHow, libraryTags, parseLibraryView } from "./libra
 import type { LibraryItem } from "../api/library";
 
 const base: LibraryItem = {
-  slug: "s", title: "T", language: "text", privacy: "public", owner_handle: "kim", owner_display: null,
+  slug: "s", title: "T", language: "text", privacy: "public", group_id: null, owner_handle: "kim", owner_display: null,
   at: 1, sent: null, senders: 0, shared: null, saved_at: null, unread: false, mine: false,
 };
 const sent = { by_handle: "rahim", by_display: null, message: "hi", at: 1 };

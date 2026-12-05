@@ -8,6 +8,10 @@ import { DocCard } from "../../components/document/DocCard";
 import { Button } from "../../components/ui/Button";
 import { Spinner } from "../../components/ui/Spinner";
 import { SUPPORTED_LANGUAGES } from "../../lib/constants";
+import { ListFilters } from "../../components/ui/ListFilters";
+import { useListFilters } from "../../hooks/useListFilters";
+import { LIST_FILTER_FIELDS, filterParams } from "../../lib/listFilters";
+import { useAuth } from "../../hooks/useAuth";
 
 /** The week's most-viewed public pastes, shown under the search results. */
 function TrendingSection() {
@@ -65,21 +69,32 @@ export default function SearchPage() {
   const [q, setQ] = useState(params.get("q") ?? "");
   const [lang, setLang] = useState(params.get("lang") ?? "");
   const [page, setPage] = useState(1);
+  const { user } = useAuth();
+  // Signed out, you only ever find public pastes, so only the kind filter means anything.
+  const filters = useListFilters(user ? ["kind", "privacy", "group"] : ["kind"]);
+  const filterKey = JSON.stringify(filterParams(filters.filter));
 
   // Results update as you type (useSearch debounces); the URL follows so searches can be shared.
+  // The filters write the URL themselves, so keep them.
   useEffect(() => {
     const t = setTimeout(() => {
-      const next: Record<string, string> = {};
-      if (q.trim()) next.q = q.trim();
-      if (lang) next.lang = lang;
-      setParams(next, { replace: true });
+      setParams((p) => {
+        const next = new URLSearchParams();
+        if (q.trim()) next.set("q", q.trim());
+        if (lang) next.set("lang", lang);
+        for (const k of LIST_FILTER_FIELDS) {
+          const v = p.get(k);
+          if (v) next.set(k, v);
+        }
+        return next;
+      }, { replace: true });
     }, 300);
     return () => clearTimeout(t);
   }, [q, lang, setParams]);
 
-  useEffect(() => setPage(1), [q, lang]);
+  useEffect(() => setPage(1), [q, lang, filterKey]);
 
-  const { data, isFetching } = useSearch({ q: q.trim(), lang: lang || undefined, page });
+  const { data, isFetching } = useSearch({ q: q.trim(), lang: lang || undefined, page, filter: filters.filter });
   const searching = q.trim().length >= 2;
 
   return (
@@ -108,6 +123,7 @@ export default function SearchPage() {
           ))}
         </select>
       </form>
+      <ListFilters state={filters} />
 
       <section className="search-results" aria-label="Search results" aria-busy={isFetching}>
         {!searching ? (
@@ -120,7 +136,9 @@ export default function SearchPage() {
               {data.total} result{data.total !== 1 ? "s" : ""} for "<span style={{ color: "var(--color-ink-2)" }}>{q.trim()}</span>"
             </p>
             {data.results.length === 0 ? (
-              <p className="search-hint">No pastes match. Try different keywords.</p>
+              <p className="search-hint">
+                {filters.count > 0 ? "No pastes match with these filters. Try clearing them." : "No pastes match. Try different keywords."}
+              </p>
             ) : (
               <div className="search-grid">
                 {data.results.map((r) => (

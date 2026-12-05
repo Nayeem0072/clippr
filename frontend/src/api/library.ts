@@ -1,4 +1,5 @@
 import { apiFetch } from "./client";
+import { withFilterQuery, type ListFilter } from "../lib/listFilters";
 
 export type LibraryView = "all" | "unread" | "shared" | "saved";
 
@@ -8,6 +9,7 @@ export interface LibraryItem {
   title: string;
   language: string;
   privacy: string;
+  group_id: number | null;
   owner_handle: string;
   owner_display: string | null;
   /** Newest of sent.at, shared.at, saved_at and (your own pastes) the last change. */
@@ -33,10 +35,11 @@ export interface LibraryPage {
 }
 
 export const libraryApi = {
-  list: (view: LibraryView, page = 1, limit = 30, q?: string) => {
+  list: (view: LibraryView, page = 1, limit = 30, q?: string, filter?: ListFilter) => {
     const params = new URLSearchParams({ view, page: String(page), limit: String(limit) });
     if (q) params.set("q", q);
-    return apiFetch<LibraryPage>(`/api/library?${params}`);
+    const path = `/api/library?${params}`;
+    return apiFetch<LibraryPage>(filter ? withFilterQuery(path, filter) : path);
   },
   unread: () => apiFetch<{ count: number }>("/api/library/unread"),
   readAll: () => apiFetch<{ ok: true; updated: number }>("/api/library/read-all", { method: "POST" }),

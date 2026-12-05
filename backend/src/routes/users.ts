@@ -4,6 +4,7 @@ import { requireAuth } from "../middleware/auth.js";
 import { optionalAuth } from "../middleware/optionalAuth.js";
 import { hashPassword, verifyPassword } from "../lib/password.js";
 import { pageParams, pagedQuery } from "../lib/pagination.js";
+import { listFilterSql, parseListFilter } from "../lib/listFilters.js";
 import type { Variables, AuthUser } from "../types/index.js";
 
 const app = new Hono<{ Variables: Variables & { user: AuthUser | null } }>();
@@ -57,13 +58,17 @@ app.get("/:handle", optionalAuth, async (c) => {
   const me = c.var.user;
   const isSelf = me?.id === user.id;
 
-  // Your own profile lists every paste; others see only public ones. Newest first, paginated.
+  // Your own profile lists every paste; others see only public ones. Newest first, paginated,
+  // filtered by ?kind= (and, on your own, ?privacy= / ?group=).
   const p = pageParams((k) => c.req.query(k), { defaultLimit: 30, maxLimit: 100 });
+  const filter = parseListFilter((k) => c.req.query(k));
+  if ("error" in filter) return c.json({ error: filter.error }, 400);
+  const f = listFilterSql(filter);
   const { items: docs, meta } = await pagedQuery<{ slug: string; title: string; language: string; privacy?: string; created_at: number }>(
     isSelf
-      ? "SELECT slug, title, language, privacy, created_at FROM documents WHERE owner_id = ? ORDER BY created_at DESC, id DESC"
-      : "SELECT slug, title, language, created_at FROM documents WHERE owner_id = ? AND privacy = 'public' ORDER BY created_at DESC, id DESC",
-    [user.id],
+      ? `SELECT d.slug, d.title, d.language, d.privacy, d.created_at FROM documents d WHERE d.owner_id = ?${f.sql} ORDER BY d.created_at DESC, d.id DESC`
+      : `SELECT d.slug, d.title, d.language, d.created_at FROM documents d WHERE d.owner_id = ? AND d.privacy = 'public'${f.sql} ORDER BY d.created_at DESC, d.id DESC`,
+    [user.id, ...f.args],
     p
   );
 
