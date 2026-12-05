@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-05",
+    kind: "new",
+    title: "Filter your lists",
+    description:
+      "Library, Activities, Search, collections, group pages and profiles have a filter bar: show only code, Markdown, diagrams, checklists or sheets, only public, group or private pastes, or one group's pastes. On a group page you can also filter by author, and Collections and Groups filter by group and by your role. Filters stay in the address, so a filtered list can be shared.",
+    link: { to: "/library", label: "Open your Library" },
+  },
+  {
+    date: "2026-12-05",
     kind: "improved",
     title: "Full screen for pastes, and pages line up",
     description:

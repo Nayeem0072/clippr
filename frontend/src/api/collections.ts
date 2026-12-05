@@ -1,5 +1,6 @@
 import { apiFetch } from "./client";
 import { fetchAllPages, withPage, type PageMeta } from "./paging";
+import { withFilterQuery, type ListFilter } from "../lib/listFilters";
 
 export interface Collection {
   id: number;
@@ -44,8 +45,10 @@ export const collectionsApi = {
   },
 
   /** The collection and one page of the pastes in it (recently changed first). */
-  get: (id: number, page = 1, limit = 50) =>
-    apiFetch<{ collection: Collection; documents: CollectionDoc[] } & PageMeta>(withPage(`/api/collections/${id}`, page, limit)),
+  get: (id: number, page = 1, limit = 50, filter?: ListFilter) =>
+    apiFetch<{ collection: Collection; documents: CollectionDoc[] } & PageMeta>(
+      withPage(filter ? withFilterQuery(`/api/collections/${id}`, filter) : `/api/collections/${id}`, page, limit)
+    ),
 
   create: (name: string, groupId?: number | null) =>
     apiFetch<{ collection: Collection }>("/api/collections", {

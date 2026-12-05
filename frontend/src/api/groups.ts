@@ -1,5 +1,6 @@
 import { apiFetch } from "./client";
 import { fetchAllPages, withPage, type PageMeta } from "./paging";
+import { withFilterQuery, type ListFilter } from "../lib/listFilters";
 
 export interface Group {
   id: number;
@@ -150,9 +151,9 @@ export const groupsApi = {
       body: JSON.stringify({ action }),
     }),
 
-  getDocuments: (slug: string, page = 1, limit = 30) =>
+  getDocuments: (slug: string, page = 1, limit = 30, filter?: ListFilter) =>
     apiFetch<{ documents: { slug: string; title: string; language: string; description: string | null; privacy: string; owner_id: number; owner_handle: string; created_at: number }[] } & PageMeta>(
-      withPage(`/api/groups/${slug}/documents`, page, limit)
+      withPage(filter ? withFilterQuery(`/api/groups/${slug}/documents`, filter) : `/api/groups/${slug}/documents`, page, limit)
     ),
 };
 

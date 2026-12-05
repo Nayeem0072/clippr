@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { collectionsApi, type Collection } from "../../api/collections";
 import { groupsApi } from "../../api/groups";
@@ -8,6 +8,7 @@ import { EmptyState } from "../../components/ui/EmptyState";
 import { PageLoader } from "../../components/ui/Spinner";
 import { FolderIcon, NewCollectionModal, type CollectionScope } from "../../components/collection";
 import { formatRelative } from "../../lib/utils";
+import { FilterSelect } from "../../components/ui/ListFilters";
 
 export function CollectionGrid({ collections }: { collections: Collection[] }) {
   return (
@@ -31,6 +32,17 @@ export default function CollectionsPage() {
   const [creating, setCreating] = useState<CollectionScope[] | null>(null);
   const { data, isLoading } = useQuery({ queryKey: ["collections"], queryFn: () => collectionsApi.list() });
   const { data: groupsData } = useQuery({ queryKey: ["my-groups"], queryFn: () => groupsApi.list() });
+
+  // ?scope=personal or a group id: show only that section.
+  const [params, setParams] = useSearchParams();
+  const scope = params.get("scope") ?? "";
+  const setScope = (v: string) =>
+    setParams((p) => {
+      const next = new URLSearchParams(p);
+      if (v) next.set("scope", v);
+      else next.delete("scope");
+      return next;
+    }, { replace: true });
 
   const all = data?.collections ?? [];
   const personal = all.filter((c) => c.group_id === null);
@@ -59,6 +71,20 @@ export default function CollectionsPage() {
         <Button onClick={() => setCreating(allScopes)}>+ New collection</Button>
       </div>
 
+      {groups.length > 0 && (
+        <div className="list-filters" role="group" aria-label="Filter collections">
+          <FilterSelect
+            label="Show"
+            anyLabel="All collections"
+            value={scope}
+            options={[{ value: "personal", label: "Personal" }, ...groups.map((g) => ({ value: String(g.id), label: g.name }))]}
+            onChange={setScope}
+          />
+          {scope && <button type="button" className="list-filters-clear" onClick={() => setScope("")}>Clear</button>}
+        </div>
+      )}
+
+      {(!scope || scope === "personal") && (
       <section className="collection-section">
         <h2 className="collection-section-title">Personal</h2>
         {personal.length === 0 ? (
@@ -70,8 +96,9 @@ export default function CollectionsPage() {
           <CollectionGrid collections={personal} />
         )}
       </section>
+      )}
 
-      {groupSections.map(({ group, collections }) => (
+      {groupSections.filter(({ group }) => !scope || scope === String(group.id)).map(({ group, collections }) => (
         <section key={group.id} className="collection-section">
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
             <h2 className="collection-section-title">

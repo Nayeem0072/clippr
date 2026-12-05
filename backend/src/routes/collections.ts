@@ -9,6 +9,7 @@ import {
   validateCollectionName,
 } from "../lib/collections.js";
 import { pageParams, pagedQuery } from "../lib/pagination.js";
+import { parseListFilter } from "../lib/listFilters.js";
 import type { Variables } from "../types/index.js";
 
 const app = new Hono<{ Variables: Variables }>();
@@ -89,7 +90,7 @@ app.post("/", requireAuth, async (c) => {
   return c.json({ collection }, 201);
 });
 
-// GET /api/collections/:id?page=&limit= — the collection and a page of the pastes in it (recently changed first).
+// GET /api/collections/:id?kind=&privacy=&group=&page=&limit= — the collection and a page of the pastes in it (recently changed first).
 app.get("/:id", requireAuth, async (c) => {
   const me = c.var.user;
   const col = await getCollection(c.req.param("id"));
@@ -97,7 +98,9 @@ app.get("/:id", requireAuth, async (c) => {
   if (!col || !(await canViewCollection(col, me.id))) return c.json({ error: "Not found" }, 404);
 
   const p = pageParams((k) => c.req.query(k), { defaultLimit: 50, maxLimit: 100 });
-  const { items: documents, meta } = await listCollectionDocsPage(col.id, me.id, p);
+  const filter = parseListFilter((k) => c.req.query(k));
+  if ("error" in filter) return c.json({ error: filter.error }, 400);
+  const { items: documents, meta } = await listCollectionDocsPage(col.id, me.id, p, filter);
   return c.json({ collection: await loadRow(col.id, me.id), documents, ...meta });
 });
 

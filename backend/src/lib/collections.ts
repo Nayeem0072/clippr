@@ -1,6 +1,7 @@
 import { db } from "../db/client.js";
 import type { Collection, Document } from "../types/index.js";
 import { pagedQuery, type PageParams } from "./pagination.js";
+import { listFilterSql, NO_FILTER, type ListFilter } from "./listFilters.js";
 
 export const MAX_COLLECTION_NAME = 60;
 
@@ -104,12 +105,17 @@ export type CollectionDoc = {
 
 /** The pastes in a collection that `userId` may see, most recently updated first. */
 export async function listCollectionDocs(collectionId: number, userId: number): Promise<CollectionDoc[]> {
-  return db.query<CollectionDoc, [number, number, number, number]>(COLLECTION_DOCS_SQL).all(collectionId, userId, userId, userId);
+  return db.query<CollectionDoc, [number, number, number, number]>(`${COLLECTION_DOCS_SQL}\n       ORDER BY d.updated_at DESC, d.id DESC`).all(collectionId, userId, userId, userId);
 }
 
 /** One page of `listCollectionDocs` (the REST endpoint). */
-export function listCollectionDocsPage(collectionId: number, userId: number, p: PageParams) {
-  return pagedQuery<CollectionDoc>(COLLECTION_DOCS_SQL, [collectionId, userId, userId, userId], p);
+export function listCollectionDocsPage(collectionId: number, userId: number, p: PageParams, filter: ListFilter = NO_FILTER) {
+  const f = listFilterSql(filter);
+  return pagedQuery<CollectionDoc>(
+    `${COLLECTION_DOCS_SQL}${f.sql}\n       ORDER BY d.updated_at DESC, d.id DESC`,
+    [collectionId, userId, userId, userId, ...f.args],
+    p
+  );
 }
 
 const COLLECTION_DOCS_SQL = `SELECT d.slug, d.title, d.language, d.privacy, d.group_id, d.view_count, d.created_at, d.updated_at,
@@ -122,5 +128,4 @@ const COLLECTION_DOCS_SQL = `SELECT d.slug, d.title, d.language, d.privacy, d.gr
                  SELECT 1 FROM group_members gm WHERE gm.group_id = d.group_id AND gm.user_id = ?))
            OR (d.privacy = 'private' AND EXISTS (
                  SELECT 1 FROM document_shares ds WHERE ds.doc_id = d.id AND ds.user_id = ?))
-         )
-       ORDER BY d.updated_at DESC, d.id DESC`;
+         )`;

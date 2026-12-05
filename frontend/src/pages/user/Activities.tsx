@@ -10,6 +10,9 @@ import { Input } from "../../components/ui/Input";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { PageLoader } from "../../components/ui/Spinner";
 import { formatRelative, shortWhen } from "../../lib/utils";
+import { ListFilters } from "../../components/ui/ListFilters";
+import { useListFilters } from "../../hooks/useListFilters";
+import { filterParams } from "../../lib/listFilters";
 import {
   focusReason,
   isFading,
@@ -38,14 +41,16 @@ export function Activities({ handle }: { handle: string }) {
     }, { replace: true });
 
   const [filter, setFilter] = useState("");
+  const filters = useListFilters(["kind", "privacy", "group"]);
 
   // Pages of the focus list (pins first, then by score). Tabs and the filter work on the pages loaded so far.
   const focusQ = usePagedList({
-    queryKey: ["focus", "pages"],
-    fetchPage: (page) => focusApi.list(30, page),
+    queryKey: ["focus", "pages", filterParams(filters.filter)],
+    fetchPage: (page) => focusApi.list(30, page, filters.filter),
     items: (p) => p.items,
     staleTime: 0,
     refetchOnWindowFocus: true,
+    keepPrevious: true,
   });
   const focusItems = focusQ.items;
   const rows = useMemo(
@@ -108,12 +113,14 @@ export function Activities({ handle }: { handle: string }) {
         </div>
       </div>
 
+      <ListFilters state={filters} />
+
       <p style={{ margin: 0, fontSize: 12, color: "var(--color-ink-2)" }}>{HINTS[view]}</p>
 
       {focusQ.isLoading ? (
         <PageLoader />
       ) : rows.length === 0 && !focusQ.hasNextPage ? (
-        <Empty view={view} filtered={!!filter.trim()} />
+        <Empty view={view} filtered={!!filter.trim() || filters.count > 0} />
       ) : (
         <div role="tabpanel" className="paste-rows">
           {rows.map((r, i) => (

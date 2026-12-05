@@ -1,5 +1,6 @@
 import { apiFetch } from "./client";
 import { withPage, type PageMeta } from "./paging";
+import { withFilterQuery, type ListFilter } from "../lib/listFilters";
 
 export interface FocusReasons {
   views_7d: number;
@@ -41,7 +42,8 @@ export interface PinState {
 }
 
 export const focusApi = {
-  list: (limit = 8, page = 1) => apiFetch<{ items: FocusItem[] } & PageMeta>(withPage("/api/focus", page, limit)),
+  list: (limit = 8, page = 1, filter?: ListFilter) =>
+    apiFetch<{ items: FocusItem[] } & PageMeta>(withPage(filter ? withFilterQuery("/api/focus", filter) : "/api/focus", page, limit)),
   getPin: (slug: string) => apiFetch<PinState>(`/api/focus/pins/${slug}`),
   pin: (slug: string, expires_at: number | null) =>
     apiFetch<PinState>(`/api/focus/pins/${slug}`, { method: "PUT", body: JSON.stringify({ expires_at }) }),

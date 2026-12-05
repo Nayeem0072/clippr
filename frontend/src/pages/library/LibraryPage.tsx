@@ -10,6 +10,9 @@ import { Input } from "../../components/ui/Input";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { PageLoader, Spinner } from "../../components/ui/Spinner";
 import { shortWhen } from "../../lib/utils";
+import { ListFilters } from "../../components/ui/ListFilters";
+import { useListFilters } from "../../hooks/useListFilters";
+import { filterParams } from "../../lib/listFilters";
 import { inLibraryTab, libraryHow, libraryTags, parseLibraryView, type LibraryTab } from "../../lib/library";
 
 const PAGE = 30;
@@ -48,9 +51,11 @@ export default function LibraryPage() {
     return () => clearTimeout(t);
   }, [filter]);
 
+  const filters = useListFilters(["kind", "privacy", "group"]);
+
   const q = useInfiniteQuery({
-    queryKey: ["library", view, debounced],
-    queryFn: ({ pageParam }) => libraryApi.list(view, pageParam, PAGE, debounced || undefined),
+    queryKey: ["library", view, debounced, filterParams(filters.filter)],
+    queryFn: ({ pageParam }) => libraryApi.list(view, pageParam, PAGE, debounced || undefined, filters.filter),
     initialPageParam: 1,
     getNextPageParam: (last) => (last.has_more ? last.page + 1 : undefined),
     placeholderData: (prev) => prev,
@@ -138,6 +143,8 @@ export default function LibraryPage() {
         </div>
       </div>
 
+      <ListFilters state={filters} />
+
       <p style={{ margin: 0, fontSize: 12, color: "var(--color-ink-2)" }}>{HINTS[view]}</p>
 
       {q.isLoading || showingOtherTab ? (
@@ -145,7 +152,7 @@ export default function LibraryPage() {
       ) : q.isError ? (
         <EmptyState title="Couldn't load your library" description="Check your connection and try again." />
       ) : items.length === 0 ? (
-        <Empty view={view} filtered={!!debounced} />
+        <Empty view={view} filtered={!!debounced || filters.count > 0} />
       ) : (
         <div role="tabpanel" className="paste-rows">
           {items.map((item) => (

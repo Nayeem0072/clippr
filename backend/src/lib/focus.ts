@@ -1,5 +1,6 @@
 import { db } from "../db/client.js";
 import { viewableSql } from "./docAccess.js";
+import { listFilterSql, NO_FILTER, type ListFilter } from "./listFilters.js";
 
 /**
  * The focus list: the pastes a user is busy with right now. Every view, edit and comment is
@@ -180,6 +181,7 @@ type DocRow = {
   title: string;
   language: string;
   privacy: string;
+  group_id: number | null;
   updated_at: number;
   owner_handle: string;
   owner_display: string | null;
@@ -193,7 +195,12 @@ export async function getFocus(userId: number, limit = 8): Promise<FocusItem[]> 
 }
 
 /** One page of the focus list, plus how many pastes the whole list has. */
-export async function getFocusPage(userId: number, limit: number, offset: number): Promise<{ items: FocusItem[]; total: number }> {
+export async function getFocusPage(
+  userId: number,
+  limit: number,
+  offset: number,
+  filter: ListFilter = NO_FILTER
+): Promise<{ items: FocusItem[]; total: number }> {
   const now = nowS();
   const since = now - WINDOW_S;
 
@@ -253,15 +260,17 @@ export async function getFocusPage(userId: number, limit: number, offset: number
     });
   if (candidates.length === 0) return { items: [], total: 0 };
 
-  // Pastes the user can't view any more (left the group, share removed, deleted) drop out here.
+  // Pastes the user can't view any more (left the group, share removed, deleted) drop out here,
+  // and so do the ones the list's filters leave out.
+  const f = listFilterSql(filter);
   const docs = await db
-    .query<DocRow, (number)[]>(
-      `SELECT d.id, d.slug, d.title, d.language, d.privacy, d.updated_at,
+    .query<DocRow, (number | string)[]>(
+      `SELECT d.id, d.slug, d.title, d.language, d.privacy, d.group_id, d.updated_at,
               u.handle AS owner_handle, u.display_name AS owner_display
          FROM documents d JOIN users u ON u.id = d.owner_id
-        WHERE d.id IN (${placeholders(candidates.length)}) AND ${viewableSql("d")}`
+        WHERE d.id IN (${placeholders(candidates.length)}) AND ${viewableSql("d")}${f.sql}`
     )
-    .all(...candidates, userId, userId, userId);
+    .all(...candidates, userId, userId, userId, ...f.args);
   const docById = new Map(docs.map((d) => [d.id, d]));
   const viewable = candidates.filter((id) => docById.has(id));
   const chosen = viewable.slice(offset, offset + limit);

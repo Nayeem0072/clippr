@@ -4,6 +4,7 @@ import { requireAuth } from "../middleware/auth.js";
 import { optionalAuth } from "../middleware/optionalAuth.js";
 import { generateInviteCode, isInviteExpired, isInviteExhausted } from "../lib/inviteCode.js";
 import { pageMeta, pageParams, pagedQuery } from "../lib/pagination.js";
+import { listFilterSql, parseListFilter } from "../lib/listFilters.js";
 import type { Variables, AuthUser, Group, GroupMember } from "../types/index.js";
 
 type Vars = Variables & { user: AuthUser | null };
@@ -245,7 +246,7 @@ app.delete("/:slug", requireAuth, async (c) => {
   return c.json({ ok: true });
 });
 
-// GET /api/groups/:slug/documents
+// GET /api/groups/:slug/documents?kind=&author=<handle>&page=&limit= (privacy/group filters work too, though every paste here is this group's)
 app.get("/:slug/documents", optionalAuth, async (c) => {
   const { slug } = c.req.param();
   const me = c.var.user;
@@ -257,9 +258,15 @@ app.get("/:slug/documents", optionalAuth, async (c) => {
   if (group.visibility === "private" && !role) return c.json({ error: "Not found" }, 404);
 
   const p = pageParams((k) => c.req.query(k), { defaultLimit: 30, maxLimit: 100 });
+  const filter = parseListFilter((k) => c.req.query(k));
+  if ("error" in filter) return c.json({ error: filter.error }, 400);
 
   // Only group pastes belong to a group, and only members may see them.
   if (!role) return c.json({ documents: [], ...pageMeta(p, 0, 0) });
+
+  const f = listFilterSql(filter);
+  const author = c.req.query("author")?.trim().replace(/^@/, "");
+  const authorSql = author ? " AND u.handle = ? COLLATE NOCASE" : "";
 
   const { items: documents, meta } = await pagedQuery<{
     slug: string; title: string; language: string; privacy: string; owner_id: number; owner_handle: string; created_at: number;
@@ -267,9 +274,9 @@ app.get("/:slug/documents", optionalAuth, async (c) => {
     `SELECT d.slug, d.title, d.language, d.privacy, d.owner_id,
             u.handle as owner_handle, d.created_at
      FROM documents d JOIN users u ON d.owner_id = u.id
-     WHERE d.group_id = ? AND d.privacy = 'group'
+     WHERE d.group_id = ? AND d.privacy = 'group'${f.sql}${authorSql}
      ORDER BY d.created_at DESC, d.id DESC`,
-    [group.id],
+    [group.id, ...f.args, ...(author ? [author] : [])],
     p
   );
 
