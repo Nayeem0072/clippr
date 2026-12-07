@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import { SheetGrid, type CellPos } from "./SheetGrid";
+import { SheetTabs } from "./SheetTabs";
 import {
-  applyCellChanges, deleteCol, deleteRow, insertCol, insertRow, looksLikeHeader, normalizeRows, parseCsv, parseSheet, serializeSheet,
-  sortByColumn, type Sheet,
+  MAX_SHEET_TABS, addTab, applyCellChanges, deleteCol, deleteRow, deleteTab, insertCol, insertRow, looksLikeHeader, moveTab,
+  normalizeRows, parseCsv, parseWorkbook, renameTab, serializeWorkbook, sortByColumn, tabHasData, tabNameError, withTab,
+  type Sheet, type Workbook,
 } from "../../lib/sheet";
 import { useToast } from "../ui/Toast";
 import { colName } from "../../lib/sheetFormula";
@@ -21,15 +23,25 @@ const MAX_IMPORT_BYTES = 5_000_000;
 
 const isImportable = (f: File) => /\.(csv|tsv|txt)$/i.test(f.name) || /^text\/(csv|tab-separated-values|plain)/.test(f.type);
 
+/** A workbook and which tab is showing; undo brings both back. */
+interface State {
+  wb: Workbook;
+  tab: number;
+}
+
 /**
  * Editing a whole sheet (new/edit pages, Mux edit mode): the grid plus row/column tools, a
- * header-row switch, sorting and undo. Saving is the page's job; this reports the content.
+ * header-row switch, sorting, tabs and undo. Tools act on the tab that's showing. Saving is the
+ * page's job; this reports the content.
  */
 export function SheetEditor({ value, onChange, maxHeight = "min(62vh, 560px)" }: Props) {
-  const [sheet, setSheet] = useState<Sheet>(() => parseSheet(value));
+  const [state, setState] = useState<State>(() => ({ wb: parseWorkbook(value), tab: 0 }));
+  const { wb } = state;
+  const tab = Math.min(state.tab, wb.sheets.length - 1);
+  const sheet = wb.sheets[tab];
   const [sel, setSel] = useState<CellPos>({ row: 0, col: 0 });
-  const past = useRef<Sheet[]>([]);
-  const future = useRef<Sheet[]>([]);
+  const past = useRef<State[]>([]);
+  const future = useRef<State[]>([]);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   const first = useRef(true);
@@ -39,27 +51,42 @@ export function SheetEditor({ value, onChange, maxHeight = "min(62vh, 560px)" }:
 
   useEffect(() => {
     if (first.current) { first.current = false; return; }
-    onChangeRef.current(serializeSheet(sheet));
-  }, [sheet]);
+    onChangeRef.current(serializeWorkbook(wb));
+  }, [wb]);
 
-  function update(next: Sheet) {
-    past.current = [...past.current.slice(-UNDO_LIMIT + 1), sheet];
+  /** An undoable change: the workbook, and optionally which tab shows afterwards. */
+  function commit(nextWb: Workbook, nextTab = tab) {
+    past.current = [...past.current.slice(-UNDO_LIMIT + 1), { wb, tab }];
     future.current = [];
-    setSheet(next);
+    setState({ wb: nextWb, tab: nextTab });
   }
-  const setRows = (rows: string[][]) => update({ ...sheet, rows });
+  /** Changes the tab that's showing. */
+  const update = (next: Partial<Sheet>) => commit(withTab(wb, tab, next));
+  const setRows = (rows: string[][]) => update({ rows });
 
   function undo() {
     const prev = past.current.pop();
     if (!prev) return;
-    future.current.push(sheet);
-    setSheet(prev);
+    future.current.push({ wb, tab });
+    setState(prev);
   }
   function redo() {
     const next = future.current.pop();
     if (!next) return;
-    past.current.push(sheet);
-    setSheet(next);
+    past.current.push({ wb, tab });
+    setState(next);
+  }
+
+  function showTab(i: number) {
+    if (i === tab) return;
+    setState((s) => ({ ...s, tab: i }));
+    setSel({ row: 0, col: 0 });
+  }
+  function removeTab(i: number) {
+    const t = wb.sheets[i];
+    if (tabHasData(t) && !window.confirm(`Delete the tab "${t.name}" and its cells? You can undo it.`)) return;
+    commit(deleteTab(wb, i), Math.max(0, i === tab ? i - 1 : i < tab ? tab - 1 : tab));
+    setSel({ row: 0, col: 0 });
   }
 
   /** Replaces the sheet with a CSV/TSV file's cells. Undo brings the old sheet back. */
@@ -85,7 +112,8 @@ export function SheetEditor({ value, onChange, maxHeight = "min(62vh, 560px)" }:
       return;
     }
     const hasData = sheet.rows.some((r) => r.some((v) => v.trim()));
-    if (hasData && !window.confirm(`Replace this sheet with the cells in ${file.name}? You can undo it.`)) return;
+    const what = wb.sheets.length > 1 ? `the tab "${sheet.name}"` : "this sheet";
+    if (hasData && !window.confirm(`Replace ${what} with the cells in ${file.name}? You can undo it.`)) return;
     update({ header: looksLikeHeader(imported) || sheet.header, rows: imported });
     const w = imported[0].length;
     toast(
@@ -168,7 +196,7 @@ export function SheetEditor({ value, onChange, maxHeight = "min(62vh, 560px)" }:
           <button type="button" className="sheet-tool" onClick={() => setRows(sortByColumn(sheet, sel.col, "asc"))} title={`Sort rows by column ${col}, A to Z`}>Sort {col} A→Z</button>
           <button type="button" className="sheet-tool" onClick={() => setRows(sortByColumn(sheet, sel.col, "desc"))} title={`Sort rows by column ${col}, Z to A`}>Z→A</button>
           <label className="sheet-tool sheet-tool-check">
-            <input type="checkbox" checked={sheet.header} onChange={(e) => update({ ...sheet, header: e.target.checked })} />
+            <input type="checkbox" checked={sheet.header} onChange={(e) => update({ header: e.target.checked })} />
             Header row
           </label>
         </div>
@@ -178,6 +206,7 @@ export function SheetEditor({ value, onChange, maxHeight = "min(62vh, 560px)" }:
         </div>
       </div>
       <SheetGrid
+        key={tab}
         rows={sheet.rows}
         header={sheet.header}
         editable
@@ -188,10 +217,24 @@ export function SheetEditor({ value, onChange, maxHeight = "min(62vh, 560px)" }:
         minCols={6}
         onSelect={setSel}
         maxHeight={maxHeight}
-        label="Sheet editor"
+        label={wb.sheets.length > 1 ? `Sheet editor, tab ${sheet.name}` : "Sheet editor"}
+      />
+      <SheetTabs
+        names={wb.sheets.map((t) => t.name)}
+        active={tab}
+        onSelect={showTab}
+        canAdd={wb.sheets.length < MAX_SHEET_TABS}
+        onAdd={() => { commit(addTab(wb), wb.sheets.length); setSel({ row: 0, col: 0 }); }}
+        onRename={(i, name) => {
+          const err = tabNameError(wb, name, i);
+          if (!err) commit(renameTab(wb, i, name), i);
+          return err;
+        }}
+        onMove={(i, dir) => commit(moveTab(wb, i, dir), i + dir)}
+        onDelete={removeTab}
       />
       <p className="sheet-hint">
-        Type <code>=</code> for a formula: <code>=SUM(B2:B9)</code>, <code>=AVERAGE(…)</code>, <code>MIN</code>, <code>MAX</code>, <code>COUNT</code>, <code>ROUND</code>, <code>ABS</code>, or maths like <code>=B2*C2</code>. Paste cells straight from Excel or Google Sheets, or import a CSV file.
+        Type <code>=</code> for a formula: <code>=SUM(B2:B9)</code>, <code>=AVERAGE(…)</code>, <code>MIN</code>, <code>MAX</code>, <code>COUNT</code>, <code>ROUND</code>, <code>ABS</code>, or maths like <code>=B2*C2</code>. Paste cells straight from Excel or Google Sheets, or import a CSV file. Add tabs with <code>+</code> below the grid; formulas only use cells in their own tab.
       </p>
     </div>
   );

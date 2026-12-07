@@ -6,8 +6,8 @@ import { shareDoc } from "../lib/sharing.js";
 import { canCheckDoc, canEditDoc, canViewDoc } from "../lib/docAccess.js";
 import { canFileInCollection, canViewCollection, getCollection } from "../lib/collections.js";
 import { isChecklist, parseChecklist, serializeChecklist } from "../lib/checklist.js";
-import { NEXT_VERSION, changeSheet, createDocument, publicDoc, updateDocument } from "../lib/documentWrites.js";
-import { SHEET_MAX_COLS, SHEET_MAX_ROWS, applyCellChanges, type CellChange } from "../lib/sheet.js";
+import { NEXT_VERSION, changeSheet, createDocument, publicDoc, updateDocument, withTabRows } from "../lib/documentWrites.js";
+import { MAX_SHEET_TABS, SHEET_MAX_COLS, SHEET_MAX_ROWS, applyCellChanges, type CellChange } from "../lib/sheet.js";
 import { diffVersions, ensureBaseline, getRevision, listRevisions, previousRevision, recordRevision } from "../lib/revisions.js";
 import { addComment, commentPermissions, isAnswered, listComments } from "../lib/comments.js";
 import { recordActivity } from "../lib/focus.js";
@@ -222,11 +222,18 @@ app.post("/:slug/check", requireAuth, async (c) => {
 // Body: { changes: [{ row, col, value, prev }] } (0-based). `prev` is what the client last saw in
 // that cell: if the cell holds something else now, someone changed it meanwhile → 409 with the
 // latest doc, so a stale tab can't overwrite a teammate. Writing past the edge grows the sheet.
+// Optional `sheet` = 0-based tab (default 0) and `sheet_name` = the name the client saw there: if
+// that tab was renamed, moved or deleted meanwhile → 409, so changes never land in the wrong tab.
 app.post("/:slug/cells", requireAuth, async (c) => {
   const body = await c.req.json().catch(() => null);
   const raw = body?.changes;
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > 5000) {
     return c.json({ error: "changes must be a non-empty list" }, 400);
+  }
+  const tab = body?.sheet ?? 0;
+  const tabName = body?.sheet_name;
+  if (!Number.isInteger(tab) || tab < 0 || tab >= MAX_SHEET_TABS || (tabName !== undefined && typeof tabName !== "string")) {
+    return c.json({ error: "sheet must be a tab number and sheet_name text" }, 400);
   }
   const changes: (CellChange & { prev: string })[] = [];
   for (const ch of raw) {
@@ -241,13 +248,18 @@ app.post("/:slug/cells", requireAuth, async (c) => {
     changes.push({ row, col, value, prev });
   }
 
-  const r = await changeSheet(c.var.user!, c.req.param("slug"), (sheet) => {
+  const r = await changeSheet(c.var.user!, c.req.param("slug"), (wb) => {
+    const sheet = wb.sheets[tab];
+    if (tabName !== undefined && sheet?.name !== tabName) {
+      return { ok: false, status: 409, error: "This sheet's tabs were changed elsewhere" };
+    }
+    if (!sheet) return { ok: false, status: 400, error: "That tab doesn't exist" };
     for (const ch of changes) {
       if ((sheet.rows[ch.row]?.[ch.col] ?? "") !== ch.prev) {
         return { ok: false, status: 409, error: "This sheet was changed elsewhere" };
       }
     }
-    return { ok: true, sheet: { ...sheet, rows: applyCellChanges(sheet.rows, changes) } };
+    return { ok: true, sheet: withTabRows(wb, tab, applyCellChanges(sheet.rows, changes)) };
   });
   if (!r.ok) return c.json(r.doc ? { error: r.error, doc: publicDoc(r.doc) } : { error: r.error }, r.status);
   return c.json({ doc: publicDoc(r.doc) });

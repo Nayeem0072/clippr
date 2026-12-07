@@ -1,6 +1,6 @@
 import { db } from "../db/client.js";
 import { diagramText, isDiagram } from "./diagram.js";
-import { isSheet, parseSheet, sheetDiffText } from "./sheet.js";
+import { isSheet, parseSheet, workbookDiffText } from "./sheet.js";
 import { diffText, type DiffResult } from "./diff.js";
 import type { Document } from "../types/index.js";
 
@@ -132,7 +132,7 @@ export async function revisionAt(documentId: number, ts: number): Promise<Revisi
 export function diffableText(content: string, language: string): string {
   if (isSheet(language)) {
     const sheet = parseSheet(content);
-    return sheet ? sheetDiffText(sheet.rows) : "";
+    return sheet ? workbookDiffText(sheet) : "";
   }
   if (!isDiagram(language)) return content;
   try {

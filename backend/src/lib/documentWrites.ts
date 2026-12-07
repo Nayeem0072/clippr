@@ -5,7 +5,7 @@ import { canCheckDoc, canEditDoc } from "./docAccess.js";
 import { canFileInCollection, getCollection, stillFits } from "./collections.js";
 import { isDiagram, sanitizePreviewSvg, validateDiagram } from "./diagram.js";
 import { isChecklist, parseChecklist, serializeChecklist, validateChecklist, type ChecklistItem } from "./checklist.js";
-import { applyCellChanges, checkSheet, isSheet, parseSheet, validateSheet, type CellChange, type Sheet } from "./sheet.js";
+import { applyCellChanges, checkSheet, isSheet, parseSheet, validateSheet, workbookOf, type CellChange, type Workbook } from "./sheet.js";
 import { ensureBaseline, recordRevision } from "./revisions.js";
 import { recordActivity } from "./focus.js";
 import type { AuthUser, Document } from "../types/index.js";
@@ -289,7 +289,7 @@ export async function changeChecklist(
   return { ok: false, status: 409, error: "This checklist keeps changing; try again" };
 }
 
-export type SheetChange = (sheet: Sheet) => { ok: true; sheet: Sheet } | { ok: false; status?: 400 | 409; error: string };
+export type SheetChange = (sheet: Workbook) => { ok: true; sheet: Workbook } | { ok: false; status?: 400 | 409; error: string };
 
 /**
  * Change a sheet's cells without a whole-paste edit (inline cell edits, MCP set_cells/append_rows).
@@ -302,15 +302,15 @@ export async function changeSheet(
   me: AuthUser,
   slug: string,
   change: SheetChange
-): Promise<{ ok: true; doc: Document; sheet: Sheet; changed: boolean } | WriteError> {
+): Promise<{ ok: true; doc: Document; sheet: Workbook; changed: boolean } | WriteError> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const doc = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(slug);
     if (!doc) return { ok: false, status: 404, error: "Not found" };
     if (!isSheet(doc.language)) return { ok: false, status: 400, error: "This paste isn't a sheet" };
     if (!(await canEditDoc(doc, me.id))) return { ok: false, status: 403, error: "Forbidden" };
 
-    const current = parseSheet(doc.content) ?? { header: false, rows: [[""]] };
-    const r = change({ header: current.header, rows: current.rows.map((row) => [...row]) });
+    const current = parseSheet(doc.content) ?? workbookOf({ header: false, rows: [[""]] });
+    const r = change({ sheets: current.sheets.map((t) => ({ ...t, rows: t.rows.map((row) => [...row]) })) });
     if (!r.ok) return { ok: false, status: r.status ?? 400, error: r.error, doc: r.status === 409 ? doc : undefined };
     const check = checkSheet(r.sheet);
     if (!check.ok) return { ok: false, status: 400, error: check.error };
@@ -330,7 +330,15 @@ export async function changeSheet(
   return { ok: false, status: 409, error: "This sheet keeps changing; try again" };
 }
 
-/** Sets cells, growing the sheet as needed. */
-export function setCells(changes: CellChange[]): SheetChange {
-  return (sheet) => ({ ok: true, sheet: { ...sheet, rows: applyCellChanges(sheet.rows, changes) } });
+/** Sets cells of one tab (0-based index), growing it as needed. */
+export function setCells(changes: CellChange[], tab = 0): SheetChange {
+  return (wb) => {
+    if (!wb.sheets[tab]) return { ok: false, status: 400, error: "That tab doesn't exist" };
+    return { ok: true, sheet: withTabRows(wb, tab, applyCellChanges(wb.sheets[tab].rows, changes)) };
+  };
+}
+
+/** The workbook with one tab's rows replaced. */
+export function withTabRows(wb: Workbook, tab: number, rows: string[][]): Workbook {
+  return { sheets: wb.sheets.map((t, i) => (i === tab ? { ...t, rows } : t)) };
 }

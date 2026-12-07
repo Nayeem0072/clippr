@@ -7,10 +7,10 @@ import {
   listVisibleCollections,
   type VisibleCollection,
 } from "../lib/collections.js";
-import { changeChecklist, changeSheet, createDocument, setCells, updateDocument, type ChecklistChange, type SheetChange } from "../lib/documentWrites.js";
+import { changeChecklist, changeSheet, createDocument, updateDocument, withTabRows, type ChecklistChange, type SheetChange } from "../lib/documentWrites.js";
 import {
-  SHEET_LANGUAGE, SHEET_MAX_COLS, SHEET_MAX_ROWS, applyCellChanges, isSheet, normalizeRows, parseRef, parseSheet,
-  renderSheet, serializeSheet, sheetFormulas, type CellChange, type Sheet,
+  SHEET_LANGUAGE, SHEET_MAX_COLS, SHEET_MAX_ROWS, applyCellChanges, checkSheet, findTab, isSheet, normalizeRows, parseRef,
+  parseSheet, renderWorkbook, workbookOf, type CellChange, type SheetTab, type Workbook,
 } from "../lib/sheet.js";
 import { checklistProgress, findChecklistItem, isChecklist, parseChecklist, renderChecklist } from "../lib/checklist.js";
 import { searchDocs } from "../lib/searchDocs.js";
@@ -610,7 +610,8 @@ export const TOOLS: Tool[] = [
     description:
       "Create a sheet paste: a spreadsheet the user can edit in clippr like a small Google Sheet (a table of numbers, a budget, a comparison, a tracker). " +
       "Pass rows as lists of cells. A cell starting with \"=\" is a formula: cell refs like B2, ranges like B2:B9 inside functions, + - * / ^, & to join text, " +
-      "and SUM AVERAGE MIN MAX COUNT ROUND ABS. Private by default. To replace every cell of an existing sheet, pass its slug; to change a few cells use set_cells, to add rows use append_rows.",
+      "and SUM AVERAGE MIN MAX COUNT ROUND ABS. For several tabs (like Excel sheets) pass sheets instead of rows; formulas only see their own tab. " +
+      "Private by default. To replace every cell of an existing sheet (or add, rename, reorder or remove tabs), pass its slug with all its tabs; to change a few cells use set_cells, to add rows use append_rows.",
     inputSchema: {
       type: "object",
       properties: {
@@ -621,21 +622,54 @@ export const TOOLS: Tool[] = [
           description: "Rows of cells, top to bottom, e.g. [[\"Item\", \"Cost\"], [\"Rent\", 1200], [\"Total\", \"=SUM(B2:B2)\"]].",
         },
         header: { type: "boolean", description: "Show the first row as a header row (default true)." },
+        sheets: {
+          type: "array",
+          description: `Instead of rows: the tabs, in order (at most 20). Names are unique, at most 40 characters, without "!".`,
+          items: {
+            type: "object",
+            properties: {
+              name: { type: "string" },
+              rows: { type: "array", items: { type: "array", items: { type: ["string", "number", "null"] } } },
+              header: { type: "boolean", description: "Default true." },
+            },
+            required: ["name", "rows"],
+            additionalProperties: false,
+          },
+        },
         privacy: { type: "string", enum: ["private", "public", "group"], description: "New sheets only. Default \"private\"." },
         group: { type: ["string", "number"], description: "Group slug, name or id, when privacy is \"group\"." },
         collection: { type: ["string", "number"], description: "New sheets only: collection (name or id) to file it in." },
         slug: { type: "string", description: "Replace this existing sheet's cells instead of creating one." },
         expected_updated_at: { type: "number", description: "With slug: the updated_at you last saw, so someone else's edits aren't overwritten." },
       },
-      required: ["title", "rows"],
+      required: ["title"],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     async run(user, args) {
       const title = str(args, "title", { required: true })!.trim();
-      const rows = normalizeRows(args.rows);
-      if (!rows) fail("rows must be a list of rows, each a list of text or number cells");
-      const content = serializeSheet({ header: args.header !== false, rows: rows! });
+      const hasRows = args.rows !== undefined && args.rows !== null;
+      const hasSheets = args.sheets !== undefined && args.sheets !== null;
+      if (hasRows === hasSheets) fail("Pass either rows (one tab) or sheets (several tabs)");
+      let wb: Workbook;
+      if (hasRows) {
+        const rows = normalizeRows(args.rows);
+        if (!rows) fail("rows must be a list of rows, each a list of text or number cells");
+        wb = workbookOf({ header: args.header !== false, rows: rows! });
+      } else {
+        if (!Array.isArray(args.sheets) || args.sheets.length === 0) fail("sheets must be a non-empty list of tabs");
+        wb = {
+          sheets: (args.sheets as any[]).map((t, i): SheetTab => {
+            const rows = normalizeRows(t?.rows);
+            if (!rows) return fail(`Tab ${i + 1}: rows must be a list of rows, each a list of text or number cells`);
+            if (typeof t.name !== "string") fail(`Tab ${i + 1} needs a name`);
+            return { name: t.name, header: t.header !== false, rows };
+          }),
+        };
+      }
+      const check = checkSheet(wb);
+      if (!check.ok) return fail(check.error);
+      const content = check.content;
 
       if (args.slug !== undefined && args.slug !== null && args.slug !== "") {
         const slug = slugOf(args);
@@ -673,17 +707,19 @@ export const TOOLS: Tool[] = [
     title: "Set sheet cells",
     description:
       "Change some cells of a sheet paste without rewriting it. Name cells like a spreadsheet (A1 = top-left; read_paste shows the letters and numbers). " +
+      "In a sheet with tabs, cells are in the first tab unless you pass sheet, or name the tab in the ref: Budget!B3 ('My tab'!B3 when the name has spaces). " +
       "A value starting with \"=\" is a formula; \"\" clears the cell. Cells past the edge grow the sheet. Works on the latest version, so other people's edits aren't lost. Returns the updated table.",
     inputSchema: {
       type: "object",
       properties: {
         slug: { type: "string", description: "Sheet slug or URL." },
+        sheet: { type: ["string", "number"], description: "Tab name or 1-based number for refs that don't name one (default: the first tab)." },
         cells: {
           type: "array",
           items: {
             type: "object",
             properties: {
-              ref: { type: "string", description: "Cell name, e.g. \"B3\"." },
+              ref: { type: "string", description: "Cell name, e.g. \"B3\" or \"Budget!B3\"." },
               value: { type: ["string", "number", "null"] },
             },
             required: ["ref", "value"],
@@ -698,26 +734,36 @@ export const TOOLS: Tool[] = [
     async run(user, args) {
       const raw = args.cells;
       if (!Array.isArray(raw) || raw.length === 0) fail("cells must be a non-empty array");
-      const changes: CellChange[] = (raw as any[]).map((c) => {
-        const ref = typeof c?.ref === "string" ? parseRef(c.ref) : null;
-        if (!ref) return fail(`"${c?.ref}" isn't a cell name like B3`);
+      const changes: (CellChange & { tab: string | number | null })[] = (raw as any[]).map((c) => {
+        const named = typeof c?.ref === "string" ? splitTabRef(c.ref) : null;
+        const ref = named ? parseRef(named.cell) : null;
+        if (!named || !ref) return fail(`"${c?.ref}" isn't a cell name like B3 or Budget!B3`);
         if (ref.row >= SHEET_MAX_ROWS || ref.col >= SHEET_MAX_COLS) fail(`${c.ref} is outside the sheet's limits (${SHEET_MAX_ROWS} rows, ${SHEET_MAX_COLS} columns)`);
         const v = c.value;
         if (v !== null && typeof v !== "string" && typeof v !== "number") fail("Each value must be text, a number or null");
-        return { row: ref.row, col: ref.col, value: v === null ? "" : String(v) };
+        return { tab: named.tab, row: ref.row, col: ref.col, value: v === null ? "" : String(v) };
       });
-      const r = await sheetWrite(user, slugOf(args), setCells(changes));
+      const r = await sheetWrite(user, slugOf(args), (wb) => {
+        let next = wb;
+        for (const ch of changes) {
+          const t = tabIndex(next, ch.tab ?? tabArg(args));
+          if (typeof t === "string") return { ok: false, status: 400, error: t };
+          next = withTabRows(next, t, applyCellChanges(next.sheets[t].rows, [ch]));
+        }
+        return { ok: true, sheet: next };
+      });
       return text(`Set ${changes.length} cell${changes.length === 1 ? "" : "s"} in "${r.doc.title}" (updated_at=${r.doc.updated_at}): ${pasteUrl(r.doc.slug)}\n\n${sheetSummary(r.sheet)}`);
     },
   },
   {
     name: "append_rows",
     title: "Add sheet rows",
-    description: "Add rows to the end of a sheet paste (after its last non-empty row), e.g. new entries in a tracker or log. Returns the updated table.",
+    description: "Add rows to the end of a sheet paste (after its last non-empty row), e.g. new entries in a tracker or log. In a sheet with tabs, pass sheet to pick the tab (default: the first). Returns the updated table.",
     inputSchema: {
       type: "object",
       properties: {
         slug: { type: "string", description: "Sheet slug or URL." },
+        sheet: { type: ["string", "number"], description: "Tab name or 1-based number (default: the first tab)." },
         rows: { type: "array", items: { type: "array", items: { type: ["string", "number", "null"] } } },
       },
       required: ["slug", "rows"],
@@ -731,11 +777,14 @@ export const TOOLS: Tool[] = [
           ? row.map((v) => (v === null || v === undefined ? "" : typeof v === "string" || typeof v === "number" ? String(v) : fail("Cells must be text, numbers or null")))
           : fail("rows must be lists of cells")
       );
-      const r = await sheetWrite(user, slugOf(args), (sheet) => {
+      const r = await sheetWrite(user, slugOf(args), (wb) => {
+        const t = tabIndex(wb, tabArg(args));
+        if (typeof t === "string") return { ok: false, status: 400, error: t };
+        const sheet = wb.sheets[t];
         const empty = sheet.rows.length === 1 && sheet.rows[0].every((v) => v === "");
         const start = empty ? 0 : sheet.rows.length;
         const changes = newRows.flatMap((row, i) => row.map((value, col) => ({ row: start + i, col, value })));
-        return { ok: true, sheet: { ...sheet, rows: applyCellChanges(sheet.rows, changes) } };
+        return { ok: true, sheet: withTabRows(wb, t, applyCellChanges(sheet.rows, changes)) };
       });
       return text(`Added ${newRows.length} row${newRows.length === 1 ? "" : "s"} to "${r.doc.title}" (updated_at=${r.doc.updated_at}): ${pasteUrl(r.doc.slug)}\n\n${sheetSummary(r.sheet)}`);
     },
@@ -1392,14 +1441,36 @@ function quote(body: string, indent = "  "): string {
   return b.split("\n").join(`\n${indent}`);
 }
 
-/** A sheet for Claude: the computed table, then its formulas. */
-function sheetSummary(sheet: Sheet): string {
-  const formulas = sheetFormulas(sheet);
-  const size = `${sheet.rows.length} row${sheet.rows.length === 1 ? "" : "s"} × ${sheet.rows[0]?.length ?? 0} column${sheet.rows[0]?.length === 1 ? "" : "s"}`;
-  return (
-    `Sheet, ${size}${sheet.header ? ", first row is the header" : ""} (computed values; pass raw: true to read_paste for the JSON):\n\n${renderSheet(sheet)}` +
-    (formulas.length ? `\n\nFormulas:\n${formulas.slice(0, 100).map((f) => `- ${f}`).join("\n")}${formulas.length > 100 ? `\n…and ${formulas.length - 100} more` : ""}` : "")
-  );
+/** A sheet for Claude: each tab's computed table, then its formulas. */
+function sheetSummary(wb: Workbook): string {
+  const n = wb.sheets.length;
+  const tabs = n > 1 ? ` with ${n} tabs (${wb.sheets.map((t) => t.name).join(", ")}; name one in set_cells like ${wb.sheets[1].name.includes(" ") ? `'${wb.sheets[1].name}'` : wb.sheets[1].name}!A1)` : "";
+  return `Sheet${tabs} (computed values; pass raw: true to read_paste for the JSON):\n\n${renderWorkbook(wb)}`;
+}
+
+/** "Budget!B3" → { tab: "Budget", cell: "B3" }; "'My tab'!B3" unquotes; "B3" → tab null. */
+function splitTabRef(ref: string): { tab: string | null; cell: string } | null {
+  const i = ref.lastIndexOf("!");
+  if (i < 0) return { tab: null, cell: ref.trim() };
+  let tab = ref.slice(0, i).trim();
+  const quoted = /^'(.*)'$/.exec(tab);
+  if (quoted) tab = quoted[1].replace(/''/g, "'");
+  if (!tab) return null;
+  return { tab, cell: ref.slice(i + 1).trim() };
+}
+
+/** The `sheet` argument of set_cells / append_rows (null = the first tab). */
+function tabArg(args: Record<string, unknown>): string | number | null {
+  const v = args.sheet;
+  return typeof v === "string" || typeof v === "number" ? v : null;
+}
+
+/** A tab's 0-based index, or an error message naming the tabs there are. */
+function tabIndex(wb: Workbook, which: string | number | null): number | string {
+  if (which === null) return 0;
+  const i = findTab(wb, which);
+  if (i >= 0) return i;
+  return `This sheet has no tab "${which}". Its tabs: ${wb.sheets.map((t, n) => `${n + 1}. ${t.name}`).join(", ")}`;
 }
 
 async function sheetWrite(user: AuthUser, slug: string, change: SheetChange) {

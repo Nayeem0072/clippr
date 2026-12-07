@@ -49,6 +49,7 @@ export function MuxPane({ paneId, slug, focused, onFocus, onSplit, canSplit, onC
   const [draft, setDraft] = useState<string | null>(null);
   const [base, setBase] = useState<{ content: string; updated_at: number } | null>(null);
   const [conflict, setConflict] = useState(false);
+  const [sheetTab, setSheetTab] = useState(0);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["doc", slug],
@@ -236,7 +237,7 @@ export function MuxPane({ paneId, slug, focused, onFocus, onSplit, canSplit, onC
               </Button>
             </>
           )}
-          {doc && <PaneMenu doc={doc} isOwner={isOwner} editing={editing} onDeleted={onClose} />}
+          {doc && <PaneMenu doc={doc} isOwner={isOwner} editing={editing} onDeleted={onClose} sheetTab={sheetTab} />}
           <span className="mux-desktop-only" style={{ display: "contents" }}>
             {iconBtn("Split left", () => onSplit("left"),
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" strokeWidth="1.4"/><path d="M8 2.5v11" stroke="currentColor" strokeWidth="1.4"/><path d="M1.5 4.5a2 2 0 012-2H8v11H3.5a2 2 0 01-2-2z" fill="currentColor" fillOpacity="0.35"/></svg>,
@@ -317,7 +318,7 @@ export function MuxPane({ paneId, slug, focused, onFocus, onSplit, canSplit, onC
         )}
         {doc && !editing && isSheet && (
           <div className="mux-sheet">
-            <SheetView slug={doc.slug} content={doc.content} canEdit={canEdit} maxHeight="none" />
+            <SheetView slug={doc.slug} content={doc.content} canEdit={canEdit} maxHeight="none" tab={sheetTab} onTabChange={setSheetTab} />
           </div>
         )}
         {doc && !editing && !isDiagram && !isChecklist && !isSheet && (

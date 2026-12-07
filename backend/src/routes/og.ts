@@ -153,7 +153,7 @@ function diagramBody(content: string, previewSvg: string | null): string {
 /** A sheet's first rows, as computed values (never its JSON). */
 function sheetBody(content: string): string {
   const sheet = parseSheet(content);
-  const lines = sheet ? sheetPreviewLines(sheet, 12, 6) : [];
+  const lines = sheet ? sheetPreviewLines(sheet.sheets[0], 12, 6) : [];
   return textLines(lines.length ? lines : ["A sheet on clippr"]);
 }
 
@@ -166,7 +166,7 @@ function metaText(content: string, language: string): string {
   }
   if (isSheet(language)) {
     const sheet = parseSheet(content);
-    return (sheet ? sheetPreviewLines(sheet, 3, 8).join(" / ") : "") || "A sheet on clippr";
+    return (sheet ? sheetPreviewLines(sheet.sheets[0], 3, 8).join(" / ") : "") || "A sheet on clippr";
   }
   if (!isDiagram(language)) return content;
   try {

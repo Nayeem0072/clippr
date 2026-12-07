@@ -1,7 +1,8 @@
 import { describe, it, expect } from "bun:test";
 import {
   EMPTY_SHEET, applyCellChanges, formatStat, looksLikeHeader, parseCsv, selectionStats, deleteCol, deleteRow, insertCol, insertRow, isSheetEmpty, parsePastedGrid, parseSheet,
-  serializeSheet, sheetCsv, sheetTsv, sortByColumn,
+  serializeSheet, sheetCsv, sheetTsv, sortByColumn, addTab, deleteTab, moveTab, nextTabName, parseWorkbook, renameTab,
+  serializeWorkbook, sheetCsvName, tabNameError, withTab, MAX_SHEET_TABS,
 } from "./sheet";
 
 const sheet = (rows: string[][], header = true) => serializeSheet({ header, rows });
@@ -9,8 +10,8 @@ const sheet = (rows: string[][], header = true) => serializeSheet({ header, rows
 describe("sheet", () => {
   it("round-trips and normalises", () => {
     const s = parseSheet(sheet([["a", "", ""], ["b", "c"], ["", ""]]));
-    expect(s).toEqual({ header: true, rows: [["a", ""], ["b", "c"]] });
-    expect(parseSheet("nope")).toEqual({ header: true, rows: [[""]] });
+    expect(s).toEqual({ name: "Sheet1", header: true, rows: [["a", ""], ["b", "c"]] });
+    expect(parseSheet("nope")).toEqual({ name: "Sheet1", header: true, rows: [[""]] });
     expect(parseSheet(JSON.stringify({ type: "clippr-sheet", rows: [[1, null]] })).rows).toEqual([["1"]]);
   });
 
@@ -113,5 +114,67 @@ describe("sheet", () => {
     expect(formatStat(0.1 + 0.2)).toBe("0.3");
     expect(formatStat(34.1 / 4, 2)).toBe("8.53");
     expect(formatStat(12, 2)).toBe("12");
+  });
+});
+
+const v2 = (sheets: unknown[]) => JSON.stringify({ type: "clippr-sheet", version: 2, sheets });
+
+describe("sheet tabs", () => {
+  it("reads v1 as one Sheet1 tab and writes a lone Sheet1 back as v1", () => {
+    const one = sheet([["a"]]);
+    expect(parseWorkbook(one).sheets.map((t) => t.name)).toEqual(["Sheet1"]);
+    expect(serializeWorkbook(parseWorkbook(one))).toBe(one);
+  });
+
+  it("round-trips several tabs as v2", () => {
+    const content = v2([{ name: "Budget", header: true, rows: [["a"]] }, { name: "Notes", header: false, rows: [["b"]] }]);
+    expect(serializeWorkbook(parseWorkbook(content))).toBe(content);
+    expect(JSON.parse(serializeWorkbook(parseWorkbook(v2([{ name: "Budget", rows: [["a"]] }])))).version).toBe(2);
+  });
+
+  it("fixes bad or duplicate names when reading, so a save is always valid", () => {
+    const wb = parseWorkbook(v2([{ name: "A!", rows: [] }, { name: "a", rows: [] }, { rows: [] }, { name: "x".repeat(50), rows: [] }]));
+    expect(wb.sheets.map((t) => t.name)).toEqual(["A", "a (2)", "Sheet3", "x".repeat(40)]);
+    expect(parseWorkbook(v2([])).sheets.map((t) => t.name)).toEqual(["Sheet1"]);
+  });
+
+  it("adds, renames, moves and deletes tabs", () => {
+    let wb = parseWorkbook(sheet([["a"]]));
+    wb = addTab(wb);
+    expect(wb.sheets.map((t) => t.name)).toEqual(["Sheet1", "Sheet2"]);
+    wb = renameTab(wb, 1, "  Notes ");
+    expect(nextTabName(wb)).toBe("Sheet3");
+    wb = addTab(wb);
+    wb = moveTab(wb, 2, -1);
+    expect(wb.sheets.map((t) => t.name)).toEqual(["Sheet1", "Sheet3", "Notes"]);
+    expect(moveTab(wb, 0, -1)).toBe(wb);
+    expect(moveTab(wb, 2, 1)).toBe(wb);
+    wb = withTab(wb, 1, { rows: [["z"]] });
+    expect(wb.sheets[1].rows).toEqual([["z"]]);
+    wb = deleteTab(deleteTab(wb, 0), 0);
+    expect(wb.sheets.map((t) => t.name)).toEqual(["Notes"]);
+    expect(deleteTab(wb, 0)).toBe(wb);
+    let full = wb;
+    for (let i = 0; i < MAX_SHEET_TABS + 3; i++) full = addTab(full);
+    expect(full.sheets.length).toBe(MAX_SHEET_TABS);
+  });
+
+  it("checks new tab names", () => {
+    const wb = parseWorkbook(v2([{ name: "Budget", rows: [] }, { name: "Notes", rows: [] }]));
+    expect(tabNameError(wb, "budget", 1)).not.toBeNull();
+    expect(tabNameError(wb, "Budget", 0)).toBeNull();
+    expect(tabNameError(wb, " ", 0)).not.toBeNull();
+    expect(tabNameError(wb, "a!b", 0)).not.toBeNull();
+    expect(tabNameError(wb, "x".repeat(41), 0)).not.toBeNull();
+  });
+
+  it("copies, downloads and checks emptiness per tab", () => {
+    const content = v2([{ name: "A", rows: [[""]] }, { name: "B", rows: [["=1+1", "x"]] }]);
+    expect(isSheetEmpty(content)).toBe(false);
+    expect(isSheetEmpty(v2([{ name: "A", rows: [[""]] }, { name: "B", rows: [[" "]] }]))).toBe(true);
+    expect(sheetTsv(content, 1)).toBe("2\tx");
+    expect(sheetCsv(content, 1)).toBe("2,x\r\n");
+    expect(sheetCsvName("Plan", content, 1)).toBe("Plan - B.csv");
+    expect(sheetCsvName("Plan", sheet([["a"]]))).toBe("Plan.csv");
   });
 });
