@@ -17,6 +17,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-07",
+    kind: "improved",
+    title: "New paste from inside a collection",
+    description:
+      "A collection's page has a New paste button. It opens the editor with that collection already picked, and for a group collection the paste is set to that group, so it's filed there when you save.",
+    link: { to: "/collections", label: "Open your collections" },
+  },
+  {
     date: "2026-12-05",
     kind: "new",
     title: "Filter your lists",
