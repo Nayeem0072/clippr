@@ -932,7 +932,7 @@
 }
 .sheet-colhead, .sheet-rowhead { cursor: pointer; }
 .sheet-colhead:hover, .sheet-rowhead:hover { color: var(--color-ink); }
-.sheet-colhead.active, .sheet-rowhead.active { color: var(--color-blue); background: var(--color-blue-dim); }
+.sheet-colhead.active, .sheet-rowhead.active { color: var(--color-blue); background: linear-gradient(var(--color-blue-dim), var(--color-blue-dim)) var(--color-surface); }
 .sheet-cell { color: var(--color-ink); cursor: cell; position: relative; user-select: none; }
 .sheet-cell.num { text-align: right; font-variant-numeric: tabular-nums; }
 .sheet-cell.err { color: #E5534B; font: 600 12px "JetBrains Mono", monospace; }
@@ -945,9 +945,10 @@
 }
 .sheet-head-row td {
   position: sticky; top: var(--sheet-head-h); z-index: 1; font-weight: 700;
-  background: var(--color-table-header-bg, var(--color-surface));
+  /* The tints are translucent: lay them over a solid colour so scrolled rows don't show through. */
+  background: linear-gradient(var(--color-table-header-bg), var(--color-table-header-bg)) var(--color-paste-bg);
 }
-.sheet-head-row td.in-range { background: var(--color-blue-dim); }
+.sheet-head-row td.in-range { background: linear-gradient(var(--color-blue-dim), var(--color-blue-dim)) var(--color-paste-bg); }
 .sheet-head-row .sheet-rowhead { z-index: 3; }
 .sheet-head-row th.sheet-rowhead { position: sticky; top: var(--sheet-head-h); }
 
