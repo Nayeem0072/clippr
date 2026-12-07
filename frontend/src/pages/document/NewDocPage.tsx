@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { JumpBackIn } from "../../components/focus/JumpBackIn";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { docsApi } from "../../api/documents";
 import { groupsApi } from "../../api/groups";
@@ -27,16 +27,22 @@ export default function NewDocPage() {
   const qc = useQueryClient();
   const { user } = useAuth();
 
+  // "New paste" in a collection opens /new?collection=<id>, plus &group=<id> for a group collection
+  // (which only takes that group's group pastes).
+  const [params] = useSearchParams();
+  const startCollection = positiveInt(params.get("collection"));
+  const startGroup = startCollection !== null ? positiveInt(params.get("group")) : null;
+
   // Markdown is its own mode now, not a code language; an old "markdown" default opens that mode.
   const savedLanguage = getDefaultLanguage();
   const [form, setForm] = useState({
     title: "",
     content: "",
     language: isMarkdownDoc(savedLanguage) ? "plaintext" : savedLanguage,
-    privacy: getDefaultPrivacy(),
-    groupId: getDefaultGroupId(),
+    privacy: startGroup !== null ? "group" : getDefaultPrivacy(),
+    groupId: startGroup ?? getDefaultGroupId(),
   });
-  const [collectionId, setCollectionId] = useState<number | null>(null);
+  const [collectionId, setCollectionId] = useState<number | null>(startCollection);
 
   // Text, Markdown, checklist, sheet and diagram drafts are kept separately, so switching modes never loses any.
   const [mode, setMode] = useState<EditorMode>(isMarkdownDoc(savedLanguage) ? "markdown" : "code");
@@ -89,7 +95,10 @@ export default function NewDocPage() {
     },
     onSuccess: (data) => {
       if (user?.handle) qc.invalidateQueries({ queryKey: ["profile", user.handle] });
-      if (collectionId !== null) qc.invalidateQueries({ queryKey: ["collections"] });
+      if (collectionId !== null) {
+        qc.invalidateQueries({ queryKey: ["collections"] });
+        qc.invalidateQueries({ queryKey: ["collection", collectionId] });
+      }
       qc.invalidateQueries({ queryKey: ["my-docs-recent"] });
       navigate(`/docs/${data.slug}`);
     },
@@ -162,4 +171,9 @@ export default function NewDocPage() {
       </div>
     </div>
   );
+}
+
+function positiveInt(v: string | null): number | null {
+  const n = Number(v);
+  return v && Number.isInteger(n) && n > 0 ? n : null;
 }

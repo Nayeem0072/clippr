@@ -83,6 +83,7 @@ export default function CollectionPage() {
 
   const docs = q.items;
   const total = q.total ?? docs.length;
+  const newPasteUrl = `/new?collection=${col.id}${col.group_id ? `&group=${col.group_id}` : ""}`;
 
   return (
     <div className="page-col" style={{ display: "flex", flexDirection: "column", gap: 24 }}>
@@ -103,12 +104,15 @@ export default function CollectionPage() {
               {col.name}
             </h1>
           </div>
-          {col.can_manage && (
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <Button variant="ghost" size="sm" onClick={() => { setName(col.name); setRenaming(true); }}>Rename</Button>
-              <Button variant="danger" size="sm" onClick={() => setDeleteOpen(true)}>Delete</Button>
-            </div>
-          )}
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {col.can_manage && (
+              <>
+                <Button variant="ghost" size="sm" onClick={() => { setName(col.name); setRenaming(true); }}>Rename</Button>
+                <Button variant="danger" size="sm" onClick={() => setDeleteOpen(true)}>Delete</Button>
+              </>
+            )}
+            <Link to={newPasteUrl}><Button size="sm">New paste</Button></Link>
+          </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 6 }}>
           <p style={{ fontSize: 13, color: "var(--color-ink-3)", margin: 0 }}>
@@ -128,6 +132,7 @@ export default function CollectionPage() {
               ? "Members can add their group pastes from a paste's page, or when creating one."
               : "Add pastes from a paste's page, or pick this collection when creating one."
           }
+          action={<Link to={newPasteUrl}><Button>New paste</Button></Link>}
         />
       ) : (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 12 }}>
