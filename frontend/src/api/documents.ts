@@ -134,11 +134,18 @@ export const docsApi = {
       body: JSON.stringify(data),
     }),
 
-  /** Change sheet cells (0-based). `prev` is what each cell held before; 409 if it changed elsewhere. */
-  cells: (slug: string, changes: { row: number; col: number; value: string; prev: string }[]) =>
+  /**
+   * Change sheet cells (0-based) in one tab. `prev` is what each cell held before, `tab.name` the
+   * tab's name as seen; 409 if either changed elsewhere.
+   */
+  cells: (
+    slug: string,
+    changes: { row: number; col: number; value: string; prev: string }[],
+    tab?: { index: number; name: string }
+  ) =>
     apiFetch<{ doc: Document }>(`/api/documents/${slug}/cells`, {
       method: "POST",
-      body: JSON.stringify({ changes }),
+      body: JSON.stringify(tab ? { changes, sheet: tab.index, sheet_name: tab.name } : { changes }),
     }),
 
   /** File a paste in a collection, or take it out (null). Owner only; doesn't count as an edit. */

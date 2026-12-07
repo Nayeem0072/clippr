@@ -940,6 +940,77 @@ describe("sheet pastes", () => {
     expect((await cells(pub.data.slug, [{ row: 0, col: 0, value: "x", prev: "Item" }])).status).toBe(401);
   });
 
+  describe("tabs", () => {
+    const tabs = JSON.stringify({
+      type: "clippr-sheet",
+      version: 2,
+      sheets: [{ name: "Parts", header: true, rows: base }, { name: "Notes", rows: [["todo"]] }],
+    });
+    const tabsOf = (doc: Json) => JSON.parse(doc.content).sheets as { name: string; rows: string[][] }[];
+    const tabCells = (slug: string, body: Json, token = alice.token) => call("POST", `/api/documents/${slug}/cells`, body, token);
+
+    it("stores several tabs and searches all of them", async () => {
+      const own = `grebe${uid}`;
+      const content = JSON.stringify({ type: "clippr-sheet", version: 2, sheets: [{ name: "A", rows: [["x"]] }, { name: "B", rows: [[`${own} y`]] }] });
+      const r = await createSheet({ content });
+      expect(r.status).toBe(201);
+      const doc = (await call("GET", `/api/documents/${r.data.slug}`, undefined, alice.token)).data.doc;
+      expect(tabsOf(doc).map((t) => t.name)).toEqual(["A", "B"]);
+      expect((await call("GET", `/api/search?q=${own}`)).data.total).toBe(1);
+      const dup = JSON.stringify({ type: "clippr-sheet", version: 2, sheets: [{ name: "A", rows: [] }, { name: "a", rows: [] }] });
+      expect((await createSheet({ content: dup })).status).toBe(400);
+    });
+
+    it("changes cells in the chosen tab only", async () => {
+      const { data } = await createSheet({ content: tabs });
+      const r = await tabCells(data.slug, { sheet: 1, sheet_name: "Notes", changes: [{ row: 0, col: 0, value: "done", prev: "todo" }] });
+      expect(r.status).toBe(200);
+      expect(tabsOf(r.data.doc)[1].rows).toEqual([["done"]]);
+      expect(tabsOf(r.data.doc)[0].rows).toEqual(base);
+      // No sheet → the first tab.
+      const first = await tabCells(data.slug, { changes: [{ row: 0, col: 0, value: "Part", prev: "Item" }] });
+      expect(tabsOf(first.data.doc)[0].rows[0][0]).toBe("Part");
+    });
+
+    it("returns 409 when the tab was renamed, moved or deleted elsewhere", async () => {
+      const { data } = await createSheet({ content: tabs });
+      const change = [{ row: 0, col: 0, value: "x", prev: "todo" }];
+      expect((await tabCells(data.slug, { sheet: 1, sheet_name: "Ideas", changes: change })).status).toBe(409);
+      expect((await tabCells(data.slug, { sheet: 0, sheet_name: "Notes", changes: change })).status).toBe(409);
+      expect((await tabCells(data.slug, { sheet: 2, sheet_name: "Notes", changes: change })).status).toBe(409);
+    });
+
+    it("validates the tab", async () => {
+      const { data } = await createSheet({ content: tabs });
+      const change = [{ row: 0, col: 0, value: "x", prev: "" }];
+      expect((await tabCells(data.slug, { sheet: 2, changes: change })).status).toBe(400);
+      expect((await tabCells(data.slug, { sheet: -1, changes: change })).status).toBe(400);
+      expect((await tabCells(data.slug, { sheet: "1", changes: change })).status).toBe(400);
+      expect((await tabCells(data.slug, { sheet: 1, sheet_name: 3, changes: change })).status).toBe(400);
+    });
+
+    it("keeps a one-tab sheet in the old format when cells change", async () => {
+      const { data } = await createSheet();
+      const r = await tabCells(data.slug, { sheet: 0, sheet_name: "Sheet1", changes: [{ row: 1, col: 1, value: "5", prev: "4" }] });
+      expect(r.status).toBe(200);
+      expect(JSON.parse(r.data.doc.content).version).toBe(1);
+    });
+
+    it("other people can't change a tab", async () => {
+      const { data } = await createSheet({ content: tabs, privacy: "public" });
+      expect((await tabCells(data.slug, { sheet: 1, changes: [{ row: 0, col: 0, value: "x", prev: "todo" }] }, bob.token)).status).toBe(403);
+    });
+
+    it("diffs history by tab", async () => {
+      const { data } = await createSheet({ content: tabs });
+      await tabCells(data.slug, { sheet: 1, changes: [{ row: 0, col: 0, value: "done", prev: "todo" }] });
+      const revs = (await call("GET", `/api/documents/${data.slug}/revisions`, undefined, alice.token)).data.revisions;
+      const diff = await call("GET", `/api/documents/${data.slug}/revisions/${revs[0].version}?against=${revs[revs.length - 1].version}`, undefined, alice.token);
+      expect(diff.status).toBe(200);
+      expect(JSON.stringify(diff.data)).toContain("## Notes");
+    });
+  });
+
   it("renders link previews with computed values, not JSON", async () => {
     const { data } = await createSheet();
     expect((await call("GET", `/api/og/image/${data.slug}.png`)).status).toBe(200);

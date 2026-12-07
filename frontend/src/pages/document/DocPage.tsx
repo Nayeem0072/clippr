@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useParams, useNavigate, Link } from "react-router-dom";
+import { useParams, useNavigate, Link, useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { docsApi } from "../../api/documents";
 import { savedApi } from "../../api/saved";
@@ -21,7 +21,7 @@ import { isChecklistDoc } from "../../lib/checklist";
 import { isMarkdownDoc } from "../../lib/markdown";
 import { ChecklistView } from "../../components/checklist/ChecklistView";
 import { SheetView } from "../../components/sheet/SheetView";
-import { isSheetDoc, sheetCsv, sheetTsv } from "../../lib/sheet";
+import { isSheetDoc, sheetCsv, sheetCsvName, sheetTsv } from "../../lib/sheet";
 import { saveBlob } from "../../lib/saveFile";
 import { useTheme } from "../../hooks/useTheme";
 import { FolderIcon, MoveToCollectionModal } from "../../components/collection";
@@ -38,6 +38,11 @@ export default function DocPage() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const fs = useFullscreen();
+  // A sheet's tab lives in ?tab= (0-based; none = the first), so a link can open a tab.
+  const [params, setParams] = useSearchParams();
+  const sheetTab = Math.max(0, Number.parseInt(params.get("tab") ?? "0", 10) || 0);
+  const setSheetTab = (i: number) =>
+    setParams((p) => { const n = new URLSearchParams(p); if (i > 0) n.set("tab", String(i)); else n.delete("tab"); return n; }, { replace: true });
 const [sendOpen, setSendOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
@@ -136,7 +141,7 @@ const [sendOpen, setSendOpen] = useState(false);
   const copyContent = async () => {
     try {
       // Sheets copy as cells (tab-separated values), which paste straight into a spreadsheet.
-      await copyText(doc && isSheetDoc(doc.language) ? sheetTsv(doc.content) : doc?.content ?? "");
+      await copyText(doc && isSheetDoc(doc.language) ? sheetTsv(doc.content, sheetTab) : doc?.content ?? "");
     } catch {
       toast("Couldn't copy to the clipboard", "error");
       return;
@@ -151,7 +156,7 @@ const [sendOpen, setSendOpen] = useState(false);
 
   const downloadCsv = async () => {
     try {
-      await saveBlob(new Blob([sheetCsv(doc.content)], { type: "text/csv;charset=utf-8" }), `${doc.title || doc.slug}.csv`);
+      await saveBlob(new Blob([sheetCsv(doc.content, sheetTab)], { type: "text/csv;charset=utf-8" }), sheetCsvName(doc.title || doc.slug, doc.content, sheetTab));
     } catch {
       toast("Couldn't download this sheet", "error");
     }
@@ -322,7 +327,7 @@ const [sendOpen, setSendOpen] = useState(false);
           <LazyDiagramCanvas key={doc.updated_at} value={doc.content} editable={false} height={fs.full ? "100%" : "var(--diagram-view-h)"} />
         ) : isSheet ? (
           <div style={{ background: "var(--color-paste-bg)" }}>
-            <SheetView slug={doc.slug} content={doc.content} canEdit={!!doc.can_edit} maxHeight={fs.full ? "none" : undefined} />
+            <SheetView slug={doc.slug} content={doc.content} canEdit={!!doc.can_edit} maxHeight={fs.full ? "none" : undefined} tab={sheetTab} onTabChange={setSheetTab} />
           </div>
         ) : isChecklist ? (
           <div style={{ background: "var(--color-paste-bg)" }}>

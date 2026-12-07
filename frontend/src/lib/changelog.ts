@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-07",
+    kind: "new",
+    title: "Tabs in sheets",
+    description:
+      "A sheet can have several tabs, like Excel or Google Sheets. Click + under the grid to add one, double-click a tab to rename it, and use its ⋯ menu to move or delete it (undo works for all of these). You can edit cells right on the page in any tab. Copy and Download CSV use the tab you're looking at, and the address remembers the tab so you can link to it. Formulas use cells in their own tab for now.",
+    link: { to: "/new", label: "Make a sheet" },
+  },
+  {
+    date: "2026-12-07",
     kind: "improved",
     title: "New paste from inside a collection",
     description:

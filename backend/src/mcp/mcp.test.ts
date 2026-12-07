@@ -855,6 +855,54 @@ describe("sheet tools", () => {
     expect(rows(await getDoc(slug, alice.token))).toEqual([["b"]]);
   });
 
+  describe("tabs", () => {
+    const tabsOf = (doc: Json) => JSON.parse(doc.content).sheets as { name: string; rows: string[][] }[];
+    const make = async () =>
+      slugFrom((await tool(alice.pat, "write_sheet", {
+        title: "Plan",
+        sheets: [{ name: "Budget", rows: [["Item", "Cost"], ["Rent", 100]] }, { name: "Q2 plan", rows: [["a"]], header: false }],
+      })).text);
+
+    it("write_sheet creates several tabs; read_paste shows each", async () => {
+      const slug = await make();
+      const doc = await getDoc(slug, alice.token);
+      expect(tabsOf(doc).map((t) => t.name)).toEqual(["Budget", "Q2 plan"]);
+      const r = await tool(alice.pat, "read_paste", { slug });
+      expect(r.text).toContain("### Tab 1: Budget");
+      expect(r.text).toContain("### Tab 2: Q2 plan");
+      expect(r.text).toContain("with 2 tabs");
+    });
+
+    it("write_sheet refuses bad tabs, and both or neither of rows and sheets", async () => {
+      expect((await tool(alice.pat, "write_sheet", { title: "x" })).isError).toBe(true);
+      expect((await tool(alice.pat, "write_sheet", { title: "x", rows: [["a"]], sheets: [{ name: "A", rows: [["a"]] }] })).isError).toBe(true);
+      const dup = await tool(alice.pat, "write_sheet", { title: "x", sheets: [{ name: "A", rows: [] }, { name: "a", rows: [] }] });
+      expect(dup.isError).toBe(true);
+      expect(dup.text).toContain("Two tabs");
+    });
+
+    it("set_cells names tabs in refs or with sheet; unknown tabs list the real ones", async () => {
+      const slug = await make();
+      const r = await tool(alice.pat, "set_cells", { slug, cells: [{ ref: "Budget!B2", value: 200 }, { ref: "'Q2 plan'!B1", value: "b" }] });
+      expect(r.isError).toBe(false);
+      let tabs = tabsOf(await getDoc(slug, alice.token));
+      expect(tabs[0].rows[1]).toEqual(["Rent", "200"]);
+      expect(tabs[1].rows).toEqual([["a", "b"]]);
+      await tool(alice.pat, "set_cells", { slug, sheet: 2, cells: [{ ref: "A2", value: "c" }] });
+      tabs = tabsOf(await getDoc(slug, alice.token));
+      expect(tabs[1].rows[1][0]).toBe("c");
+      const bad = await tool(alice.pat, "set_cells", { slug, cells: [{ ref: "Nope!A1", value: 1 }] });
+      expect(bad.isError).toBe(true);
+      expect(bad.text).toContain("1. Budget");
+    });
+
+    it("append_rows adds to the chosen tab", async () => {
+      const slug = await make();
+      await tool(alice.pat, "append_rows", { slug, sheet: "q2 PLAN", rows: [["next"]] });
+      expect(tabsOf(await getDoc(slug, alice.token))[1].rows).toEqual([["a"], ["next"]]);
+    });
+  });
+
   it("refuses other kinds of paste and other people's sheets", async () => {
     const code = slugFrom((await tool(alice.pat, "publish_paste", { title: "c", content: "x", privacy: "private" })).text);
     expect((await tool(alice.pat, "set_cells", { slug: code, cells: [{ ref: "A1", value: 1 }] })).text).toContain("isn't a sheet");

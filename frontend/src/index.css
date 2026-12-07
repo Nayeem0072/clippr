@@ -990,6 +990,63 @@
 .mux-sheet .sheet-tools { flex-wrap: nowrap; overflow-x: auto; gap: 10px; scrollbar-width: none; }
 .mux-sheet .sheet-tools::-webkit-scrollbar { display: none; }
 .mux-sheet .sheet-tools-group { flex-wrap: nowrap; }
+/* Sheet tabs: a bar under the grid, like a spreadsheet's sheet tabs. Scrolls sideways when full. */
+.sheet-tabs {
+  display: flex; align-items: stretch; gap: 4px; padding: 0 6px; flex-shrink: 0;
+  border-top: 1px solid var(--color-border); background: var(--color-surface);
+}
+.sheet-tabs-list { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+.sheet-tab {
+  position: relative; display: inline-flex; align-items: center; flex-shrink: 0;
+  border-top: 2px solid transparent; color: var(--color-ink-3);
+}
+.sheet-tab.active { border-top-color: var(--color-blue); background: var(--color-card); color: var(--color-ink); }
+.sheet-tab-name {
+  max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 7px 12px; border: none; background: transparent; color: inherit; font-size: 12px; cursor: pointer;
+}
+.sheet-tab.active .sheet-tab-name { font-weight: 600; padding-right: 4px; }
+.sheet-tab:not(.active) .sheet-tab-name:hover { color: var(--color-ink); background: var(--color-hover-overlay); }
+.sheet-tab-name:focus-visible, .sheet-tab-more:focus-visible, .sheet-tab-add:focus-visible {
+  outline: 2px solid var(--color-blue); outline-offset: -2px;
+}
+.sheet-tab-more {
+  padding: 4px 8px 4px 2px; border: none; background: transparent; color: var(--color-ink-3);
+  font-size: 13px; line-height: 1; cursor: pointer;
+}
+.sheet-tab-more:hover { color: var(--color-ink); }
+.sheet-tab-menu-wrap { display: inline-flex; align-self: stretch; }
+.sheet-tab-menu {
+  position: fixed; z-index: 50;
+  display: flex; flex-direction: column; min-width: 140px; padding: 4px;
+  border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-card);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+.sheet-tab-menu button {
+  text-align: left; padding: 7px 10px; border: none; border-radius: 6px; background: transparent;
+  color: var(--color-ink-2); font-size: 13px; cursor: pointer;
+}
+.sheet-tab-menu button:hover:not(:disabled) { background: var(--color-hover-overlay); color: var(--color-ink); }
+.sheet-tab-menu button:disabled { opacity: 0.45; cursor: default; }
+.sheet-tab-menu button.danger:not(:disabled) { color: #ef4444; }
+.sheet-tab-renaming { padding: 3px 6px; gap: 6px; }
+.sheet-tab-input {
+  font-size: 12px; padding: 3px 6px; border-radius: 5px; border: 1px solid var(--color-blue);
+  background: var(--color-paste-bg); color: var(--color-ink); outline: none; min-width: 60px;
+}
+.sheet-tab-input[aria-invalid="true"] { border-color: #ef4444; }
+.sheet-tab-error { font-size: 11px; color: #ef4444; white-space: nowrap; }
+.sheet-tab-add {
+  flex-shrink: 0; align-self: center; width: 28px; height: 28px; border-radius: 7px;
+  border: 1px solid transparent; background: transparent; color: var(--color-ink-2); font-size: 16px; cursor: pointer;
+}
+.sheet-tab-add:hover:not(:disabled) { border-color: var(--color-border); color: var(--color-ink); background: var(--color-card); }
+.sheet-tab-add:disabled { opacity: 0.45; cursor: default; }
+@media (max-width: 768px) {
+  .sheet-tab-name { padding: 12px 14px; font-size: 13px; }
+  .sheet-tab-more { padding: 12px 12px 12px 4px; }
+  .sheet-tab-add { width: 40px; height: 40px; }
+}
 .sheet-hint { margin: 0; padding: 8px 12px; font-size: 12px; color: var(--color-ink-3); border-top: 1px solid var(--color-border); line-height: 1.6; }
 .sheet-hint code { font-size: 11.5px; color: var(--color-ink-2); }
 

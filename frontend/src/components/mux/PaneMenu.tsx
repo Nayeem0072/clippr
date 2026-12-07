@@ -14,7 +14,7 @@ import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 import { useToast } from "../ui/Toast";
 import { copyText } from "../../lib/clipboard";
-import { isSheetDoc, sheetCsv, sheetTsv } from "../../lib/sheet";
+import { isSheetDoc, sheetCsv, sheetCsvName, sheetTsv } from "../../lib/sheet";
 import { saveBlob } from "../../lib/saveFile";
 
 const MENU_W = 220;
@@ -26,6 +26,8 @@ interface PaneMenuProps {
   editing: boolean;
   /** Called after the paste is deleted, so the pane can close itself. */
   onDeleted: () => void;
+  /** Sheets: the tab showing in the pane, which Copy cells / Download CSV use. */
+  sheetTab?: number;
 }
 
 const icon = (d: React.ReactNode) => (
@@ -48,7 +50,7 @@ const ICONS = {
 };
 
 /** "More actions" menu in a Mux pane header: the paste-page toolbar actions without leaving Mux. */
-export function PaneMenu({ doc, isOwner, editing, onDeleted }: PaneMenuProps) {
+export function PaneMenu({ doc, isOwner, editing, onDeleted, sheetTab = 0 }: PaneMenuProps) {
   const { user } = useAuth();
   const { mode } = useTheme();
   const qc = useQueryClient();
@@ -181,7 +183,7 @@ export function PaneMenu({ doc, isOwner, editing, onDeleted }: PaneMenuProps) {
 
   const downloadCsv = async () => {
     try {
-      await saveBlob(new Blob([sheetCsv(doc.content)], { type: "text/csv;charset=utf-8" }), `${doc.title || doc.slug}.csv`);
+      await saveBlob(new Blob([sheetCsv(doc.content, sheetTab)], { type: "text/csv;charset=utf-8" }), sheetCsvName(doc.title || doc.slug, doc.content, sheetTab));
     } catch {
       toast("Couldn't download this sheet", "error");
     }
@@ -244,7 +246,7 @@ export function PaneMenu({ doc, isOwner, editing, onDeleted }: PaneMenuProps) {
             ) : (
               isSheetDoc(doc.language) ? (
                 <>
-                  {item("Copy cells", ICONS.copy, () => copy(sheetTsv(doc.content), "Cells copied"))}
+                  {item("Copy cells", ICONS.copy, () => copy(sheetTsv(doc.content, sheetTab), "Cells copied"))}
                   {item("Download CSV", ICONS.download, () => downloadCsv())}
                 </>
               ) : (
