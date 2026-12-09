@@ -81,6 +81,8 @@ export const docsApi = {
     collection_id?: number;
     /** Diagram pastes only: SVG snapshot used for link-preview images. */
     preview_svg?: string;
+    /** Create it empty (Mux quick create): the server ignores `content` and stores the kind's blank content. */
+    blank?: boolean;
   }) =>
     apiFetch<{ slug: string; title: string; language: string; privacy: string; created_at: number }>(
       "/api/documents",

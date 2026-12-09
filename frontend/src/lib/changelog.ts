@@ -17,6 +17,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-09",
+    kind: "new",
+    title: "Create pastes from Mux",
+    description:
+      "Mux can make new pastes now, not just open ones you already have. Click + New paste in the toolbar, in an empty pane, or at the bottom of the Add a paste dialog. Pick the kind (code, notes, checklist, sheet or diagram), a title and who can see it. The paste opens in a pane, ready to edit.",
+    link: { to: "/mux", label: "Open Mux" },
+  },
+  {
     date: "2026-12-07",
     kind: "new",
     title: "Tabs in sheets",
