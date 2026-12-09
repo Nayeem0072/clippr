@@ -5,6 +5,7 @@ import { useAuth } from "../../hooks/useAuth";
 import { useMuxLayout } from "../../hooks/useMuxLayout";
 import { MuxPane } from "../../components/mux/MuxPane";
 import { PastePicker } from "../../components/mux/PastePicker";
+import { NewPasteDialog } from "../../components/mux/NewPasteDialog";
 import { Button } from "../../components/ui/Button";
 import {
   canSplit, computeLayout, findNode, listPanes, ratioBounds,
@@ -148,8 +149,25 @@ export default function MuxPage() {
     [tree, canvas, resize]
   );
 
-  // Picker targets a pane: fill it if empty, otherwise split it.
+  // Picker / new-paste dialog target a pane: fill it if empty, otherwise split it.
   const [pickerFor, setPickerFor] = useState<{ paneId: string; dir: SplitDir } | null>(null);
+  const [newFor, setNewFor] = useState<{ paneId: string } | null>(null);
+  // A paste just created here: its pane opens in Edit mode once it loads.
+  const [editOnOpen, setEditOnOpen] = useState<string | null>(null);
+  const noRoom = "No room for another pane — close one or widen the window";
+
+  /** Open `slug` near `preferredId` (already open: focus it). False if there's no room for a pane. */
+  const addToPane = (slug: string, preferredId: string): boolean => {
+    // Already open, or on mobile (tabs, no size limits): add/focus directly.
+    if (openSlugs.has(slug) || isMobile) {
+      openSlug(slug, preferredId, "row");
+      return true;
+    }
+    const spot = placeNewPaste(tree, preferredId, canvas);
+    if (!spot) return false;
+    openSlug(slug, spot.paneId, spot.dir);
+    return true;
+  };
 
   // Track unsaved panes for the beforeunload guard.
   const [dirty, setDirty] = useState<Set<string>>(() => new Set());
@@ -176,6 +194,8 @@ export default function MuxPage() {
     document.title = "Mux — clippr";
     return () => { document.title = "Clippr"; };
   }, []);
+
+  const clearEditOnOpen = useCallback(() => setEditOnOpen(null), []);
 
   const layout = useMemo(() => computeLayout(tree), [tree]);
   const openSlugs = useMemo(() => new Set(panes.map((p) => p.slug).filter((s): s is string => !!s)), [panes]);
@@ -207,6 +227,7 @@ export default function MuxPage() {
               </Button>
             ))}
           </span>
+          <Button size="sm" variant="secondary" onClick={() => setNewFor({ paneId: focusedId })}>+ New paste</Button>
           <Button size="sm" onClick={() => setPickerFor({ paneId: focusedId, dir: "row" })}>+ Add paste</Button>
         </div>
       </div>
@@ -250,6 +271,9 @@ export default function MuxPage() {
                 canSplit={splitAllowed(p.id)}
                 onClose={() => close(p.id)}
                 onAddHere={() => setPickerFor({ paneId: p.id, dir: "row" })}
+                onNewHere={() => setNewFor({ paneId: p.id })}
+                startEditing={!!p.slug && p.slug === editOnOpen}
+                onStartedEditing={clearEditOnOpen}
                 onDirtyChange={onDirtyChange}
               />
             </div>
@@ -266,17 +290,20 @@ export default function MuxPage() {
         openSlugs={openSlugs}
         onPick={(slug) => {
           if (!pickerFor) return;
-          // Already open, or on mobile (tabs, no size limits): add/focus directly.
-          if (openSlugs.has(slug) || isMobile) {
-            openSlug(slug, pickerFor.paneId, "row");
-            return;
-          }
-          const spot = placeNewPaste(tree, pickerFor.paneId, canvas);
-          if (!spot) {
-            toast("No room for another pane — close one or widen the window", "error");
-            return;
-          }
-          openSlug(slug, spot.paneId, spot.dir);
+          if (!addToPane(slug, pickerFor.paneId)) toast(noRoom, "error");
+        }}
+        onNew={() => pickerFor && setNewFor({ paneId: pickerFor.paneId })}
+      />
+
+      <NewPasteDialog
+        open={newFor !== null}
+        onClose={() => setNewFor(null)}
+        // Checked before creating, so a paste is never made with nowhere to open it.
+        blockedReason={newFor && !isMobile && !placeNewPaste(tree, newFor.paneId, canvas) ? noRoom : null}
+        onCreated={(slug) => {
+          if (!newFor) return;
+          if (addToPane(slug, newFor.paneId)) setEditOnOpen(slug);
+          else toast(noRoom, "error");
         }}
       />
     </div>

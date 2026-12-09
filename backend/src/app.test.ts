@@ -1020,3 +1020,64 @@ describe("sheet pastes", () => {
     expect(html).not.toContain("=SUM");
   });
 });
+
+describe("blank pastes (Mux quick create)", () => {
+  let dana: { token: string; user: Json };
+  beforeAll(async () => {
+    dana = await signup("dana");
+  });
+
+  const stored = (slug: string) =>
+    db.query<{ content: string; search_text: string }, [string]>("SELECT content, search_text FROM documents WHERE slug = ?").get(slug);
+
+  it("creates an empty paste of every kind, which the owner can then edit", async () => {
+    for (const language of ["typescript", "markdown", "checklist", "sheet", "diagram"]) {
+      const r = await call("POST", "/api/documents", { title: `Blank ${language}`, language, blank: true, privacy: "private" }, dana.token);
+      expect(r.status).toBe(201);
+      const got = await call("GET", `/api/documents/${r.data.slug}`, undefined, dana.token);
+      expect(got.status).toBe(200);
+      expect(got.data.doc.language).toBe(language);
+      expect(got.data.doc.can_edit).toBe(true);
+      const row = await stored(r.data.slug);
+      expect(row!.search_text).toBe("");
+      if (language === "sheet") expect(JSON.parse(row!.content).type).toBe("clippr-sheet");
+      else if (language === "diagram") expect(JSON.parse(row!.content).elements).toEqual([]);
+      else expect(row!.content).toBe("");
+    }
+  });
+
+  it("ignores any content sent along with blank", async () => {
+    const r = await call("POST", "/api/documents", { content: "ignored", blank: true }, dana.token);
+    expect(r.status).toBe(201);
+    expect((await stored(r.data.slug))!.content).toBe("");
+  });
+
+  it("still requires content without blank", async () => {
+    expect((await call("POST", "/api/documents", { content: "" }, dana.token)).status).toBe(400);
+    expect((await call("POST", "/api/documents", { language: "checklist", content: "" }, dana.token)).status).toBe(400);
+  });
+
+  it("a blank checklist takes items afterwards", async () => {
+    const r = await call("POST", "/api/documents", { language: "checklist", blank: true }, dana.token);
+    const got = await call("GET", `/api/documents/${r.data.slug}`, undefined, dana.token);
+    const upd = await call(
+      "PATCH",
+      `/api/documents/${r.data.slug}`,
+      { content: "- [ ] first", expected_updated_at: got.data.doc.updated_at },
+      dana.token
+    );
+    expect(upd.status).toBe(200);
+    expect(upd.data.doc.content).toBe("- [ ] first");
+  });
+
+  it("keeps the privacy rules: no group paste for a non-member, no access for others", async () => {
+    const slug = `blank-${uid}`;
+    const g = await call("POST", "/api/groups", { slug, name: "Blank group" }, alice.token);
+    expect(g.status).toBe(201);
+    const bad = await call("POST", "/api/documents", { blank: true, privacy: "group", group_id: g.data.group.id }, dana.token);
+    expect(bad.status).toBe(403);
+
+    const priv = await call("POST", "/api/documents", { blank: true, privacy: "private" }, dana.token);
+    expect((await call("GET", `/api/documents/${priv.data.slug}`, undefined, bob.token)).status).toBe(403);
+  });
+});

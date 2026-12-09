@@ -36,11 +36,18 @@ interface MuxPaneProps {
   canSplit: Record<SplitSide, boolean>;
   onClose: () => void;
   onAddHere: () => void;
+  /** Create a new paste in this pane (shown when it's empty). */
+  onNewHere: () => void;
+  /** Open in Edit mode as soon as the paste loads (a paste just made with Mux's quick create). */
+  startEditing?: boolean;
+  onStartedEditing?: () => void;
   onDirtyChange: (paneId: string, dirty: boolean) => void;
 }
 
 /** One pane of the Mux panel: views a paste, and lets its owner (or a group member on a group paste) edit the content. */
-export function MuxPane({ paneId, slug, focused, onFocus, onSplit, canSplit, onClose, onAddHere, onDirtyChange }: MuxPaneProps) {
+export function MuxPane({
+  paneId, slug, focused, onFocus, onSplit, canSplit, onClose, onAddHere, onNewHere, startEditing, onStartedEditing, onDirtyChange,
+}: MuxPaneProps) {
   const { user } = useAuth();
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -122,6 +129,13 @@ export function MuxPane({ paneId, slug, focused, onFocus, onSplit, canSplit, onC
     setDraft(doc.content);
     setConflict(false);
   };
+
+  // A paste just created here opens straight into Edit mode (once).
+  useEffect(() => {
+    if (!startEditing || !doc || doc.slug !== slug) return;
+    if (canEdit && draft === null) startEdit();
+    onStartedEditing?.();
+  }, [startEditing, doc, slug, canEdit]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cancelEdit = () => {
     if (dirty && !window.confirm("Discard unsaved changes to this paste?")) return;
@@ -274,7 +288,10 @@ export function MuxPane({ paneId, slug, focused, onFocus, onSplit, canSplit, onC
         {!slug && (
           <div className="mux-empty">
             <p style={{ margin: 0, color: "var(--color-ink-3)", fontSize: 13 }}>No paste in this pane</p>
-            <Button size="sm" onClick={onAddHere}>Add a paste</Button>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "center" }}>
+              <Button size="sm" onClick={onAddHere}>Add a paste</Button>
+              <Button size="sm" variant="secondary" onClick={onNewHere}>New paste</Button>
+            </div>
           </div>
         )}
         {slug && isLoading && (

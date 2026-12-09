@@ -24,6 +24,8 @@ interface PastePickerProps {
   onClose: () => void;
   onPick: (slug: string) => void;
   openSlugs: Set<string>;
+  /** Create a new paste for the same pane instead. */
+  onNew?: () => void;
 }
 
 function useDebounced<T>(value: T, ms: number): T {
@@ -35,7 +37,7 @@ function useDebounced<T>(value: T, ms: number): T {
   return v;
 }
 
-export function PastePicker({ open, onClose, onPick, openSlugs }: PastePickerProps) {
+export function PastePicker({ open, onClose, onPick, openSlugs, onNew }: PastePickerProps) {
   const [tab, setTab] = useState<Tab>("mine");
   const [query, setQuery] = useState("");
   const [slugInput, setSlugInput] = useState("");
@@ -188,6 +190,23 @@ export function PastePicker({ open, onClose, onPick, openSlugs }: PastePickerPro
         />
         <Button type="submit" size="sm" variant="secondary" disabled={!parsedSlug}>Add</Button>
       </form>
+
+      {onNew && (
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
+          <span style={{ fontSize: 13, color: "var(--color-ink-3)" }}>Starting something new?</span>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              onClose();
+              onNew();
+            }}
+          >
+            + New paste
+          </Button>
+        </div>
+      )}
     </Modal>
   );
 }

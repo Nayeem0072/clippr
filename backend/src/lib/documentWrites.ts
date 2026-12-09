@@ -5,7 +5,7 @@ import { canCheckDoc, canEditDoc } from "./docAccess.js";
 import { canFileInCollection, getCollection, stillFits } from "./collections.js";
 import { isDiagram, sanitizePreviewSvg, validateDiagram } from "./diagram.js";
 import { isChecklist, parseChecklist, serializeChecklist, validateChecklist, type ChecklistItem } from "./checklist.js";
-import { applyCellChanges, checkSheet, isSheet, parseSheet, validateSheet, workbookOf, type CellChange, type Workbook } from "./sheet.js";
+import { applyCellChanges, checkSheet, isSheet, parseSheet, serializeSheet, validateSheet, workbookOf, type CellChange, type Workbook } from "./sheet.js";
 import { ensureBaseline, recordRevision } from "./revisions.js";
 import { recordActivity } from "./focus.js";
 import type { AuthUser, Document } from "../types/index.js";
@@ -52,23 +52,41 @@ export type CreateInput = {
   group_id?: number | null;
   collection_id?: number | null;
   preview_svg?: unknown;
+  /** Start empty (Mux's quick create): `content` is ignored and the kind's blank content is stored. */
+  blank?: boolean;
 };
+
+/** What a brand-new, empty paste of this kind holds. Code, Markdown and checklists are "" (no items). */
+export function blankContent(language: string): string {
+  switch (pasteKind(language)) {
+    case "sheet":
+      return serializeSheet(workbookOf({ header: true, rows: [[""]] }));
+    case "diagram":
+      return JSON.stringify({ type: "excalidraw", version: 2, elements: [], appState: {}, files: {} });
+    default:
+      return "";
+  }
+}
 
 export async function createDocument(
   me: AuthUser,
   input: CreateInput
 ): Promise<{ ok: true; doc: Document } | WriteError> {
-  const { title, content, language = "plaintext", privacy = "public", group_id, preview_svg, collection_id } = input ?? {};
+  const { title, language = "plaintext", privacy = "public", group_id, preview_svg, collection_id } = input ?? {};
+  const blank = input?.blank === true;
+  const content = blank ? blankContent(language) : input?.content;
 
-  if (!content) return { ok: false, status: 400, error: "content is required" };
-  let searchText: string = content;
-  let storedContent: string = content;
+  if (!content && !blank) return { ok: false, status: 400, error: "content is required" };
+  let searchText: string = content ?? "";
+  let storedContent: string = content ?? "";
   let previewSvg: string | null = null;
   if (isChecklist(language)) {
-    const check = validateChecklist(content);
-    if (!check.ok) return { ok: false, status: 400, error: check.error };
-    storedContent = check.content;
-    searchText = check.text;
+    if (!blank) {
+      const check = validateChecklist(content);
+      if (!check.ok) return { ok: false, status: 400, error: check.error };
+      storedContent = check.content;
+      searchText = check.text;
+    }
   } else if (isSheet(language)) {
     const check = validateSheet(content);
     if (!check.ok) return { ok: false, status: 400, error: check.error };
@@ -78,7 +96,7 @@ export async function createDocument(
     const check = validateDiagram(content);
     if (!check.ok) return { ok: false, status: 400, error: check.error };
     searchText = check.text;
-    previewSvg = sanitizePreviewSvg(preview_svg);
+    previewSvg = blank ? null : sanitizePreviewSvg(preview_svg);
   }
   if (!PRIVACIES.includes(privacy)) {
     return { ok: false, status: 400, error: "privacy must be public, group, or private" };
@@ -104,7 +122,7 @@ export async function createDocument(
 
   const slug = await generateSlug();
   // Diagrams, checklists and sheets render in the browser; there's nothing to syntax-highlight.
-  const highlighted_html = pasteKind(language) === "code" ? await highlightCode(content, language) : null;
+  const highlighted_html = pasteKind(language) === "code" ? await highlightCode(storedContent, language) : null;
 
   await db.prepare(
     `INSERT INTO documents (slug, title, content, language, highlighted_html, search_text, preview_svg, privacy, group_id, owner_id, collection_id)
