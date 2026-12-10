@@ -16,6 +16,8 @@ import { useToast } from "../ui/Toast";
 import { copyText } from "../../lib/clipboard";
 import { isSheetDoc, sheetCsv, sheetCsvName, sheetTsv } from "../../lib/sheet";
 import { saveBlob } from "../../lib/saveFile";
+import { isMarkdownDoc } from "../../lib/markdown";
+import { canPrintPdf, downloadMarkdownDocx, printMarkdownPdf } from "../../lib/markdownExport";
 
 const MENU_W = 220;
 
@@ -189,6 +191,15 @@ export function PaneMenu({ doc, isOwner, editing, onDeleted, sheetTab = 0 }: Pan
     }
   };
 
+  const exportMarkdown = async (kind: "pdf" | "docx") => {
+    try {
+      if (kind === "pdf") await printMarkdownPdf(doc.content, doc.title || doc.slug);
+      else await downloadMarkdownDocx(doc.content, doc.title || doc.slug);
+    } catch {
+      toast(kind === "pdf" ? "Couldn't open the print dialog" : "Couldn't export this paste", "error");
+    }
+  };
+
   /** Runs an action and closes the menu. */
   const run = (fn: () => void) => () => {
     setOpen(false);
@@ -250,7 +261,11 @@ export function PaneMenu({ doc, isOwner, editing, onDeleted, sheetTab = 0 }: Pan
                   {item("Download CSV", ICONS.download, () => downloadCsv())}
                 </>
               ) : (
-                item("Copy content", ICONS.copy, () => copy(doc.content, "Content copied"))
+                <>
+                  {item("Copy content", ICONS.copy, () => copy(doc.content, "Content copied"))}
+                  {isMarkdownDoc(doc.language) && canPrintPdf() && item("Export PDF", ICONS.download, () => exportMarkdown("pdf"))}
+                  {isMarkdownDoc(doc.language) && item("Export Word", ICONS.download, () => exportMarkdown("docx"))}
+                </>
               )
             )}
             {user && doc.privacy !== "private" && item("Send…", ICONS.send, () => setModal("send"))}

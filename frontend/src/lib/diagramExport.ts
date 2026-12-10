@@ -1,7 +1,7 @@
 // Export helpers for diagram pastes. Excalidraw is imported dynamically so it stays out of
 // the main bundle.
 
-import { saveBlob } from "./saveFile";
+import { saveBlob, safeFileName } from "./saveFile";
 
 type Scene = { elements: any[]; appState: Record<string, unknown> };
 
@@ -39,9 +39,7 @@ export async function buildDiagramPayload(json: string): Promise<{ content: stri
   }
 }
 
-function safeName(name: string) {
-  return (name.trim() || "diagram").replace(/[^\w.-]+/g, "-").slice(0, 80);
-}
+const safeName = (name: string) => safeFileName(name, "diagram");
 
 export async function downloadDiagramPng(json: string, name: string, dark: boolean) {
   const { exportToBlob } = await import("@excalidraw/excalidraw");

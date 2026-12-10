@@ -23,6 +23,7 @@ import { ChecklistView } from "../../components/checklist/ChecklistView";
 import { SheetView } from "../../components/sheet/SheetView";
 import { isSheetDoc, sheetCsv, sheetCsvName, sheetTsv } from "../../lib/sheet";
 import { saveBlob } from "../../lib/saveFile";
+import { canPrintPdf, downloadMarkdownDocx, printMarkdownPdf } from "../../lib/markdownExport";
 import { useTheme } from "../../hooks/useTheme";
 import { FolderIcon, MoveToCollectionModal } from "../../components/collection";
 import { copyText } from "../../lib/clipboard";
@@ -49,7 +50,7 @@ const [sendOpen, setSendOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [copiedContent, setCopiedContent] = useState(false);
-  const [exporting, setExporting] = useState<"png" | "svg" | null>(null);
+  const [exporting, setExporting] = useState<"png" | "svg" | "pdf" | "docx" | null>(null);
   const { mode: theme } = useTheme();
 
   const { data, isLoading, error } = useQuery({
@@ -174,6 +175,20 @@ const [sendOpen, setSendOpen] = useState(false);
     }
   };
 
+  const isMarkdown = isMarkdownDoc(doc.language);
+
+  const exportMarkdown = async (kind: "pdf" | "docx") => {
+    setExporting(kind);
+    try {
+      if (kind === "pdf") await printMarkdownPdf(doc.content, doc.title || doc.slug);
+      else await downloadMarkdownDocx(doc.content, doc.title || doc.slug);
+    } catch {
+      toast(kind === "pdf" ? "Couldn't open the print dialog" : "Couldn't export this paste", "error");
+    } finally {
+      setExporting(null);
+    }
+  };
+
   const downloadIcon = (
     <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 1.5v6M3.5 5L6 7.5 8.5 5M2 9.5v.5a.5.5 0 00.5.5h7a.5.5 0 00.5-.5v-.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
   );
@@ -247,6 +262,17 @@ const [sendOpen, setSendOpen] = useState(false);
             <><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 2h6a1 1 0 011 1v6a1 1 0 01-1 1H2a1 1 0 01-1-1V3a1 1 0 011-1z" stroke="currentColor" strokeWidth="1.2"/><path d="M4 2V1.5A.5.5 0 014.5 1h5a.5.5 0 01.5.5v7a.5.5 0 01-.5.5H9" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/></svg> Copy</>
           )}
         </Button>
+        )}
+
+        {isMarkdown && canPrintPdf() && (
+          <Button variant="ghost" size="sm" onClick={() => exportMarkdown("pdf")} loading={exporting === "pdf"}>
+            {downloadIcon} Export PDF
+          </Button>
+        )}
+        {isMarkdown && (
+          <Button variant="ghost" size="sm" onClick={() => exportMarkdown("docx")} loading={exporting === "docx"}>
+            {downloadIcon} Export Word
+          </Button>
         )}
 
         {isSheet && (

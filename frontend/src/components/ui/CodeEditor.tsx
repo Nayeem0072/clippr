@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect, useRef } from "react";
-import CodeMirror from "@uiw/react-codemirror";
+import CodeMirror, { type ReactCodeMirrorRef, type Extension } from "@uiw/react-codemirror";
 import { loadLanguage } from "@uiw/codemirror-extensions-langs";
 import { githubDark, githubLight } from "@uiw/codemirror-theme-github";
 import { EditorView, keymap } from "@codemirror/view";
@@ -14,6 +14,10 @@ interface CodeEditorProps {
   placeholder?: string;
   minHeight?: string;
   onPaste?: (text: string) => void;
+  /** Gives access to the CodeMirror view (e.g. for a formatting toolbar). */
+  editorRef?: React.Ref<ReactCodeMirrorRef>;
+  /** Extra extensions, given the Vim setting (so callers can skip keys Vim uses). */
+  extraExtensions?: (vimMode: boolean) => Extension[];
 }
 
 const LANG_MAP: Record<string, string | null> = {
@@ -57,7 +61,7 @@ const fontTheme = EditorView.theme({
   ".cm-placeholder": { color: "var(--color-ink-3)" },
 });
 
-export function CodeEditor({ value, onChange, language, placeholder, minHeight, onPaste }: CodeEditorProps) {
+export function CodeEditor({ value, onChange, language, placeholder, minHeight, onPaste, editorRef, extraExtensions }: CodeEditorProps) {
   const [isDark, setIsDark] = useState(
     () => document.documentElement.getAttribute("data-mode") !== "light"
   );
@@ -104,13 +108,16 @@ export function CodeEditor({ value, onChange, language, placeholder, minHeight, 
     ];
   }, [language, vimMode]);
 
+  const extra = useMemo(() => extraExtensions?.(vimMode) ?? [], [extraExtensions, vimMode]);
+
   return (
     <div className="code-editor-wrapper">
       <CodeMirror
+        ref={editorRef}
         value={value}
         onChange={onChange}
         theme={isDark ? githubDark : githubLight}
-        extensions={[...extensions, pasteExt]}
+        extensions={[...extensions, pasteExt, ...extra]}
         placeholder={placeholder}
         style={{ minHeight: minHeight ?? "260px" }}
         basicSetup={{ lineNumbers: false, foldGutter: false }}
