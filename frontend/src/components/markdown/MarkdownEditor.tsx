@@ -1,12 +1,15 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
 import { CodeEditor } from "../ui/CodeEditor";
 import { MarkdownView } from "./MarkdownView";
+import { MarkdownToolbar, markdownShortcuts } from "./MarkdownToolbar";
 
 const MIN_HEIGHT = "260px";
 
 /** Markdown source with GitHub-style Write / Preview tabs. */
 export function MarkdownEditor({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [tab, setTab] = useState<"write" | "preview">("write");
+  const editorRef = useRef<ReactCodeMirrorRef>(null);
   const tabs = [
     { id: "write", label: "Write" },
     { id: "preview", label: "Preview" },
@@ -29,13 +32,18 @@ export function MarkdownEditor({ value, onChange }: { value: string; onChange: (
         ))}
       </div>
       {tab === "write" ? (
+        <>
+        <MarkdownToolbar editor={editorRef} />
         <CodeEditor
+          editorRef={editorRef}
+          extraExtensions={markdownShortcuts}
           value={value}
           onChange={onChange}
           language="markdown"
           placeholder="# Write Markdown here…"
           minHeight={MIN_HEIGHT}
         />
+        </>
       ) : value.trim() ? (
         <MarkdownView content={value} style={{ minHeight: MIN_HEIGHT, borderRadius: 10 }} />
       ) : (

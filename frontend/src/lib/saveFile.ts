@@ -38,3 +38,8 @@ export async function saveBlob(blob: Blob, filename: string, bridge = nativeFile
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/** A file name made safe for every OS: runs of other characters become "-", at most 80 long. */
+export function safeFileName(name: string, fallback: string) {
+  return (name.trim() || fallback).replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || fallback;
+}

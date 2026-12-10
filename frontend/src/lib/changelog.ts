@@ -17,6 +17,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-10",
+    kind: "new",
+    title: "Formatting bar for Markdown",
+    description:
+      "Markdown pastes have a formatting bar above the editor: headings, bold, italic, strikethrough, code, links, bulleted, numbered and check lists, quotes, code blocks, tables and dividers. Select text and click to format it, or click again to undo the format. Shortcuts work too: Ctrl/⌘+B, I, K and E. It's in Mux when you edit a Markdown paste as well.",
+    link: { to: "/new", label: "Write some Markdown" },
+  },
+  {
+    date: "2026-12-10",
+    kind: "new",
+    title: "Export Markdown to PDF and Word",
+    description:
+      "A Markdown paste has Export PDF and Export Word buttons on its page and in the Mux pane menu. Word export saves a .docx file that keeps headings, lists, tables, code and links. PDF export opens your browser's print dialog with a clean layout; choose Save as PDF there. In the Android app, only Word export is available for now.",
+  },
+  {
     date: "2026-12-09",
     kind: "new",
     title: "Create pastes from Mux",

@@ -22,6 +22,9 @@ import { isSheetDoc } from "../../lib/sheet";
 import { SheetEditor } from "../sheet/SheetEditor";
 import { SheetView } from "../sheet/SheetView";
 import { PaneMenu } from "./PaneMenu";
+import { isMarkdownDoc } from "../../lib/markdown";
+import { MarkdownToolbar, markdownShortcuts } from "../markdown/MarkdownToolbar";
+import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
 import { seenDue } from "../../lib/focus";
 
 type DocWithOwner = Document & { owner: { handle: string; display_name: string | null } };
@@ -72,6 +75,7 @@ export function MuxPane({
   const isChecklist = isChecklistDoc(doc?.language);
   const isSheet = isSheetDoc(doc?.language);
   const diagramRef = useRef<DiagramCanvasHandle>(null);
+  const mdEditorRef = useRef<ReactCodeMirrorRef>(null);
   const isOwner = !!doc && !!user && doc.owner_id === user.id;
   const canEdit = !!doc && !!user && !!doc.can_edit;
   const editing = draft !== null;
@@ -324,7 +328,13 @@ export function MuxPane({
             <SheetEditor key={`edit-${base?.updated_at}`} value={base?.content ?? doc.content} onChange={setDraft} maxHeight="none" />
           </div>
         )}
-        {doc && editing && !isDiagram && !isChecklist && !isSheet && (
+        {doc && editing && isMarkdownDoc(doc.language) && (
+          <div className="mux-md-edit">
+            <MarkdownToolbar editor={mdEditorRef} compact />
+            <CodeEditor value={draft ?? ""} onChange={setDraft} language={doc.language} minHeight="100%" editorRef={mdEditorRef} extraExtensions={markdownShortcuts} />
+          </div>
+        )}
+        {doc && editing && !isDiagram && !isChecklist && !isSheet && !isMarkdownDoc(doc.language) && (
           <CodeEditor value={draft ?? ""} onChange={setDraft} language={doc.language} minHeight="100%" />
         )}
         {doc && !editing && isDiagram && (
