@@ -87,7 +87,7 @@ test.describe("Diagram pastes", () => {
     await expect(canvas(page).locator(".excalidraw")).toBeVisible();
     await expect(page.getByText("My flow.excalidraw")).toBeVisible();
     await expect(canvas(page).getByTestId("main-menu-trigger")).toBeHidden();
-    await expect(page.getByRole("button", { name: "Copy", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Copy content" })).toHaveCount(0);
 
     const doc = await getDoc(page, me.token, slug);
     expect(doc.language).toBe("diagram");

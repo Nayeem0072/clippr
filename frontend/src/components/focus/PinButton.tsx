@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { focusApi } from "../../api/focus";
 import { PIN_CHOICES, pinExpiry, pinLabel, type PinChoice } from "../../lib/focus";
-import { Button } from "../ui/Button";
+import { DockButton } from "../ui/IconDock";
 import { useToast } from "../ui/Toast";
 import { PinIcon } from "./PinIcon";
 
 type Props = {
   slug: string;
-  /** Icon-only, for list rows. */
+  /** For list rows; otherwise a `DockButton` for an `IconDock` (DocPage). */
   compact?: boolean;
   /** The pin as the caller already knows it (a list row): skips fetching it. */
   known?: { expires_at: number | null } | null;
@@ -84,18 +84,16 @@ export function PinButton({ slug, compact = false, known, title }: Props) {
           <PinIcon filled={pinned} size={13} />
         </button>
       ) : (
-        <Button
-          variant="ghost"
-          size="sm"
+        <DockButton
+          label={pinned ? pinLabel(expiresAt) : "Pin to Focus"}
+          active={pinned}
           loading={pin.isPending || unpin.isPending}
           onClick={() => setOpen((o) => !o)}
           aria-haspopup="menu"
           aria-expanded={open}
-          title="Keep this paste at the top of Focus"
         >
-          <PinIcon filled={pinned} />
-          {pinned ? pinLabel(expiresAt) : "Pin"}
-        </Button>
+          <PinIcon filled={pinned} size={15} />
+        </DockButton>
       )}
       {open && (
         <div className="pin-menu" role="menu" aria-label="Pin to Focus">

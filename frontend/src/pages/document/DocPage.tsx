@@ -9,6 +9,7 @@ import { DocViewer } from "../../components/document/DocViewer";
 import { SendPanel } from "../../components/document/SendPanel";
 import { Badge, PrivacyBadge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
+import { DockButton, DockSep, IconDock } from "../../components/ui/IconDock";
 import { FullscreenToggle } from "../../components/ui/FullscreenToggle";
 import { useFullscreen } from "../../hooks/useFullscreen";
 import { Modal } from "../../components/ui/Modal";
@@ -189,9 +190,9 @@ const [sendOpen, setSendOpen] = useState(false);
     }
   };
 
-  const downloadIcon = (
-    <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 1.5v6M3.5 5L6 7.5 8.5 5M2 9.5v.5a.5.5 0 00.5.5h7a.5.5 0 00.5-.5v-.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
-  );
+  const icon = (d: React.ReactNode) => <svg width="15" height="15" viewBox="0 0 12 12" fill="none" aria-hidden="true">{d}</svg>;
+  const downloadIcon = icon(<path d="M6 1.5v6M3.5 5L6 7.5 8.5 5M2 10h8" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round"/>);
+  const checkIcon = icon(<path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>);
 
   return (
     <div className="page-col space-y-5">
@@ -236,102 +237,74 @@ const [sendOpen, setSendOpen] = useState(false);
       </div>
 
       {/* Toolbar */}
-      <div className="flex items-center gap-2 flex-wrap">
-        <Button variant="ghost" size="sm" onClick={copyUrl}>
-          {copied ? (
-            <><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg> Copied</>
-          ) : (
-            <><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><rect x="1" y="3" width="7" height="8" rx="1.5" stroke="currentColor" strokeWidth="1.2"/><path d="M4 3V2.5A1.5 1.5 0 015.5 1h3A1.5 1.5 0 0110 2.5v6A1.5 1.5 0 018.5 10H8" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/></svg> Copy Link</>
+      <div className="doc-actions">
+        <IconDock label="Paste actions">
+          <DockButton label={copied ? "Copied" : "Copy link"} onClick={copyUrl}>
+            {copied ? checkIcon : icon(<path d="M5 7l2-2M4.5 5.5L3 7a1.8 1.8 0 002.5 2.5L7 8M7.5 6.5L9 5a1.8 1.8 0 00-2.5-2.5L5 4" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round"/>)}
+          </DockButton>
+          {!isDiagram && (
+            <DockButton label={copiedContent ? "Copied" : "Copy content"} onClick={copyContent}>
+              {copiedContent ? checkIcon : icon(<><rect x="1.5" y="3.5" width="6" height="7" rx="1.2" stroke="currentColor" strokeWidth="1.1"/><path d="M4 3.5V2.7A1.2 1.2 0 015.2 1.5h4.1a1.2 1.2 0 011.2 1.2v5a1.2 1.2 0 01-1.2 1.2h-1.8" stroke="currentColor" strokeWidth="1.1"/></>)}
+            </DockButton>
           )}
-        </Button>
 
-        {isDiagram ? (
-          <>
-            <Button variant="ghost" size="sm" onClick={() => exportDiagram("png")} loading={exporting === "png"}>
-              {downloadIcon} Export PNG
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => exportDiagram("svg")} loading={exporting === "svg"}>
-              {downloadIcon} Export SVG
-            </Button>
-          </>
-        ) : (
-        <Button variant="ghost" size="sm" onClick={copyContent}>
-          {copiedContent ? (
-            <><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg> Copied</>
-          ) : (
-            <><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 2h6a1 1 0 011 1v6a1 1 0 01-1 1H2a1 1 0 01-1-1V3a1 1 0 011-1z" stroke="currentColor" strokeWidth="1.2"/><path d="M4 2V1.5A.5.5 0 014.5 1h5a.5.5 0 01.5.5v7a.5.5 0 01-.5.5H9" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/></svg> Copy</>
+          {(isDiagram || isMarkdown || isSheet) && <DockSep />}
+          {isDiagram && (
+            <>
+              <DockButton label="Export PNG" text="PNG" onClick={() => exportDiagram("png")} loading={exporting === "png"}>{downloadIcon}</DockButton>
+              <DockButton label="Export SVG" text="SVG" onClick={() => exportDiagram("svg")} loading={exporting === "svg"}>{downloadIcon}</DockButton>
+            </>
           )}
-        </Button>
-        )}
+          {isMarkdown && canPrintPdf() && (
+            <DockButton label="Export PDF" text="PDF" onClick={() => exportMarkdown("pdf")} loading={exporting === "pdf"}>{downloadIcon}</DockButton>
+          )}
+          {isMarkdown && (
+            <DockButton label="Export Word" text="DOCX" onClick={() => exportMarkdown("docx")} loading={exporting === "docx"}>{downloadIcon}</DockButton>
+          )}
+          {isSheet && (
+            <DockButton label="Download CSV" text="CSV" onClick={downloadCsv}>{downloadIcon}</DockButton>
+          )}
 
-        {isMarkdown && canPrintPdf() && (
-          <Button variant="ghost" size="sm" onClick={() => exportMarkdown("pdf")} loading={exporting === "pdf"}>
-            {downloadIcon} Export PDF
-          </Button>
-        )}
-        {isMarkdown && (
-          <Button variant="ghost" size="sm" onClick={() => exportMarkdown("docx")} loading={exporting === "docx"}>
-            {downloadIcon} Export Word
-          </Button>
-        )}
+          <DockSep />
+          {user && doc.privacy !== "private" && (
+            <DockButton label="Send" onClick={() => setSendOpen(true)}>
+              {icon(<><path d="M10.5 1.5L1.5 5l3.5 1.5 1.5 3.5 4-8.5z" stroke="currentColor" strokeWidth="1.1" strokeLinejoin="round"/><path d="M5 6.5l2.5-2.5" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round"/></>)}
+            </DockButton>
+          )}
+          {user && (
+            <DockButton
+              label={isSaved ? "Saved" : "Save"}
+              active={isSaved}
+              aria-pressed={isSaved}
+              loading={saveDoc.isPending || unsaveDoc.isPending}
+              onClick={() => isSaved ? unsaveDoc.mutate() : saveDoc.mutate()}
+            >
+              <svg width="15" height="15" viewBox="0 0 12 12" fill={isSaved ? "currentColor" : "none"} aria-hidden="true"><path d="M2.5 1.5h7v9L6 8.2 2.5 10.5z" stroke="currentColor" strokeWidth="1.1" strokeLinejoin="round"/></svg>
+            </DockButton>
+          )}
+          {user && <PinButton slug={slug!} />}
+          <DockButton label="History" onClick={() => setHistoryOpen(true)}>
+            {icon(<path d="M1.5 6a4.5 4.5 0 101.3-3.2M1.5 1.5v2h2M6 3.5V6l1.6 1" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round"/>)}
+          </DockButton>
 
-        {isSheet && (
-          <Button variant="ghost" size="sm" onClick={downloadCsv}>
-            {downloadIcon} Download CSV
-          </Button>
-        )}
-
-        {user && doc.privacy !== "private" && (
-          <Button variant="ghost" size="sm" onClick={() => setSendOpen(true)}>
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-              <path d="M10.5 1.5L1.5 5l3.5 1.5 1.5 3.5 4-8.5z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round"/>
-              <path d="M5 6.5l2.5-2.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/>
-            </svg>
-            Send
-          </Button>
-        )}
-
-        {user && (
-          <Button
-            variant="ghost"
-            size="sm"
-            loading={saveDoc.isPending || unsaveDoc.isPending}
-            onClick={() => isSaved ? unsaveDoc.mutate() : saveDoc.mutate()}
-          >
-            {isSaved ? (
-              <><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M2 2h8a1 1 0 011 1v7.5L6.5 8.25 2 10.5V3a1 1 0 011-1z"/></svg> Saved</>
-            ) : (
-              <><svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 2h8a1 1 0 011 1v7.5L6.5 8.25 2 10.5V3a1 1 0 011-1z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round"/></svg> Save</>
-            )}
-          </Button>
-        )}
-
-        {user && <PinButton slug={slug!} />}
-
-        <Button variant="ghost" size="sm" onClick={() => setHistoryOpen(true)}>
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M1.5 6a4.5 4.5 0 101.3-3.2M1.5 1.5v2h2" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/><path d="M6 3.5V6l1.75 1.25" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
-          History
-        </Button>
+          {isOwner && (
+            <>
+              <DockSep />
+              <DockButton label={doc.collection ? "Move" : "Add to collection"} onClick={() => setMoveOpen(true)}>
+                <FolderIcon size={15} />
+              </DockButton>
+              <DockButton label="Delete" danger onClick={() => setDeleteOpen(true)}>
+                {icon(<path d="M1.5 3h9M4 3V2h4v1M3 3l.5 7.5h5L9 3" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round"/>)}
+              </DockButton>
+            </>
+          )}
+        </IconDock>
 
         {doc.can_edit && (
-          <Link to={`/docs/${slug}/edit`}>
-            <Button variant="ghost" size="sm">
-              <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M8 1.5l2.5 2.5-6.5 6.5H1.5V8L8 1.5z" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
-              Edit
-            </Button>
+          <Link to={`/docs/${slug}/edit`} className="btn-orange btn-sm doc-actions-edit">
+            <svg width="13" height="13" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M8 1.5l2.5 2.5-6.5 6.5H1.5V8L8 1.5z" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/></svg>
+            Edit
           </Link>
-        )}
-        {isOwner && (
-          <>
-            <Button variant="ghost" size="sm" onClick={() => setMoveOpen(true)}>
-              <FolderIcon size={12} />
-              {doc.collection ? "Move" : "Add to collection"}
-            </Button>
-            <Button variant="danger" size="sm" onClick={() => setDeleteOpen(true)}>
-              <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M1.5 3h9M4 3V2a.5.5 0 01.5-.5h3A.5.5 0 018 2v1m1.5 0L9 10a.5.5 0 01-.5.5h-5A.5.5 0 013 10L2.5 3" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round"/></svg>
-              Delete
-            </Button>
-          </>
         )}
       </div>
 
