@@ -282,7 +282,7 @@ const [sendOpen, setSendOpen] = useState(false);
               <svg width="15" height="15" viewBox="0 0 12 12" fill={isSaved ? "currentColor" : "none"} aria-hidden="true"><path d="M2.5 1.5h7v9L6 8.2 2.5 10.5z" stroke="currentColor" strokeWidth="1.1" strokeLinejoin="round"/></svg>
             </DockButton>
           )}
-          {user && <PinButton slug={slug!} dock />}
+          {user && <PinButton slug={slug!} />}
           <DockButton label="History" onClick={() => setHistoryOpen(true)}>
             {icon(<path d="M1.5 6a4.5 4.5 0 101.3-3.2M1.5 1.5v2h2M6 3.5V6l1.6 1" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round"/>)}
           </DockButton>
