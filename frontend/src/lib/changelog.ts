@@ -17,6 +17,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-11",
+    kind: "improved",
+    title: "A tidier action bar on pastes",
+    description:
+      "The row of buttons above a paste is now one compact bar of icons, grouped into copy, export, keep (send, save, pin, history) and manage (move, delete). Hover or focus an icon to see what it does. Edit has its own button on the right.",
+  },
+  {
     date: "2026-12-10",
     kind: "new",
     title: "Formatting bar for Markdown",

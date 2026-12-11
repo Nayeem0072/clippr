@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { focusApi } from "../../api/focus";
 import { PIN_CHOICES, pinExpiry, pinLabel, type PinChoice } from "../../lib/focus";
 import { Button } from "../ui/Button";
+import { DockButton } from "../ui/IconDock";
 import { useToast } from "../ui/Toast";
 import { PinIcon } from "./PinIcon";
 
@@ -10,13 +11,15 @@ type Props = {
   slug: string;
   /** Icon-only, for list rows. */
   compact?: boolean;
+  /** Icon-only, inside an `IconDock` (DocPage). */
+  dock?: boolean;
   /** The pin as the caller already knows it (a list row): skips fetching it. */
   known?: { expires_at: number | null } | null;
   title?: string;
 };
 
 /** Pin a paste to the top of Focus for today, a week, or until unpinned (DocPage, Activities rows). */
-export function PinButton({ slug, compact = false, known, title }: Props) {
+export function PinButton({ slug, compact = false, dock = false, known, title }: Props) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
@@ -70,7 +73,18 @@ export function PinButton({ slug, compact = false, known, title }: Props) {
 
   return (
     <div ref={wrapRef} className={`pin-menu-wrap${compact ? " compact" : ""}${open ? " open" : ""}`}>
-      {compact ? (
+      {dock ? (
+        <DockButton
+          label={pinned ? pinLabel(expiresAt) : "Pin to Focus"}
+          active={pinned}
+          loading={pin.isPending || unpin.isPending}
+          onClick={() => setOpen((o) => !o)}
+          aria-haspopup="menu"
+          aria-expanded={open}
+        >
+          <PinIcon filled={pinned} size={15} />
+        </DockButton>
+      ) : compact ? (
         <button
           type="button"
           className={`paste-row-pin${pinned ? " on" : ""}`}

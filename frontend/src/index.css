@@ -2356,6 +2356,41 @@
   .pin-menu-wrap:not(.compact) .pin-menu { right: auto; left: 0; }
 }
 
+/* ── Icon dock (components/ui/IconDock.tsx): the paste view's action bar ── */
+.doc-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.doc-actions-edit { margin-left: auto; text-decoration: none; }
+.icon-dock {
+  display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px; padding: 4px;
+  border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-surface);
+}
+.icon-dock-sep { width: 1px; height: 20px; margin: 0 4px; background: var(--color-border); }
+.icon-dock-btn {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  min-width: 36px; height: 36px; padding: 0; border: none; border-radius: 8px; background: none;
+  color: var(--color-ink-2); font: inherit; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; cursor: pointer;
+  transition: color 150ms ease, background 150ms ease;
+}
+.icon-dock-btn.has-text { padding: 0 9px; }
+.icon-dock-btn:hover:not(:disabled) { color: var(--color-ink); background: var(--color-hover-overlay); }
+.icon-dock-btn.on { color: var(--color-blue); background: var(--color-blue-dim); }
+.icon-dock-btn.danger { color: #F87171; }
+.icon-dock-btn.danger:hover:not(:disabled) { color: #F87171; background: rgba(239,68,68,0.1); }
+.icon-dock-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.icon-dock-btn:focus-visible { outline: 2px solid var(--color-blue); outline-offset: 1px; }
+.icon-dock-btn[data-tip]::after {
+  content: attr(data-tip); position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+  z-index: 60; padding: 5px 9px; border-radius: 7px; white-space: nowrap; pointer-events: none;
+  background: var(--color-ink); color: var(--color-bg); font-size: 12px; font-weight: 600; letter-spacing: 0;
+  opacity: 0; transition: opacity 120ms ease 250ms;
+}
+@media (hover: hover) { .icon-dock-btn:hover::after { opacity: 1; } }
+.icon-dock-btn:focus-visible::after { opacity: 1; }
+.pin-menu-wrap.open .icon-dock-btn::after { opacity: 0; }
+@media (max-width: 768px) {
+  .icon-dock-btn { min-width: 44px; height: 44px; }
+  .doc-actions-edit { margin-left: 0; width: 100%; height: 44px; }
+}
+
 /* ── Library (pages/library/LibraryPage.tsx): reuses the Activities tabs and .paste-row ── */
 .pastes-tab-count.accent { color: var(--color-blue); font-weight: 600; }
 .paste-row.library-row { grid-template-columns: 10px 32px minmax(0, 1fr) 66px 32px; }

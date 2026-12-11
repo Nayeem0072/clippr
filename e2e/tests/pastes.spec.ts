@@ -95,8 +95,9 @@ test.describe("Pastes", () => {
     await expect(page.locator("h1")).toBeVisible({ timeout: 8000 });
 
     // Edit and Delete buttons should not be present
-    await expect(page.locator("button").filter({ hasText: "Edit" })).not.toBeVisible();
-    await expect(page.locator("button").filter({ hasText: "Delete" })).not.toBeVisible();
+    await expect(page.getByRole("button", { name: "Copy link" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Edit" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Delete" })).toHaveCount(0);
   });
 
   test("delete paste navigates away and shows 404 on re-visit", async ({ auth, paste, page }) => {
@@ -114,8 +115,8 @@ test.describe("Pastes", () => {
     await expect(page.locator("h1")).toBeVisible({ timeout: 8000 });
 
     // Open delete modal and confirm
-    await page.locator("button").filter({ hasText: "Delete" }).click();
-    await page.locator("button").filter({ hasText: "Delete" }).last().click();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.getByRole("button", { name: "Delete", exact: true }).last().click();
 
     // Should navigate away
     await page.waitForURL(new RegExp(`/${user.handle}`), { timeout: 10000 });
@@ -124,6 +125,30 @@ test.describe("Pastes", () => {
     // Re-visiting the slug shows 404
     await page.goto(`/docs/${slug}`);
     await expect(page.locator("text=404")).toBeVisible({ timeout: 8000 });
+  });
+
+  test("owner's action dock: labelled icon buttons, Save toggles, Edit opens the editor", async ({ auth, paste, page }) => {
+    const id = uid();
+    const token = await auth.createAndLogin({
+      handle: `u${id}`,
+      email: `u${id}@test.pp`,
+      password: "testpassword1",
+      displayName: "Dock User",
+    });
+    const slug = await paste.createViaApi(token, { content: `Dock test ${id}` });
+
+    await page.goto(`/docs/${slug}`);
+    const dock = page.getByRole("toolbar", { name: "Paste actions" });
+    await expect(dock).toBeVisible({ timeout: 8000 });
+    for (const name of ["Copy link", "Copy content", "Send", "Save", "Pin to Focus", "History", "Add to collection", "Delete"]) {
+      await expect(dock.getByRole("button", { name, exact: true })).toBeVisible();
+    }
+
+    await dock.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(dock.getByRole("button", { name: "Saved", exact: true })).toHaveAttribute("aria-pressed", "true");
+
+    await page.getByRole("link", { name: "Edit" }).click();
+    await page.waitForURL(new RegExp(`/docs/${slug}/edit`), { timeout: 10000 });
   });
 
   test("private paste shows error for non-owner", async ({ auth, paste, page }) => {
