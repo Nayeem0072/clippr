@@ -42,8 +42,8 @@ export const usersApi = {
     return apiFetch<ProfilePage>(withPage(filter ? withFilterQuery(path, filter) : path, page, limit));
   },
 
-  pinToProfile: (slug: string) => pins(`/api/users/me/pins/${slug}`, { method: "PUT" }),
-  unpinFromProfile: (slug: string) => pins(`/api/users/me/pins/${slug}`, { method: "DELETE" }),
+  pinToProfile: (slug: string) => pins(`/api/users/me/pins/${encodeURIComponent(slug)}`, { method: "PUT" }),
+  unpinFromProfile: (slug: string) => pins(`/api/users/me/pins/${encodeURIComponent(slug)}`, { method: "DELETE" }),
   reorderProfilePins: (slugs: string[]) => pins("/api/users/me/pins", { method: "PUT", body: JSON.stringify({ slugs }) }),
 
   updateMe: (data: {

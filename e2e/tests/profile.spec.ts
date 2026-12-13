@@ -40,7 +40,8 @@ test.describe("Profile page", () => {
     await expect(pinTitles).toHaveText([`Runbook ${id}`]);
     await expect(page.getByRole("heading", { name: /Pinned/ })).toContainText("1 of 6");
 
-    const visitor = await auth.signupViaApi({ handle: `pv-${id}`.slice(0, 32), email: `pv-${id}@example.com`, password: "password123", displayName: "V" });
+    const visitorHandle = `pv-${id}`.slice(0, 32);
+    const visitor = await auth.signupViaApi({ handle: visitorHandle, email: `pv-${id}@example.com`, password: "password123", displayName: "V" });
     await auth.setToken(visitor);
     await page.goto(`/${ownerHandle}`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Maya");
@@ -58,6 +59,10 @@ test.describe("Profile page", () => {
     await page.getByRole("textbox", { name: /Search Maya's pastes/ }).fill("Runbook");
     await expect(list).toContainText(`Runbook ${id}`);
     await expect(list).not.toContainText(`Compose ${id}`);
+
+    await page.evaluate((to) => { history.pushState({}, "", to); dispatchEvent(new PopStateEvent("popstate")); }, `/${visitorHandle}?view=profile`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("V");
+    await expect(page.getByRole("textbox", { name: /Search V's pastes/ })).toHaveValue("");
   });
 
   test("a profile with a blank display name shows the handle", async ({ page, auth }) => {

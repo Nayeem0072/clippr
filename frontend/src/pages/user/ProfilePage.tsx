@@ -168,8 +168,7 @@ export default function ProfilePage() {
                   }
                 />
               </div>
-              <FilterPopover count={filters.count} onClear={filters.clear}>
-                <FilterField label="Kind" value={kind} options={[...KIND_OPTIONS]} onChange={(v) => filters.set("kind", v)} />
+              <FilterPopover count={filters.filter.privacy ? 1 : 0} onClear={() => filters.set("privacy", "")}>
                 <FilterField label="Visibility" value={filters.filter.privacy} options={VISIBILITY_OPTIONS} onChange={(v) => filters.set("privacy", v)} />
               </FilterPopover>
             </div>
