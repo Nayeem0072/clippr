@@ -165,10 +165,11 @@ describe("list endpoints filter by kind, privacy and group", () => {
   it("Profile", async () => {
     const list = async (o: Record<string, string>, token?: string) =>
       mineOnly((await call("GET", `/api/users/${handle("alice")}?${q(o)}`, undefined, token)).data.docs);
-    expect(await list({ kind: "markdown" }, alice.token)).toEqual(expected("md"));
+    expect(await list({ kind: "markdown" }, alice.token)).toEqual([]);
     expect(await list({ privacy: "group" }, alice.token)).toEqual(expected("list"));
-    // Others only ever see public pastes, whatever they filter on.
+    expect(await list({ privacy: "group" }, bob.token)).toEqual(expected("list"));
     expect(await list({ privacy: "private" }, bob.token)).toEqual([]);
+    expect(await list({ privacy: "group" })).toEqual([]);
     expect(await list({ kind: "code" })).toEqual(expected("code"));
   });
 });

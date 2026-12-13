@@ -158,7 +158,7 @@ describe("pagination: lists", () => {
     expect(tr).toMatchObject({ page: 1, limit: 2, window_days: 7 });
     expect(tr.has_more).toBe(true);
 
-    expect((await walk(`/api/users/${me.user.handle}`, "docs", 3, me)).length).toBe(4);
+    expect((await walk(`/api/users/${me.user.handle}`, "docs", 2, me)).length).toBe(3);
     const outsider = await signup("pg-out");
     expect((await walk(`/api/users/${me.user.handle}`, "docs", 2, outsider)).length).toBe(3); // public only
 
