@@ -143,6 +143,10 @@ describe("profile pins", () => {
     expect(patch.status).toBe(200);
     expect(slugsOf((await profile(maya)).pins)).not.toContain(slugs[0]);
     expect((await pin(maya, slugs[6])).status).toBe(200);
+
+    const priv = await call("GET", `/api/documents/${slugs[0]}`, undefined, maya.token);
+    await call("PATCH", `/api/documents/${slugs[0]}`, { privacy: "public", expected_updated_at: priv.data.document?.updated_at ?? priv.data.updated_at }, maya.token);
+    expect(slugsOf((await profile(maya)).pins)).toEqual(slugs.slice(0, 6));
   });
 
   it("hides a group paste pin from non-members", async () => {

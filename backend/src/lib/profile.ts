@@ -71,7 +71,7 @@ export async function profilePins(ownerId: number, viewerId: number | null): Pro
   return db
     .query<ProfileDoc, unknown[]>(
       `SELECT ${COLUMNS} ${FROM} JOIN profile_pins pp ON pp.doc_id = d.id AND pp.user_id = d.owner_id
-       WHERE ${ON_PROFILE} ORDER BY pp.position, pp.pinned_at`
+       WHERE ${ON_PROFILE} ORDER BY pp.position, pp.pinned_at LIMIT ${MAX_PROFILE_PINS}`
     )
     .all(ownerId, ...viewerArgs(viewerId));
 }

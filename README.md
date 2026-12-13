@@ -134,6 +134,17 @@ The server tells Claude to read the memory index at the start of a task, to save
 
 Revoke tokens and connected apps in Settings at any time.
 
+## API
+
+The backend serves JSON under `/api`. Signed-in calls send `Authorization: Bearer <token>`. Every list takes `?page=` and `?limit=` and returns `page`, `limit`, `total` and `has_more`. Endpoints are added to this table as they are added or changed.
+
+| Method | Path | Who may call it | What it does |
+|---|---|---|---|
+| `GET` | `/api/users/:handle` | Anyone | A profile: the user, their profile `pins`, `kind_counts` and a page of `docs`. Lists public pastes, plus group pastes of groups the caller is in (with `group_name`, `group_slug`); never private ones. Takes `?q=` (title and text), `?kind=` and `?privacy=` |
+| `PUT` | `/api/users/me/pins/:slug` | Signed in, the paste's owner | Pins a public or group paste to your profile, at the end. Up to 6 (409 past that; 400 for a private paste, 403 for someone else's). Returns `{ pins }` |
+| `DELETE` | `/api/users/me/pins/:slug` | Signed in | Unpins a paste from your profile. Returns `{ pins }` |
+| `PUT` | `/api/users/me/pins` | Signed in | Reorders your profile pins: body `{ slugs }`, the slugs in their new order first (each one of your pins, at most once). Returns `{ pins }` |
+
 ## Testing
 
 ```bash
