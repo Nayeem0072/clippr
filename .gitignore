@@ -13,3 +13,7 @@ frontend/dist/
 
 # Excalidraw fonts, copied from node_modules at dev/build time
 frontend/public/excalidraw/
+
+# Playwright output, written on every run
+playwright-report/
+test-results/
