@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { groupsApi } from "../../api/groups";
 import { KIND_OPTIONS, PRIVACY_FILTER_OPTIONS, type ListFilterField } from "../../lib/listFilters";
@@ -27,7 +27,35 @@ export function FilterPopover({
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const panelId = useId();
+  // The card hangs from the button's right edge; when the button sits near the left of the
+  // screen (e.g. first in a row on a phone) that would push it off-screen, so shift it back in.
+  const [shift, setShift] = useState(0);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setShift(0);
+      return;
+    }
+    const place = () => {
+      const panel = panelRef.current;
+      if (!panel) return;
+      const margin = 12;
+      const prev = Number(panel.dataset.shift || 0);
+      const r = panel.getBoundingClientRect();
+      const left = r.left - prev;
+      const right = r.right - prev;
+      let next = 0;
+      if (left < margin) next = margin - left;
+      else if (right > window.innerWidth - margin) next = window.innerWidth - margin - right;
+      panel.dataset.shift = String(next);
+      setShift(next);
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -66,7 +94,14 @@ export function FilterPopover({
         {count > 0 && <span className="filter-pop-count" aria-hidden="true">{count}</span>}
       </button>
       {open && (
-        <div id={panelId} role="dialog" aria-label={label} className="filter-pop">
+        <div
+          ref={panelRef}
+          id={panelId}
+          role="dialog"
+          aria-label={label}
+          className="filter-pop"
+          style={shift ? { right: -shift } : undefined}
+        >
           <div className="filter-pop-head">
             <span className="filter-pop-title">{label}</span>
             {count > 0 && (
