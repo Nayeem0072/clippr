@@ -18,6 +18,12 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-13",
+    kind: "improved",
+    title: "Your profile is in the sidebar",
+    description: "A new Profile link in the sidebar opens your public profile, where you pin and order the pastes others see first.",
+  },
+  {
+    date: "2026-12-13",
     kind: "new",
     title: "Profile pages you can search, and pins to show off",
     description:

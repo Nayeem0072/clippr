@@ -46,6 +46,25 @@ test.describe("Sidebar collapse", () => {
     await expect(sidebar.getByText("Search", { exact: true })).toBeVisible();
   });
 
+  test("Profile link opens your public profile and is the only active link", async ({ page, auth }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await login(auth);
+    await page.goto("/new");
+    const sidebar = page.locator(".app-sidebar");
+    const profile = sidebar.getByRole("link", { name: "Profile", exact: true });
+    const activities = sidebar.getByRole("link", { name: "Activities", exact: true });
+
+    await profile.click();
+    await expect(page).toHaveURL(/\/sb-[^/?]+\?view=profile$/);
+    await expect(profile).toHaveClass(/active/);
+    await expect(activities).not.toHaveClass(/active/);
+
+    await activities.click();
+    await expect(page).not.toHaveURL(/view=profile/);
+    await expect(activities).toHaveClass(/active/);
+    await expect(profile).not.toHaveClass(/active/);
+  });
+
   test("mobile still uses the bottom nav", async ({ page, auth }) => {
     await page.setViewportSize({ width: 375, height: 740 });
     await login(auth);

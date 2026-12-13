@@ -16,11 +16,13 @@ interface NavItem {
   badge?: number;
   /** Where the link goes, when it isn't `to` (e.g. with a query string); `to` still decides when it's active. */
   href?: string;
+  /** Overrides the path match, for links that share a path (Activities and Profile). */
+  active?: boolean;
 }
 
-function NavLink({ to, label, icon, exact, badge, href }: NavItem) {
+function NavLink({ to, label, icon, exact, badge, href, active: activeOverride }: NavItem) {
   const { pathname } = useLocation();
-  const active = exact ? pathname === to : pathname === to || pathname.startsWith(to + "/");
+  const active = activeOverride ?? (exact ? pathname === to : pathname === to || pathname.startsWith(to + "/"));
   const name = badge ? `${label}, ${badge} unread` : label;
   return (
     // title/aria-label keep icon-only links (collapsed menu) named and give them a tooltip.
@@ -39,6 +41,12 @@ function NavLink({ to, label, icon, exact, badge, href }: NavItem) {
 const ActivityIcon = () => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
     <path d="M1.5 8.5h3l2-5 3 9 2-4h3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/>
+  </svg>
+);
+const ProfileIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <circle cx="8" cy="5.5" r="2.75" stroke="currentColor" strokeWidth="1.4"/>
+    <path d="M2.5 14c.6-2.6 2.8-4.25 5.5-4.25s4.9 1.65 5.5 4.25" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/>
   </svg>
 );
 const OrgsIcon = () => (
@@ -132,6 +140,9 @@ export function Sidebar() {
   const toggleLabel = collapsed ? "Expand menu" : "Collapse menu";
   const { data: unreadData } = useQuery(libraryUnreadQuery);
   const libraryUnread = unreadData?.count ?? 0;
+  const { pathname, search } = useLocation();
+  const onOwnPage = pathname === `/${user?.handle}`;
+  const profileView = new URLSearchParams(search).get("view") === "profile";
 
   return (
     <aside className={`app-sidebar${collapsed ? " collapsed" : ""}`} data-collapsed={collapsed}>
@@ -163,7 +174,8 @@ export function Sidebar() {
       <nav aria-label="Menu" style={{ display: "flex", flexDirection: "column", gap: 2, marginBottom: 24 }}>
         <NavLink to="/new" label="New Paste" icon={<PlusIcon />} exact />
         <NavLink to="/search" label="Search" icon={<SearchIcon />} />
-        <NavLink to={`/${user?.handle}`} label="Activities" icon={<ActivityIcon />} />
+        <NavLink to={`/${user?.handle}`} label="Activities" icon={<ActivityIcon />} active={onOwnPage && !profileView} />
+        <NavLink to={`/${user?.handle}`} href={`/${user?.handle}?view=profile`} label="Profile" icon={<ProfileIcon />} active={onOwnPage && profileView} />
         <NavLink to="/library" href={libraryHref(libraryUnread)} label="Library" icon={<LibraryIcon />} badge={libraryUnread} />
         <NavLink to="/collections" label="Collections" icon={<FolderIcon />} />
         <NavLink to="/mux" label="Mux" icon={<MuxIcon />} />
