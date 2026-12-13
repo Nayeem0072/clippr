@@ -63,6 +63,7 @@ describe("runMigrations", () => {
       "016_group_memory.sql",
       "017_focus.sql",
       "018_share_read_state.sql",
+      "019_profile_pins.sql",
     ]);
     expect(await runMigrations(db, false)).toEqual([]);
   });

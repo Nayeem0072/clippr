@@ -3,8 +3,9 @@ import { db } from "../db/client.js";
 import { requireAuth } from "../middleware/auth.js";
 import { optionalAuth } from "../middleware/optionalAuth.js";
 import { hashPassword, verifyPassword } from "../lib/password.js";
-import { pageParams, pagedQuery } from "../lib/pagination.js";
-import { listFilterSql, parseListFilter } from "../lib/listFilters.js";
+import { pageParams } from "../lib/pagination.js";
+import { parseListFilter } from "../lib/listFilters.js";
+import { pinToProfile, profileDocs, profileKindCounts, profilePins, reorderProfilePins, unpinFromProfile } from "../lib/profile.js";
 import type { Variables, AuthUser } from "../types/index.js";
 
 const app = new Hono<{ Variables: Variables & { user: AuthUser | null } }>();
@@ -49,35 +50,57 @@ app.get("/resolve", requireAuth, async (c) => {
   return c.json({ user });
 });
 
-// GET /api/users/:handle
+// PUT /api/users/me/pins { slugs } — reorder profile pins: these first, in this order.
+app.put("/me/pins", requireAuth, async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const slugs = body?.slugs;
+  if (!Array.isArray(slugs) || slugs.length > 50 || slugs.some((s) => typeof s !== "string"))
+    return c.json({ error: "slugs must be a list of paste slugs" }, 400);
+  const r = await reorderProfilePins(c.var.user!.id, slugs);
+  if (!r.ok) return c.json({ error: r.error }, r.status);
+  return c.json({ pins: await profilePins(c.var.user!.id, c.var.user!.id) });
+});
+
+// PUT /api/users/me/pins/:slug — pin one of your public or group pastes to your profile.
+app.put("/me/pins/:slug", requireAuth, async (c) => {
+  const r = await pinToProfile(c.var.user!.id, c.req.param("slug"));
+  if (!r.ok) return c.json({ error: r.error }, r.status);
+  return c.json({ pins: await profilePins(c.var.user!.id, c.var.user!.id) });
+});
+
+// DELETE /api/users/me/pins/:slug — unpin it (idempotent).
+app.delete("/me/pins/:slug", requireAuth, async (c) => {
+  if (!(await unpinFromProfile(c.var.user!.id, c.req.param("slug")))) return c.json({ error: "Not found" }, 404);
+  return c.json({ pins: await profilePins(c.var.user!.id, c.var.user!.id) });
+});
+
+// GET /api/users/:handle?q=&kind=&privacy=&page=&limit= — a profile: the user, their profile pins,
+// counts by kind, and one page of their pastes the caller can see (public, plus group pastes of
+// the caller's groups; never private), most recently updated first.
 app.get("/:handle", optionalAuth, async (c) => {
   const { handle } = c.req.param();
   const user = await getByHandle.get(handle);
   if (!user) return c.json({ error: "User not found" }, 404);
 
   const me = c.var.user;
-  const isSelf = me?.id === user.id;
-
-  // Your own profile lists every paste; others see only public ones. Newest first, paginated,
-  // filtered by ?kind= (and, on your own, ?privacy= / ?group=).
+  const viewerId = me?.id ?? null;
   const p = pageParams((k) => c.req.query(k), { defaultLimit: 30, maxLimit: 100 });
   const filter = parseListFilter((k) => c.req.query(k));
   if ("error" in filter) return c.json({ error: filter.error }, 400);
-  const f = listFilterSql(filter);
-  const { items: docs, meta } = await pagedQuery<{ slug: string; title: string; language: string; privacy?: string; created_at: number }>(
-    isSelf
-      ? `SELECT d.slug, d.title, d.language, d.privacy, d.created_at FROM documents d WHERE d.owner_id = ?${f.sql} ORDER BY d.created_at DESC, d.id DESC`
-      : `SELECT d.slug, d.title, d.language, d.created_at FROM documents d WHERE d.owner_id = ? AND d.privacy = 'public'${f.sql} ORDER BY d.created_at DESC, d.id DESC`,
-    [user.id, ...f.args],
-    p
-  );
+  const q = (c.req.query("q") ?? "").trim().slice(0, 200);
+
+  const [{ items: docs, meta }, pins, kind_counts] = await Promise.all([
+    profileDocs(user.id, viewerId, { filter, q, page: p }),
+    profilePins(user.id, viewerId),
+    profileKindCounts(user.id, viewerId),
+  ]);
 
   // Don't expose email to others
-  const profile = isSelf
+  const profile = me?.id === user.id
     ? user
     : { id: user.id, handle: user.handle, display_name: user.display_name, bio: user.bio, avatar_url: user.avatar_url, created_at: user.created_at };
 
-  return c.json({ user: profile, docs, ...meta });
+  return c.json({ user: profile, pins, kind_counts, docs, ...meta });
 });
 
 // PATCH /api/users/me
