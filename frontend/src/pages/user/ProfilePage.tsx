@@ -6,7 +6,6 @@ import { LoadMore } from "../../components/ui/LoadMore";
 import { usersApi, type KindCounts, type ProfileDoc } from "../../api/users";
 import { useAuth } from "../../hooks/useAuth";
 import { Input } from "../../components/ui/Input";
-import { Button } from "../../components/ui/Button";
 import { PageLoader } from "../../components/ui/Spinner";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { PinIcon } from "../../components/focus/PinIcon";
@@ -82,15 +81,6 @@ export default function ProfilePage() {
 
   return (
     <div className="page-col" style={{ display: "flex", flexDirection: "column", gap: 24 }}>
-      {editing && (
-        <div className="profile-edit-note" role="status">
-          <span style={{ flex: "1 1 280px" }}>
-            This is your public profile. Pin up to {MAX_PINS} pastes to show them first. Private pastes never show here; group pastes show only to that group's members.
-          </span>
-          <Link to={`/${me!.handle}`}><Button size="sm">Done</Button></Link>
-        </div>
-      )}
-
       <div className="profile-layout">
         <aside className="profile-side">
           <div className="profile-id">
