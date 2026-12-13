@@ -36,7 +36,7 @@ test.describe("Diagram canvas doesn't add page scrolling", () => {
     await expectNoStrayScroll(page);
 
     await page.goto("/new");
-    await page.getByRole("button", { name: "Switch to diagram" }).click();
+    await page.getByRole("tab", { name: "Diagram" }).click();
     await expectNoStrayScroll(page, { vertical: false });
   });
 });

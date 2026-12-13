@@ -10,7 +10,7 @@ async function openDiagramEditor(page: Page, auth: any, prefix: string) {
     displayName: `${prefix} tester`,
   });
   await page.goto("/new");
-  await page.getByRole("button", { name: "Switch to diagram" }).click();
+  await page.getByRole("tab", { name: "Diagram" }).click();
   const c = page.getByTestId("diagram-canvas");
   await expect(c.locator(".excalidraw")).toBeVisible();
   return c;
@@ -41,7 +41,7 @@ test.describe("Diagram toolbar toggle (desktop)", () => {
 
     // Opened stays opened across reloads.
     await page.reload();
-    await page.getByRole("button", { name: "Switch to diagram" }).click();
+    await page.getByRole("tab", { name: "Diagram" }).click();
     await expect(c.locator(".App-toolbar")).toBeVisible();
     await c.getByRole("button", { name: "Hide toolbar" }).click();
     await expect(c.locator(".App-toolbar")).toBeHidden();

@@ -59,14 +59,14 @@ test.describe("Diagram pastes", () => {
     await page.locator("textarea.pp-input, .cm-content").first().click();
     await page.keyboard.type("my text draft");
 
-    await page.getByRole("button", { name: "Switch to diagram" }).click();
+    await page.getByRole("tab", { name: "Diagram" }).click();
     await expect(canvas(page).locator(".excalidraw")).toBeVisible();
     await expect(page.getByLabel("Language")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Save Paste" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: /^Save( paste)?$/i })).toBeDisabled();
     // Excalidraw's hamburger menu is hidden.
     await expect(canvas(page).getByTestId("main-menu-trigger")).toBeHidden();
 
-    await page.getByRole("button", { name: "Switch to text" }).click();
+    await page.getByRole("tab", { name: "Code" }).click();
     await expect(canvas(page)).toHaveCount(0);
     await expect(page.getByText("my text draft")).toBeVisible();
   });
@@ -77,10 +77,10 @@ test.describe("Diagram pastes", () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/new");
 
-    await page.getByRole("button", { name: "Switch to diagram" }).click();
+    await page.getByRole("tab", { name: "Diagram" }).click();
     await page.getByPlaceholder("Untitled diagram").fill("My flow");
     await drawBoxWithLabel(page, label);
-    await page.getByRole("button", { name: "Save Paste" }).click();
+    await page.getByRole("button", { name: /^Save( paste)?$/i }).click();
 
     await expect(page).toHaveURL(/\/docs\/[A-Za-z0-9_-]+$/);
     const slug = slugFromUrl(page);
@@ -122,9 +122,9 @@ test.describe("Diagram pastes", () => {
     // Edit: add another shape and save.
     await page.getByRole("link", { name: /Edit/ }).click();
     await expect(page).toHaveURL(/\/edit$/);
-    await expect(page.getByRole("button", { name: "Switch to diagram" })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "Diagram" })).toHaveCount(0);
     await drawBoxWithLabel(page, "second", 220);
-    await page.getByRole("button", { name: "Save Changes" }).click();
+    await page.getByRole("button", { name: /^Save( changes)?$/i }).click();
     await expect(page).toHaveURL(new RegExp(`/docs/${slug}$`));
     const edited = JSON.parse((await getDoc(page, me.token, slug)).content);
     expect(edited.elements.filter((e: any) => e.type === "rectangle" && !e.isDeleted)).toHaveLength(2);
@@ -185,7 +185,7 @@ test.describe("Diagram pastes", () => {
     await page.setViewportSize({ width: 375, height: 740 });
     await newUser(auth, "dgmmob");
     await page.goto("/new");
-    await page.getByRole("button", { name: "Switch to diagram" }).click();
+    await page.getByRole("tab", { name: "Diagram" }).click();
     await expect(canvas(page).locator(".excalidraw")).toBeVisible();
     const box = (await canvas(page).boundingBox())!;
     expect(box.width).toBeLessThanOrEqual(375);

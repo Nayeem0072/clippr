@@ -60,11 +60,11 @@ test.describe("Pastes", () => {
     await page.goto(`/docs/${slug}/edit`);
     await page.waitForURL(/\/edit/, { timeout: 10000 });
 
-    // Clear content and type new content
-    const contentArea = page.locator("textarea.pp-input");
-    await contentArea.fill("updated content");
+    await page.locator(".cm-content").click();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.insertText("updated content");
 
-    await page.locator("button").filter({ hasText: "Save Changes" }).click();
+    await page.getByRole("button", { name: /^Save( changes)?$/i }).click();
     await page.waitForURL(/\/docs\//, { timeout: 10000 });
 
     // Updated content should be displayed in the code viewer
@@ -179,7 +179,7 @@ test.describe("Pastes", () => {
     await expect(page.locator("text=404")).toBeVisible({ timeout: 8000 });
   });
 
-  test("owner sees Share button on private paste", async ({ auth, paste, page }) => {
+  test("private paste has no Send button in the owner's dock", async ({ auth, paste, page }) => {
     const id = uid();
     const user = {
       handle: `u${id}`,
@@ -194,7 +194,9 @@ test.describe("Pastes", () => {
     });
 
     await page.goto(`/docs/${slug}`);
-    await expect(page.locator("button").filter({ hasText: "Share" })).toBeVisible({ timeout: 8000 });
+    const dock = page.getByRole("toolbar", { name: "Paste actions" });
+    await expect(dock.getByRole("button", { name: "Delete", exact: true })).toBeVisible({ timeout: 8000 });
+    await expect(dock.getByRole("button", { name: "Send", exact: true })).toHaveCount(0);
   });
 
   test("empty content disables Save button on /new", async ({ auth, page }) => {

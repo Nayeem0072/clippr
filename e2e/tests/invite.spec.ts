@@ -12,8 +12,8 @@ test.describe("Invite Flow", () => {
     const token = await auth.createAndLogin(user);
     await org.createViaApi(token, { slug: `org-${id}`, name: `Org ${id}` });
 
-    await page.goto(`/orgs/org-${id}/invites`);
-    await page.locator("button").filter({ hasText: "Create Invite" }).click();
+    await page.goto(`/groups/org-${id}/invites`);
+    await page.locator("button").filter({ hasText: "Create Link" }).click();
 
     // Invite link should appear in a code element
     await expect(page.locator("code")).toBeVisible({ timeout: 8000 });
@@ -44,8 +44,8 @@ test.describe("Invite Flow", () => {
     await page.goto(`/join/${code}`);
 
     // Should auto-join and redirect to org page
-    await page.waitForURL(/\/orgs\/org-/, { timeout: 15000 });
-    expect(page.url()).toContain(`/orgs/org-${id}`);
+    await page.waitForURL(/\/groups\/org-/, { timeout: 15000 });
+    expect(page.url()).toContain(`/groups/org-${id}`);
   });
 
   test("join page when logged out shows org name and auth buttons", async ({ auth, org, page }) => {
