@@ -65,7 +65,7 @@ export default function ProfilePage() {
 
   const { user, pins, kind_counts } = list.first;
   const docs = list.items;
-  const name = user.display_name ?? user.handle;
+  const name = user.display_name || user.handle;
   const totalPastes = Object.values(kind_counts).reduce((a, b) => a + b, 0);
   const pinned = new Set(pins.map((p) => p.slug));
   const kind = filters.filter.kind;
@@ -127,7 +127,7 @@ export default function ProfilePage() {
           </nav>
         </aside>
 
-        <main className="profile-main">
+        <div className="profile-main">
           {pins.length > 0 && (
             <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               <h2 className="profile-h2">Pinned {editing && <span className="profile-h2-note">{pins.length} of {MAX_PINS}</span>}</h2>
@@ -226,7 +226,7 @@ export default function ProfilePage() {
             <LoadMore hasNextPage={list.hasNextPage} isFetchingNextPage={list.isFetchingNextPage} fetchNextPage={list.fetchNextPage} />
             {pinMutation.error && <p role="alert" className="profile-error">{(pinMutation.error as Error).message}</p>}
           </section>
-        </main>
+        </div>
       </div>
     </div>
   );

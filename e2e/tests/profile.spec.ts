@@ -29,6 +29,17 @@ test.describe("Profile page", () => {
     await expect(pins).toContainText(`Runbook ${id}`);
     await expect(page.getByRole("heading", { name: /Pinned/ })).toContainText("1 of 6");
 
+    await page.locator(".profile-row", { hasText: `Compose ${id}` }).getByRole("button", { name: "Pin" }).click();
+    const pinTitles = pins.locator(".profile-pin-title");
+    await expect(pinTitles).toHaveText([`Runbook ${id}`, `Compose ${id}`]);
+    await pins.getByRole("button", { name: `Move Compose ${id} earlier` }).click();
+    await expect(pinTitles).toHaveText([`Compose ${id}`, `Runbook ${id}`]);
+    await page.reload();
+    await expect(pinTitles).toHaveText([`Compose ${id}`, `Runbook ${id}`]);
+    await pins.locator(".profile-pin", { hasText: `Compose ${id}` }).getByRole("button", { name: "Unpin" }).click();
+    await expect(pinTitles).toHaveText([`Runbook ${id}`]);
+    await expect(page.getByRole("heading", { name: /Pinned/ })).toContainText("1 of 6");
+
     const visitor = await auth.signupViaApi({ handle: `pv-${id}`.slice(0, 32), email: `pv-${id}@example.com`, password: "password123", displayName: "V" });
     await auth.setToken(visitor);
     await page.goto(`/${ownerHandle}`);
@@ -47,6 +58,16 @@ test.describe("Profile page", () => {
     await page.getByRole("textbox", { name: /Search Maya's pastes/ }).fill("Runbook");
     await expect(list).toContainText(`Runbook ${id}`);
     await expect(list).not.toContainText(`Compose ${id}`);
+  });
+
+  test("a profile with a blank display name shows the handle", async ({ page, auth }) => {
+    const id = uid();
+    const handle = `pb-${id}`.slice(0, 32);
+    const token = await auth.createAndLogin({ handle, email: `pb-${id}@example.com`, password: "password123", displayName: "Blank" });
+    const r = await page.request.patch(`${API}/users/me`, { headers: { authorization: `Bearer ${token}` }, data: { display_name: "" } });
+    expect(r.ok()).toBe(true);
+    await page.goto(`/${handle}?view=profile`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(handle);
   });
 
   test.describe("phone", () => {
