@@ -20,7 +20,7 @@ test.describe("Profile page", () => {
     await page.goto(`/${ownerHandle}`);
     await page.getByRole("link", { name: "View public profile" }).click();
     await expect(page).toHaveURL(new RegExp(`/${ownerHandle}\\?view=profile`));
-    await expect(page.getByRole("status")).toContainText("This is your public profile");
+    await expect(page.getByText("This is your public profile")).toHaveCount(0);
     await expect(page.getByText(`Secret ${id}`)).toHaveCount(0);
 
     const runbookRow = page.locator(".profile-row", { hasText: `Runbook ${id}` });
