@@ -40,7 +40,7 @@ test.describe("Colour themes", () => {
     await expect(html).toHaveAttribute("data-mode", "dark");
     expect(await bodyBg(page)).toBe("rgb(15, 22, 38)"); // #0F1626
     // The accent follows: the primary button uses Midnight's blue.
-    const save = page.getByRole("button", { name: "Save Paste" });
+    const save = page.getByRole("button", { name: /^Save( paste)?$/i });
     // (The button animates its colour, so wait for it to settle.)
     await expect.poll(() => save.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(90, 176, 255)");
     // The menu stays open to try others; Escape closes it.

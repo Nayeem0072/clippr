@@ -32,13 +32,14 @@ export class PasteHelper {
   async createViaUI(opts: PasteOptions): Promise<string> {
     await this.page.goto("/new");
     if (opts.title) {
-      await this.page.locator('.pp-input[placeholder="Untitled paste"]').fill(opts.title);
+      await this.page.getByRole("textbox", { name: "Title" }).fill(opts.title);
     }
-    await this.page.locator("textarea.pp-input").fill(opts.content);
+    await this.page.locator(".cm-content").click();
+    await this.page.keyboard.insertText(opts.content);
     if (opts.privacy && opts.privacy !== "public") {
-      await this.page.locator("select").nth(1).selectOption(opts.privacy);
+      await this.page.getByLabel("Who can see it").selectOption(opts.privacy);
     }
-    await this.page.locator("button.btn-orange").filter({ hasText: "Save Paste" }).click();
+    await this.page.getByRole("button", { name: /^Save( paste)?$/i }).click();
     await this.page.waitForURL(/\/docs\//, { timeout: 10000 });
     const url = this.page.url();
     return url.split("/docs/")[1].replace(/\/$/, "");

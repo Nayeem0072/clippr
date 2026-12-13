@@ -11,7 +11,7 @@ export class OrgHelper {
   constructor(private page: Page) {}
 
   async createViaApi(token: string, opts: OrgOptions): Promise<void> {
-    const res = await this.page.request.post("http://localhost:5173/api/orgs", {
+    const res = await this.page.request.post("http://localhost:5173/api/groups", {
       headers: {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
@@ -25,12 +25,12 @@ export class OrgHelper {
       },
     });
     const body = await res.json();
-    if (!body.org) throw new Error(`Create org failed: ${JSON.stringify(body)}`);
+    if (!body.group) throw new Error(`Create group failed: ${JSON.stringify(body)}`);
   }
 
   async createInviteViaApi(token: string, orgSlug: string): Promise<string> {
     const res = await this.page.request.post(
-      `http://localhost:5173/api/orgs/${orgSlug}/invites`,
+      `http://localhost:5173/api/groups/${orgSlug}/invites`,
       {
         headers: {
           Authorization: `Bearer ${token}`,

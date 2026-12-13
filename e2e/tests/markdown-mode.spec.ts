@@ -38,8 +38,8 @@ for (const vp of [
       await login(auth, "md");
       await page.goto("/new");
 
-      await page.getByRole("button", { name: "Switch to Markdown" }).click();
-      await expect(page.getByRole("button", { name: "Switch to Markdown" })).toHaveAttribute("aria-pressed", "true");
+      await page.getByRole("tab", { name: "Markdown" }).click();
+      await expect(page.getByRole("tab", { name: "Markdown" })).toHaveAttribute("aria-selected", "true");
       await expect(page.getByRole("combobox", { name: "Language" })).toHaveCount(0);
       await expect(page.getByRole("tab", { name: "Write" })).toHaveAttribute("aria-selected", "true");
 
@@ -67,7 +67,7 @@ for (const vp of [
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(overflow).toBeLessThanOrEqual(0);
 
-      await page.getByRole("button", { name: "Save Paste" }).click();
+      await page.getByRole("button", { name: /^Save( paste)?$/i }).click();
       await page.waitForURL(/\/docs\//);
       const slug = page.url().split("/docs/")[1];
       await expect(page.locator(".md-body").getByRole("heading", { name: "Release notes" })).toBeVisible();
@@ -82,7 +82,7 @@ for (const vp of [
       await page.getByRole("tab", { name: "Preview" }).click();
       await expect(page.locator(".md-editor .md-body")).toContainText("Added line.");
       await shot(page, `${vp.name}-4-edit-preview`);
-      await page.getByRole("button", { name: "Save Changes" }).click();
+      await page.getByRole("button", { name: /^Save( changes)?$/i }).click();
       await page.waitForURL(new RegExp(`/docs/${slug}$`));
       await expect(page.locator(".md-body").locator("p").last()).toHaveText("Added line.");
       await shot(page, `${vp.name}-5-view-edited`);
@@ -94,7 +94,7 @@ test("light theme preview", async ({ page, auth }) => {
   await login(auth, "mdl");
   await page.evaluate(() => localStorage.setItem("clippr-theme", "light"));
   await page.goto("/new");
-  await page.getByRole("button", { name: "Switch to Markdown" }).click();
+  await page.getByRole("tab", { name: "Markdown" }).click();
   await typeMarkdown(page, MD);
   await page.getByRole("tab", { name: "Preview" }).click();
   const bg = await page.locator(".md-editor .md-body").evaluate((el) => getComputedStyle(el).backgroundColor);
@@ -106,7 +106,7 @@ test("old 'markdown' default language opens /new in Markdown mode", async ({ pag
   await login(auth, "mdd");
   await page.evaluate(() => localStorage.setItem("paste_default_language", "markdown"));
   await page.goto("/new");
-  await expect(page.getByRole("button", { name: "Switch to Markdown" })).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: "Switch to text" }).click();
+  await expect(page.getByRole("tab", { name: "Markdown" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("tab", { name: "Code" }).click();
   await expect(page.getByRole("combobox", { name: "Language" })).toHaveValue("plaintext");
 });

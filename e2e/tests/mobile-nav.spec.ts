@@ -22,10 +22,9 @@ test.describe("Mobile Nav", () => {
     await expect(page.locator(".mobile-nav")).toBeVisible({ timeout: 5000 });
     await expect(page.locator(".app-sidebar")).not.toBeVisible();
 
-    // New, Search, Pastes, Shared, More
     const items = page.locator(".mobile-nav .mobile-nav-item");
     await expect(items).toHaveCount(5);
-    await expect(items).toHaveText(["New", "Search", "Pastes", "Shared", "More"]);
+    await expect(items).toHaveText(["New", "Search", "Activities", "Library", "More"]);
   });
 
   test("logged out: mobile nav not visible", async ({ page }) => {
@@ -47,7 +46,7 @@ test.describe("Mobile Nav", () => {
     await more.click();
     const sheet = page.getByRole("dialog", { name: "More pages" });
     await expect(sheet).toBeVisible();
-    await expect(sheet.getByRole("link")).toHaveText(["Saved", "Mux", "Groups", "Settings"]);
+    await expect(sheet.getByRole("link")).toHaveText(["Collections", "Mux", "Groups", "Settings", "What's new"]);
 
     await sheet.getByRole("link", { name: "Groups" }).click();
     await page.waitForURL("**/groups");

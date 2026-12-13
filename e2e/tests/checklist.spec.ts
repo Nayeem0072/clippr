@@ -15,7 +15,7 @@ async function login(auth: any, prefix: string) {
 
 async function createChecklist(page: Page, title: string, items: string[]) {
   await page.goto("/new");
-  await page.getByRole("button", { name: "Switch to checklist" }).click();
+  await page.getByRole("tab", { name: "Checklist" }).click();
   const editor = page.getByTestId("checklist-editor");
   await editor.getByRole("textbox", { name: "Item 1" }).fill(items[0]);
   for (let i = 1; i < items.length; i++) {
@@ -23,7 +23,7 @@ async function createChecklist(page: Page, title: string, items: string[]) {
     await editor.getByRole("textbox", { name: `Item ${i + 1}` }).fill(items[i]);
   }
   await page.getByPlaceholder("Untitled checklist").fill(title);
-  await page.getByRole("button", { name: "Save Paste" }).click();
+  await page.getByRole("button", { name: /^Save( paste)?$/i }).click();
   await page.waitForURL(/\/docs\//);
   return page.url().split("/docs/")[1];
 }
@@ -60,7 +60,7 @@ test.describe("Checklist pastes", () => {
     await editor.getByRole("textbox", { name: "Item 2" }).click();
     await page.keyboard.press("Enter");
     await editor.getByRole("textbox", { name: "Item 3" }).fill("Bread");
-    await page.getByRole("button", { name: "Save Changes" }).click();
+    await page.getByRole("button", { name: /^Save( changes)?$/i }).click();
     await page.waitForURL(new RegExp(`/docs/${slug}$`));
     await expect(page.getByTestId("checklist-view").getByRole("checkbox")).toHaveCount(3);
     expect(await apiContent(page, slug, token)).toBe("- [x] Milk\n- [ ] Eggs\n- [ ] Bread");
@@ -71,14 +71,14 @@ test.describe("Checklist pastes", () => {
     await page.goto("/new");
     await expect(page.getByRole("option", { name: "checklist" })).toHaveCount(0);
     await page.locator(".cm-content").fill("some code");
-    await page.getByRole("button", { name: "Switch to checklist" }).click();
-    await expect(page.getByRole("button", { name: "Switch to checklist" })).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("tab", { name: "Checklist" }).click();
+    await expect(page.getByRole("tab", { name: "Checklist" })).toHaveAttribute("aria-selected", "true");
     await page.getByRole("textbox", { name: "Item 1" }).fill("first task");
-    await page.getByRole("button", { name: "Switch to diagram" }).click();
+    await page.getByRole("tab", { name: "Diagram" }).click();
     await expect(page.getByTestId("diagram-canvas")).toBeVisible();
-    await page.getByRole("button", { name: "Switch to text" }).click();
+    await page.getByRole("tab", { name: "Code" }).click();
     await expect(page.locator(".cm-content")).toContainText("some code");
-    await page.getByRole("button", { name: "Switch to checklist" }).click();
+    await page.getByRole("tab", { name: "Checklist" }).click();
     await expect(page.getByRole("textbox", { name: "Item 1" })).toHaveValue("first task");
   });
 

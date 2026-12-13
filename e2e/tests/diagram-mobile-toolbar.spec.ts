@@ -7,7 +7,7 @@ async function openDiagramEditor(page: Page, auth: any) {
     handle: `dmt-${id}`.slice(0, 32), email: `dmt-${id}@example.com`, password: "password123", displayName: "Toolbar",
   });
   await page.goto("/new");
-  await page.getByRole("button", { name: "Switch to diagram" }).click();
+  await page.getByRole("tab", { name: "Diagram" }).click();
   // The toolbar starts collapsed.
   await page.getByRole("button", { name: "Show toolbar" }).tap();
   await expect(page.locator(".App-toolbar--mobile")).toBeVisible();

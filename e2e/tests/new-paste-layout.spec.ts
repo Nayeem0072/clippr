@@ -8,11 +8,12 @@ async function login(auth: any, prefix: string): Promise<string> {
   });
 }
 
-/** Width of the content column the editor card can use (.app-main minus its padding). */
+/** Width of the content column the editor card can use: .app-main minus its padding, at most --page-max. */
 const columnWidth = (page: Page) =>
   page.locator(".app-main").evaluate((el) => {
     const s = getComputedStyle(el);
-    return el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+    const pageMax = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--page-max"));
+    return Math.min(el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight), pageMax);
   });
 
 async function expectSaveReachableAfterScroll(page: Page) {
@@ -22,7 +23,7 @@ async function expectSaveReachableAfterScroll(page: Page) {
   await page.locator(".app-content").evaluate((el) => el.scrollTo(0, el.scrollHeight));
   await expect(page.getByTestId("editor-header")).toHaveClass(/stuck/);
 
-  const save = page.getByRole("button", { name: "Save Paste" });
+  const save = page.getByRole("button", { name: /^Save( paste)?$/i });
   await expect(save).toBeInViewport();
   const box = (await save.boundingBox())!;
   expect(box.y).toBeLessThan(80);
@@ -41,7 +42,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "mobile
       const card = page.locator(".pp-card").first();
       expect(Math.abs((await card.boundingBox())!.width - col)).toBeLessThan(2);
 
-      await page.getByRole("button", { name: "Switch to diagram" }).click();
+      await page.getByRole("tab", { name: "Diagram" }).click();
       await expect(page.getByTestId("diagram-canvas").locator(".excalidraw")).toBeVisible();
       expect(Math.abs((await card.boundingBox())!.width - col)).toBeLessThan(2);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
@@ -59,7 +60,7 @@ for (const vp of [{ name: "desktop", width: 1440, height: 900 }, { name: "mobile
 
       await page.locator(".app-content").evaluate((el) => el.scrollTo(0, el.scrollHeight));
       await expect(page.getByTestId("editor-header")).toHaveClass(/stuck/);
-      const save = page.getByRole("button", { name: "Save Changes" });
+      const save = page.getByRole("button", { name: /^Save( changes)?$/i });
       await expect(save).toBeInViewport();
       await expect(page.getByRole("button", { name: "Cancel" })).toBeInViewport();
       expect((await save.boundingBox())!.y).toBeLessThan(80);

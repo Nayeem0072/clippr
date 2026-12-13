@@ -159,6 +159,7 @@ test.describe("Mux panel: minimum pane size", () => {
     await page.goto("/mux");
 
     const splitRight = page.locator(".mux-toolbar").getByRole("button", { name: "Split right" });
+    await expect(splitRight).toBeEnabled();
     let clicks = 0;
     while (await splitRight.isEnabled() && clicks < 20) {
       await splitRight.click();
