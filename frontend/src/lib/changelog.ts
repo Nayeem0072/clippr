@@ -17,6 +17,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-13",
+    kind: "new",
+    title: "Profile pages you can search, and pins to show off",
+    description:
+      "Anyone's profile now lists their pastes with a search box and a kind filter on the side. Pin up to 6 of your public or group pastes to the top of your profile and set their order: open View public profile on your Activities page. Teammates also see the group pastes you share with them, marked with the group's name; private pastes never show.",
+  },
+  {
     date: "2026-12-11",
     kind: "improved",
     title: "A tidier action bar on pastes",

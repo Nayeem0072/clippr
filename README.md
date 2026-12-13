@@ -20,6 +20,7 @@ One place for the bits your team keeps sharing. Paste code, configs, notes and d
 
 **Finding and organising**
 - **Activities** (your profile page): the pastes you're busy with right now, ranked by what you and your teammates did lately, with a 3-week activity strip on each. Pin a paste to keep it at the top today, for a week or until you unpin it. A Team activity tab shows where teammates edited or commented
+- **Profiles** (`/<handle>`): anyone's public pastes, plus group pastes of groups you share, with search and kind filters. Pin up to 6 of your own to the top (Activities → View public profile)
 - **Library** (`/library`): all your pastes plus the ones you saved, and a **Shared** tab with everything people sent or shared with you, unread first
 - **Collections**: folders for your own pastes, or shared ones inside a group
 - Search (`/search`): full-text search by title, code, diagram label, to-do or sheet cell, with results as you type and this week's most viewed public pastes underneath

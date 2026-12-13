@@ -12,11 +12,39 @@ export interface PublicProfile {
   created_at: number;
 }
 
+/** A paste as a profile shows it: only public or group pastes (group ones carry their group). */
+export interface ProfileDoc {
+  slug: string;
+  title: string;
+  language: string;
+  privacy: "public" | "group";
+  group_name: string | null;
+  group_slug: string | null;
+  excerpt: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export type KindCounts = Record<"code" | "markdown" | "diagram" | "checklist" | "sheet", number>;
+
+export type ProfilePage = {
+  user: User | PublicProfile;
+  pins: ProfileDoc[];
+  kind_counts: KindCounts;
+  docs: ProfileDoc[];
+} & PageMeta;
+
+const pins = (path: string, init?: RequestInit) => apiFetch<{ pins: ProfileDoc[] }>(path, init);
+
 export const usersApi = {
-  getProfile: (handle: string, page = 1, limit = 30, filter?: ListFilter) =>
-    apiFetch<{ user: User | PublicProfile; docs: any[] } & PageMeta>(
-      withPage(filter ? withFilterQuery(`/api/users/${handle}`, filter) : `/api/users/${handle}`, page, limit)
-    ),
+  getProfile: (handle: string, page = 1, limit = 30, filter?: ListFilter, q = "") => {
+    const path = `/api/users/${encodeURIComponent(handle)}${q ? `?q=${encodeURIComponent(q)}` : ""}`;
+    return apiFetch<ProfilePage>(withPage(filter ? withFilterQuery(path, filter) : path, page, limit));
+  },
+
+  pinToProfile: (slug: string) => pins(`/api/users/me/pins/${encodeURIComponent(slug)}`, { method: "PUT" }),
+  unpinFromProfile: (slug: string) => pins(`/api/users/me/pins/${encodeURIComponent(slug)}`, { method: "DELETE" }),
+  reorderProfilePins: (slugs: string[]) => pins("/api/users/me/pins", { method: "PUT", body: JSON.stringify({ slugs }) }),
 
   updateMe: (data: {
     display_name?: string;

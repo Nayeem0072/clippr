@@ -76,6 +76,8 @@ export function Activities({ handle }: { handle: string }) {
           <p style={{ fontSize: 13, color: "var(--color-ink-2)", margin: 0 }}>
             What you and your teams worked on lately ·{" "}
             <Link to="/library" style={{ color: "var(--color-blue)", textDecoration: "none" }}>All your pastes</Link>
+            {" · "}
+            <Link to={`/${handle}?view=profile`} style={{ color: "var(--color-blue)", textDecoration: "none" }}>View public profile</Link>
           </p>
         </div>
         <Link to="/new"><Button>New paste</Button></Link>

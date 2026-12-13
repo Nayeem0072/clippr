@@ -2520,3 +2520,90 @@ html.has-fullscreen .app-content { overflow: hidden; }
   .editor-page.is-full { padding: 0 12px 12px; }
   .fullscreen-toggle-label { display: none; }
 }
+
+/* Profile page (/:handle): sidebar + list; on phones the sidebar folds into a header and the kinds become chips */
+.profile-edit-note {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 10px 14px; border-radius: 12px; font-size: 13px; color: var(--color-ink);
+  background: var(--color-blue-dim); border: 1px solid var(--color-blue-glow);
+}
+.profile-layout { display: flex; gap: 40px; align-items: flex-start; }
+.profile-side { flex: 0 0 240px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.profile-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 28px; }
+.profile-id { display: flex; flex-direction: column; gap: 14px; }
+.profile-avatar {
+  width: 120px; height: 120px; border-radius: 32px; flex-shrink: 0;
+  background: var(--gradient-brand); color: var(--color-btn-primary-text);
+  display: flex; align-items: center; justify-content: center; font-size: 48px; font-weight: 700;
+}
+.profile-name { margin: 0; font-size: 22px; font-weight: 700; color: var(--color-ink); overflow-wrap: anywhere; }
+.profile-handle { margin: 4px 0 0; font-size: 13px; color: var(--color-ink-2); }
+.profile-mono { font-family: "JetBrains Mono", monospace; }
+.profile-joined-inline { display: none; }
+.profile-bio { margin: 0; font-size: 14px; line-height: 1.55; color: var(--color-ink-2); overflow-wrap: anywhere; }
+.profile-stats { display: flex; gap: 8px; }
+.profile-stat {
+  flex: 1; display: flex; flex-direction: column; padding: 8px 12px; border-radius: 10px;
+  background: var(--color-surface); border: 1px solid var(--color-border-subtle);
+}
+.profile-stat strong { font-size: 17px; color: var(--color-ink); }
+.profile-stat span { font-size: 12px; color: var(--color-ink-2); }
+.profile-joined { margin: 0; font-size: 12px; color: var(--color-ink-2); }
+.profile-edit-link { font-size: 13px; color: var(--color-blue); text-decoration: none; }
+.profile-edit-link:hover { text-decoration: underline; }
+.profile-kinds { display: flex; flex-direction: column; gap: 2px; padding-top: 14px; border-top: 1px solid var(--color-border-subtle); }
+.profile-section-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; color: var(--color-ink-2); margin-bottom: 4px; }
+.profile-kind {
+  display: flex; justify-content: space-between; width: 100%; padding: 9px 10px; border: 0; border-radius: 8px;
+  background: none; color: var(--color-ink-2); font: inherit; font-size: 13px; cursor: pointer; text-align: left;
+}
+.profile-kind:hover { background: var(--color-nav-hover-bg); color: var(--color-ink); }
+.profile-kind.on { background: var(--color-blue-dim); color: var(--color-blue); font-weight: 600; }
+.profile-kind:focus-visible { outline: 2px solid var(--color-blue); outline-offset: 1px; }
+.profile-kind-count { color: var(--color-ink-2); font-weight: 400; }
+.profile-h2 { margin: 0; font-size: 15px; font-weight: 600; color: var(--color-ink); }
+.profile-h2-note { font-size: 12px; font-weight: 400; color: var(--color-ink-2); margin-left: 6px; }
+.profile-pins { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.profile-pin {
+  display: flex; flex-direction: column; border-radius: 12px; min-width: 0;
+  background: var(--color-card); border: 1px solid var(--color-border);
+}
+.profile-pin:hover { border-color: var(--color-border-hover); }
+.profile-pin-link { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; text-decoration: none; min-width: 0; }
+.profile-pin-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--color-blue); }
+.profile-pin-title svg { flex-shrink: 0; }
+.profile-pin-excerpt, .profile-row-excerpt {
+  font-family: "JetBrains Mono", monospace; font-size: 12px; color: var(--color-ink-2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.profile-pin-tools { display: flex; gap: 6px; padding: 0 16px 12px; }
+.profile-tools { display: flex; gap: 8px; align-items: center; }
+.profile-kind-chips { display: none; gap: 6px; overflow-x: auto; }
+.profile-kind-chips .filter-chip { flex-shrink: 0; }
+.profile-result-line { margin: 0; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; font-size: 13px; color: var(--color-ink-2); }
+.profile-result-line strong { color: var(--color-ink); }
+.profile-list { display: flex; flex-direction: column; }
+.profile-row { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--color-border-subtle); }
+.profile-row-link { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 14px 0; text-decoration: none; }
+.profile-row-title { font-size: 15px; font-weight: 600; color: var(--color-blue); overflow-wrap: anywhere; }
+.profile-row-link:hover .profile-row-title { text-decoration: underline; }
+.profile-row-excerpt { background: var(--color-paste-bg); border-radius: 6px; padding: 7px 10px; color: var(--color-ink); }
+.profile-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--color-ink-2); }
+.profile-group-tag {
+  font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+  color: var(--color-team); border: 1px solid var(--color-team);
+}
+.profile-error { margin: 0; font-size: 13px; color: #F87171; }
+@media (max-width: 768px) {
+  .profile-layout { flex-direction: column; gap: 24px; }
+  .profile-side { flex: none; width: 100%; gap: 12px; }
+  .profile-id { flex-direction: row; align-items: center; }
+  .profile-avatar { width: 64px; height: 64px; border-radius: 18px; font-size: 26px; }
+  .profile-name { font-size: 20px; }
+  .profile-joined-inline { display: inline; }
+  .profile-joined, .profile-kinds { display: none; }
+  .profile-main { width: 100%; gap: 22px; }
+  .profile-pins { display: flex; overflow-x: auto; margin: 0 -16px; padding: 0 16px 4px; }
+  .profile-pin { flex: 0 0 190px; }
+  .profile-kind-chips { display: flex; margin: 0 -16px; padding: 0 16px; }
+}
