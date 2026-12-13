@@ -1,4 +1,4 @@
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { groupsApi } from "../../api/groups";
 import { useAuth } from "../../hooks/useAuth";
@@ -50,7 +50,7 @@ export default function GroupMembersPage() {
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         {members.map((m) => (
           <div key={m.id} className="pp-card" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <Link to={`/${m.handle}`} style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0, textDecoration: "none" }}>
               <div style={{
                 width: 36, height: 36, borderRadius: 10,
                 background: "var(--gradient-brand)",
@@ -67,7 +67,7 @@ export default function GroupMembersPage() {
                 </div>
                 <p style={{ fontSize: 12, color: "var(--color-ink-3)", margin: 0 }}>Joined {formatDate(m.joined_at)}</p>
               </div>
-            </div>
+            </Link>
 
             {isAdminOrAbove && m.id !== user?.id && m.role !== "owner" && (
               <div style={{ display: "flex", gap: 8 }}>
