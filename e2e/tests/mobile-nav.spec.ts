@@ -46,7 +46,7 @@ test.describe("Mobile Nav", () => {
     await more.click();
     const sheet = page.getByRole("dialog", { name: "More pages" });
     await expect(sheet).toBeVisible();
-    await expect(sheet.getByRole("link")).toHaveText(["Collections", "Mux", "Groups", "Settings", "What's new"]);
+    await expect(sheet.getByRole("link")).toHaveText(["Profile", "Collections", "Mux", "Groups", "Settings", "What's new"]);
 
     await sheet.getByRole("link", { name: "Groups" }).click();
     await page.waitForURL("**/groups");
@@ -63,6 +63,23 @@ test.describe("Mobile Nav", () => {
     await more.click();
     await page.mouse.click(200, 120);
     await expect(sheet).toBeHidden();
+  });
+
+  test("More opens your profile; More is active there, not Activities", async ({ auth, page }) => {
+    await login(auth);
+    await page.goto("/new");
+    await page.getByRole("link", { name: "Activities" }).click();
+    await expect(page.locator(".mobile-nav-item.active")).toHaveText("Activities");
+
+    await page.getByRole("button", { name: "More" }).click();
+    const sheet = page.getByRole("dialog", { name: "More pages" });
+    await sheet.getByRole("link", { name: "Profile" }).click();
+    await expect(page).toHaveURL(/\?view=profile$/);
+    await expect(sheet).toBeHidden();
+    await expect(page.locator(".mobile-nav-item.active")).toHaveText("More");
+
+    await page.getByRole("button", { name: "More" }).click();
+    await expect(sheet.locator(".mobile-more-item.active")).toHaveText("Profile");
   });
 
   test("active nav item matches current route", async ({ auth, page }) => {

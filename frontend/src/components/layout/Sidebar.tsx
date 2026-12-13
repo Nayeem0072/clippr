@@ -279,7 +279,7 @@ const MORE_ITEMS = [
 ];
 
 export function MobileNav() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const { user } = useAuth();
   const [moreOpen, setMoreOpen] = useState(false);
 
@@ -290,8 +290,15 @@ export function MobileNav() {
   const { data: countData } = useQuery(libraryUnreadQuery);
   const unreadCount = countData?.count ?? 0;
 
-  // Close the sheet on navigation and on Escape.
-  useEffect(() => setMoreOpen(false), [pathname]);
+  const onOwnPage = pathname === `/${user?.handle}`;
+  const profileView = onOwnPage && new URLSearchParams(search).get("view") === "profile";
+  const moreItems = [
+    { to: `/${user?.handle}?view=profile`, label: "Profile", icon: <ProfileIcon />, isActive: profileView },
+    ...MORE_ITEMS.map((i) => ({ ...i, isActive: active(i.to) })),
+  ];
+
+  // Close the sheet on navigation (Profile only changes the query) and on Escape.
+  useEffect(() => setMoreOpen(false), [pathname, search]);
   useEffect(() => {
     if (!moreOpen) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMoreOpen(false); };
@@ -299,7 +306,7 @@ export function MobileNav() {
     return () => window.removeEventListener("keydown", onKey);
   }, [moreOpen]);
 
-  const moreActive = MORE_ITEMS.some((i) => active(i.to));
+  const moreActive = moreItems.some((i) => i.isActive);
 
   return (
     <>
@@ -307,8 +314,8 @@ export function MobileNav() {
         <>
           <div className="mobile-more-backdrop" onClick={() => setMoreOpen(false)} aria-hidden="true" />
           <div className="mobile-more-sheet" role="dialog" aria-label="More pages" id="mobile-more-sheet">
-            {MORE_ITEMS.map((i) => (
-              <Link key={i.to} to={i.to} className={`mobile-more-item ${active(i.to) ? "active" : ""}`}>
+            {moreItems.map((i) => (
+              <Link key={i.to} to={i.to} className={`mobile-more-item ${i.isActive ? "active" : ""}`}>
                 {i.icon}
                 {i.label}
               </Link>
@@ -325,7 +332,7 @@ export function MobileNav() {
           <SearchIcon />
           Search
         </Link>
-        <Link to={`/${user?.handle}`} className={`mobile-nav-item ${active(`/${user?.handle ?? "__"}`) ? "active" : ""}`}>
+        <Link to={`/${user?.handle}`} className={`mobile-nav-item ${onOwnPage && !profileView ? "active" : ""}`}>
           <ActivityIcon />
           Activities
         </Link>
