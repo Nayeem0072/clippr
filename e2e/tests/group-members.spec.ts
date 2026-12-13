@@ -1,19 +1,29 @@
 import { test, expect, uid } from "../fixtures";
 
-test("a group member's name links to their profile", async ({ page, auth }) => {
+test("a group member's name opens their profile; admin buttons don't", async ({ page, auth, org }) => {
   const id = uid();
-  const handle = `gmem-${id}`;
-  const token = await auth.createAndLogin({
-    handle, email: `${handle}@example.com`, password: "password123", displayName: "Member",
+  const mate = `gmate-${id}`;
+  const mateToken = await auth.signupViaApi({
+    handle: mate, email: `${mate}@example.com`, password: "password123", displayName: "Mate",
+  });
+  const ownerToken = await auth.createAndLogin({
+    handle: `gown-${id}`, email: `gown-${id}@example.com`, password: "password123", displayName: "Owner",
   });
   const slug = `members-${id}`;
-  const res = await page.request.post("http://localhost:5173/api/groups", {
-    headers: { Authorization: `Bearer ${token}` },
-    data: { slug, name: "Members Group", visibility: "private" },
+  await org.createViaApi(ownerToken, { slug, name: "Members Group", visibility: "private" });
+  const code = await org.createInviteViaApi(ownerToken, slug);
+  const join = await page.request.post(`http://localhost:5173/api/groups/join/${code}`, {
+    headers: { Authorization: `Bearer ${mateToken}` },
   });
-  expect(res.status()).toBe(201);
+  expect(join.ok()).toBe(true);
 
   await page.goto(`/groups/${slug}/members`);
-  await page.getByRole("link", { name: new RegExp(`@${handle}`) }).click();
-  await expect(page).toHaveURL(new RegExp(`/${handle}$`));
+  const row = page.locator(".pp-card", { hasText: `@${mate}` });
+  await row.getByRole("button", { name: "Make Admin" }).click();
+  await expect(row.getByRole("button", { name: "Demote" })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/groups/${slug}/members$`));
+
+  await row.getByRole("link", { name: new RegExp(`@${mate}`) }).click();
+  await expect(page).toHaveURL(new RegExp(`/${mate}$`));
+  await expect(page.getByText(`@${mate}`).first()).toBeVisible();
 });
