@@ -19,6 +19,12 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-13",
     kind: "improved",
+    title: "Open a member's profile from the group",
+    description: "On a group's Members page, click a member's name to open their profile.",
+  },
+  {
+    date: "2026-12-13",
+    kind: "improved",
     title: "Your profile is in the sidebar",
     description: "A new Profile link in the sidebar (under More on phones) opens your public profile, where you pin and order the pastes others see first.",
   },
