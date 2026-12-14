@@ -2198,6 +2198,71 @@
 .heat-tip-who.team { background: var(--color-team); }
 .heat-tip-empty, .heat-tip-more, .heat-tip-note { color: var(--color-ink-2); font-size: 12px; }
 .heat-tip-note { padding-top: 6px; border-top: 1px solid var(--color-border-subtle); line-height: 1.45; }
+/* Activities board (components/focus/FocusBoard.tsx): a treemap of the focus list, one card colour for every tile. */
+.layout-switch { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.layout-switch-label {
+  border: none; background: none; padding: 8px 2px; font: inherit; font-size: 13px; font-weight: 500;
+  color: var(--color-ink-2); cursor: pointer;
+}
+.layout-switch-label.on { color: var(--color-ink); font-weight: 600; }
+.layout-switch-label:focus-visible, .layout-switch-track:focus-visible { outline: 2px solid var(--color-blue); outline-offset: 2px; border-radius: 6px; }
+.layout-switch-track {
+  position: relative; width: 40px; height: 22px; padding: 0; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--color-border-hover); background: var(--color-surface); transition: background 0.2s, border-color 0.2s;
+}
+.layout-switch-track.on { border-color: var(--color-blue); background: var(--color-blue-glow); }
+.layout-switch-knob {
+  position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--color-ink-2); transition: left 0.2s ease, background 0.2s;
+}
+.layout-switch-track.on .layout-switch-knob { left: 20px; background: var(--color-blue); }
+.focus-board { position: relative; list-style: none; margin: 0; padding: 0; }
+.focus-tile-wrap { position: absolute; }
+.focus-tile {
+  box-sizing: border-box; width: 100%; height: 100%; padding: 12px; overflow: hidden;
+  display: flex; flex-direction: column; gap: 8px; text-decoration: none; color: var(--color-ink);
+  background: var(--color-card); border: 1px solid var(--color-border); border-radius: 12px;
+}
+.focus-tile:hover { border-color: var(--color-border-hover); background: var(--color-card-hover); }
+.focus-tile:focus-visible { outline: 2px solid var(--color-blue); outline-offset: 1px; }
+.focus-tile.medium { padding: 16px; }
+.focus-tile.large { padding: 20px; gap: 12px; }
+.focus-tile-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.focus-tile-kind {
+  font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-ink-2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.focus-tile-pin { display: inline-flex; color: var(--color-ink); flex-shrink: 0; }
+.focus-tile-title {
+  font-size: 13.5px; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; flex-shrink: 0;
+}
+.focus-tile.line .focus-tile-title { font-size: 15px; -webkit-line-clamp: 2; }
+.focus-tile.medium .focus-tile-title { font-size: 17px; -webkit-line-clamp: 2; }
+.focus-tile.large .focus-tile-title { font-size: 24px; font-weight: 700; -webkit-line-clamp: 2; }
+.focus-tile-preview {
+  display: flex; flex-direction: column; gap: 5px; min-height: 0; overflow: hidden; padding: 6px 8px; border-radius: 8px;
+  background: var(--color-md-code-bg); font-family: "JetBrains Mono", monospace; font-size: 11px; color: var(--color-ink-2);
+}
+.focus-tile-preview > span { white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.focus-tile.medium .focus-tile-preview { padding: 9px 10px; font-size: 11.5px; }
+.focus-tile.large .focus-tile-preview { flex: 1; padding: 12px 14px; font-size: 12.5px; gap: 6px; }
+.focus-tile-meta {
+  display: flex; align-items: center; gap: 8px; margin-top: auto; min-width: 0;
+  font-size: 12px; color: var(--color-ink-2);
+}
+.focus-tile-meta > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.focus-tile-team { width: 7px; height: 7px; border-radius: 50%; background: var(--color-team); flex-shrink: 0; }
+.focus-tile-meter { display: flex; align-items: flex-end; gap: 3px; height: 18px; flex-shrink: 0; }
+.focus-meter-bar { display: inline-block; width: 6px; height: 12px; border-radius: 2px; background: var(--color-blue); }
+.focus-meter-bar.team { background: var(--color-team); }
+.focus-meter-bar.empty { background: var(--color-border); }
+.focus-board-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; margin: 0; font-size: 12px; color: var(--color-ink-2); }
+.focus-board-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 768px) {
+  .focus-tile.large .focus-tile-title { font-size: 19px; }
+  .layout-switch-label { padding: 12px 4px; }
+}
 .paste-row-when { font-size: 12px; color: var(--color-ink-2); text-align: right; white-space: nowrap; }
 .pin-menu-wrap.compact { position: relative; z-index: 1; justify-self: end; }
 .pin-menu-wrap.compact.open { z-index: 30; }
