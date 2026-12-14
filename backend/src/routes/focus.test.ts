@@ -351,3 +351,46 @@ describe("focus list: activity behind each paste", () => {
     expect(item.activity.events.some((e: Json) => e.by === "claude" && e.kind === "reply")).toBe(true);
   });
 });
+
+describe("focus list: preview", () => {
+  it("gives the first non-blank lines of a code paste, at most 5, each cut to 120 characters", async () => {
+    const alice = await signup("pa");
+    const long = "y".repeat(200);
+    await paste(alice, { language: "typescript", content: `line 1\n\n   \n${long}\nline 3\nline 4\nline 5\nline 6` });
+    const [item] = await focus(alice);
+    expect(item.preview).toEqual(["line 1", "y".repeat(120), "line 3", "line 4", "line 5"]);
+  });
+
+  it("shows checklist item text and typed sheet values, never their raw content", async () => {
+    const alice = await signup("pb");
+    const list = await paste(alice, { language: "checklist", content: "- [x] Ship it\n- [ ] Tell the team" });
+    const sheet = await paste(alice, {
+      language: "sheet",
+      content: JSON.stringify({ type: "clippr-sheet", version: 1, header: true, rows: [["Name", "Cost"], ["Hosting", "=1+1"]] }),
+    });
+    const items = await focus(alice);
+    expect(items.find((i) => i.slug === list)!.preview).toEqual(["Ship it", "Tell the team"]);
+    const rows = items.find((i) => i.slug === sheet)!.preview;
+    expect(rows).toEqual(["Name\tCost", "Hosting"]);
+  });
+
+  it("is empty for a blank paste", async () => {
+    const alice = await signup("pc");
+    await paste(alice, { language: "markdown", blank: true });
+    expect((await focus(alice))[0].preview).toEqual([]);
+  });
+
+  it("never shows a paste, or its preview, once the user can't view it", async () => {
+    const alice = await signup("pd");
+    const bob = await signup("pe");
+    const g = await groupWith(bob, alice);
+    const slug = await paste(bob, { privacy: "group", group_id: g.id, content: "team secret" });
+    await open(alice, slug);
+    expect((await focus(alice)).find((i) => i.slug === slug)!.preview).toEqual(["team secret"]);
+
+    await call("PATCH", `/api/documents/${slug}`, { privacy: "private", group_id: null }, bob.token);
+    const after = await focus(alice);
+    expect(after.some((i) => i.slug === slug)).toBe(false);
+    expect(JSON.stringify(after)).not.toContain("team secret");
+  });
+});
