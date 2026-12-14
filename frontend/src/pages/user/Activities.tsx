@@ -159,7 +159,7 @@ export function Activities({ handle }: { handle: string }) {
         </div>
       )}
       {!focusQ.isLoading && rows.length > 0 && (board ? <FocusBoardLegend /> : <ActivityStripLegend />)}
-      {!focusQ.isLoading && !board && (
+      {!focusQ.isLoading && (
         <LoadMore hasNextPage={focusQ.hasNextPage} isFetchingNextPage={focusQ.isFetchingNextPage} fetchNextPage={focusQ.fetchNextPage} />
       )}
     </div>

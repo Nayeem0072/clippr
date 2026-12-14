@@ -40,4 +40,32 @@ test.describe("Activities board", () => {
     await expect(page).not.toHaveURL(/layout=board/);
     await expect(page.locator(".paste-row", { hasText: `Ideas ${id}` })).toBeVisible();
   });
+
+  test("loads more pages on the board when the filter only matches a paste further down", async ({ page, auth }) => {
+    const id = uid();
+    const handle = `abm-${id}`.slice(0, 32);
+    const token = await auth.createAndLogin({ handle, email: `abm-${id}@example.com`, password: "password123", displayName: "Board" });
+    const headers = { authorization: `Bearer ${token}` };
+    const make = async (title: string) => {
+      const r = await page.request.post(`${API}/documents`, {
+        headers,
+        data: { title, content: "x", language: "markdown", privacy: "private" },
+      });
+      expect(r.status()).toBe(201);
+      return ((await r.json()) as { slug: string }).slug;
+    };
+    await make(`Least busy ${id}`);
+    for (let i = 0; i < 30; i++) {
+      const slug = await make(`Filler ${i} ${id}`);
+      expect((await page.request.get(`${API}/documents/${slug}`, { headers })).status()).toBe(200);
+    }
+
+    await page.goto(`/${handle}?layout=board`);
+    await expect(page.locator(".focus-tile").first()).toBeVisible();
+    await page.getByLabel("Filter pastes").fill(`Least busy ${id}`);
+    await expect(page.getByText("Nothing busy right now")).toBeVisible();
+
+    await page.getByRole("button", { name: "Load more" }).click();
+    await expect(page.locator(".focus-tile", { hasText: `Least busy ${id}` })).toBeVisible();
+  });
 });
