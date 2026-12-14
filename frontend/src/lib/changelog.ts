@@ -21,7 +21,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     kind: "new",
     title: "See your Activities as a board",
     description:
-      "Flip the List / Board switch on your Activities page to see the pastes you're busy with as tiles. The more a paste matters right now, the bigger its tile, and bigger tiles show more of the paste and the last 3 weeks of activity.",
+      "Flip the List / Board switch on your Activities page to see the pastes you're busy with as tiles. The more a paste matters right now, the bigger its tile, and bigger tiles show more of the paste and the last 3 weeks of activity. The page remembers your choice.",
   },
   {
     date: "2026-12-13",
