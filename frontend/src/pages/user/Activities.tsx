@@ -30,6 +30,13 @@ const HINTS: Record<PastesView, string> = {
   team: "Pastes where a teammate edited or commented lately.",
 };
 const LAYOUT_KEY = "clippr-activities-layout";
+const savedBoard = () => {
+  try {
+    return localStorage.getItem(LAYOUT_KEY) === "board";
+  } catch {
+    return false;
+  }
+};
 const BOARD_HINT = "The same pastes, sized by how much they matter right now. Pinned pastes never get small.";
 
 /** Your own Activities page (your profile URL): Focus (default) and Team activity. All your pastes live in the Library. */
@@ -44,9 +51,11 @@ export function Activities({ handle }: { handle: string }) {
       return next;
     }, { replace: true });
   const layout = params.get("layout");
-  const board = layout ? layout === "board" : localStorage.getItem(LAYOUT_KEY) === "board";
+  const board = layout ? layout === "board" : savedBoard();
   const setBoard = (on: boolean) => {
-    localStorage.setItem(LAYOUT_KEY, on ? "board" : "list");
+    try {
+      localStorage.setItem(LAYOUT_KEY, on ? "board" : "list");
+    } catch {}
     setParams((p) => {
       const next = new URLSearchParams(p);
       if (on) next.set("layout", "board");
