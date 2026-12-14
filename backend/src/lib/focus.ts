@@ -173,7 +173,22 @@ export type FocusItem = {
    * and all of them counted per day (the activity strip).
    */
   activity: { events: ActivityEvent[]; total: number; days: DayCounts };
+  /** The first lines of the paste's searchable text (code, Markdown, checklist items, sheet values, diagram labels). */
+  preview: string[];
 };
+
+/** How many lines `preview` has at most, and how long each is. */
+export const PREVIEW_LINES = 5;
+export const PREVIEW_LINE_MAX = 120;
+
+/** The first non-blank lines of a paste's search text, each cut to PREVIEW_LINE_MAX characters. */
+export function previewLines(text: string | null): string[] {
+  return (text ?? "")
+    .split("\n")
+    .filter((l) => l.trim())
+    .slice(0, PREVIEW_LINES)
+    .map((l) => l.trimEnd().slice(0, PREVIEW_LINE_MAX));
+}
 
 type DocRow = {
   id: number;
@@ -185,6 +200,7 @@ type DocRow = {
   updated_at: number;
   owner_handle: string;
   owner_display: string | null;
+  preview_text: string | null;
 };
 
 const placeholders = (n: number) => Array.from({ length: n }, () => "?").join(", ");
@@ -266,7 +282,8 @@ export async function getFocusPage(
   const docs = await db
     .query<DocRow, (number | string)[]>(
       `SELECT d.id, d.slug, d.title, d.language, d.privacy, d.group_id, d.updated_at,
-              u.handle AS owner_handle, u.display_name AS owner_display
+              u.handle AS owner_handle, u.display_name AS owner_display,
+              substr(d.search_text, 1, 2000) AS preview_text
          FROM documents d JOIN users u ON u.id = d.owner_id
         WHERE d.id IN (${placeholders(candidates.length)}) AND ${viewableSql("d")}${f.sql}`
     )
@@ -362,6 +379,7 @@ export async function getFocusPage(
         total: activityByDoc.get(id)?.length ?? 0,
         days: dayCounts(activityByDoc.get(id) ?? [], now),
       },
+      preview: previewLines(d.preview_text),
     };
   });
   return { items, total: viewable.length };
