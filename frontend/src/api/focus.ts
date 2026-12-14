@@ -34,6 +34,8 @@ export interface FocusItem {
    * `you` = your own events, `team` = everyone else's.
    */
   activity: { events: ActivityEvent[]; total: number; days: { you: number[]; team: number[] } };
+  /** The first lines of the paste's text (at most 5): code, Markdown, checklist items, sheet values or diagram labels. */
+  preview: string[];
 }
 
 export interface PinState {

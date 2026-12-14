@@ -5,6 +5,8 @@ import { usePagedList } from "../../hooks/usePagedList";
 import { LoadMore } from "../../components/ui/LoadMore";
 import { PinButton } from "../../components/focus/PinButton";
 import { ActivityStrip, ActivityStripLegend } from "../../components/focus/ActivityStrip";
+import { FocusBoard, FocusBoardLegend } from "../../components/focus/FocusBoard";
+import { boardItems } from "../../lib/focusBoard";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
 import { EmptyState } from "../../components/ui/EmptyState";
@@ -27,6 +29,7 @@ const HINTS: Record<PastesView, string> = {
   focus: "Ranked by what you and your teammates did lately. Pinned pastes come first. The bars show your last 3 weeks on each paste.",
   team: "Pastes where a teammate edited or commented lately.",
 };
+const BOARD_HINT = "The same pastes, sized by how much they matter right now. Pinned pastes never get small.";
 
 /** Your own Activities page (your profile URL): Focus (default) and Team activity. All your pastes live in the Library. */
 export function Activities({ handle }: { handle: string }) {
@@ -37,6 +40,14 @@ export function Activities({ handle }: { handle: string }) {
       const next = new URLSearchParams(p);
       if (v === "focus") next.delete("view");
       else next.set("view", v);
+      return next;
+    }, { replace: true });
+  const board = params.get("layout") === "board";
+  const setBoard = (on: boolean) =>
+    setParams((p) => {
+      const next = new URLSearchParams(p);
+      if (on) next.set("layout", "board");
+      else next.delete("layout");
       return next;
     }, { replace: true });
 
@@ -100,6 +111,7 @@ export function Activities({ handle }: { handle: string }) {
           ))}
         </div>
         <div className="list-tools">
+          <LayoutSwitch board={board} onChange={setBoard} />
           <div className="list-tools-search">
             <Input
               aria-label="Filter pastes"
@@ -118,12 +130,20 @@ export function Activities({ handle }: { handle: string }) {
         </div>
       </div>
 
-      <p style={{ margin: 0, fontSize: 12, color: "var(--color-ink-2)" }}>{HINTS[view]}</p>
+      <p style={{ margin: 0, fontSize: 12, color: "var(--color-ink-2)" }}>{board ? BOARD_HINT : HINTS[view]}</p>
 
       {focusQ.isLoading ? (
         <PageLoader />
       ) : rows.length === 0 && !focusQ.hasNextPage ? (
         <Empty view={view} filtered={!!filter.trim() || filters.count > 0} />
+      ) : board ? (
+        boardItems(rows).length > 0 ? (
+          <div role="tabpanel">
+            <FocusBoard items={rows} />
+          </div>
+        ) : (
+          <EmptyState title="Nothing busy right now" description="Quiet pastes stay in the list. Switch to List to see them." />
+        )
       ) : (
         <div role="tabpanel" className="paste-rows">
           {rows.map((r, i) => (
@@ -138,7 +158,7 @@ export function Activities({ handle }: { handle: string }) {
           ))}
         </div>
       )}
-      {!focusQ.isLoading && rows.length > 0 && <ActivityStripLegend />}
+      {!focusQ.isLoading && rows.length > 0 && (board ? <FocusBoardLegend /> : <ActivityStripLegend />)}
       {!focusQ.isLoading && (
         <LoadMore hasNextPage={focusQ.hasNextPage} isFetchingNextPage={focusQ.isFetchingNextPage} fetchNextPage={focusQ.fetchNextPage} />
       )}
@@ -171,6 +191,26 @@ function PasteRow({ item: f, me, fading }: { item: FocusItem; me: string; fading
       <ActivityStrip item={f} />
       <span className="paste-row-when" title={new Date(f.updated_at * 1000).toLocaleString()}>{shortWhen(f.updated_at)}</span>
       <PinButton slug={f.slug} compact known={f.pin ?? null} title={f.title} />
+    </div>
+  );
+}
+
+/** The List / Board switch: two labels around a switch; the board view is kept in ?layout=board. */
+function LayoutSwitch({ board, onChange }: { board: boolean; onChange: (board: boolean) => void }) {
+  return (
+    <div className="layout-switch">
+      <button type="button" className={`layout-switch-label${board ? "" : " on"}`} onClick={() => onChange(false)}>List</button>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={board}
+        aria-label="Board view"
+        className={`layout-switch-track${board ? " on" : ""}`}
+        onClick={() => onChange(!board)}
+      >
+        <span className="layout-switch-knob" />
+      </button>
+      <button type="button" className={`layout-switch-label${board ? " on" : ""}`} onClick={() => onChange(true)}>Board</button>
     </div>
   );
 }

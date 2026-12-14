@@ -17,6 +17,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-14",
+    kind: "new",
+    title: "See your Activities as a board",
+    description:
+      "Flip the List / Board switch on your Activities page to see the pastes you're busy with as tiles. The more a paste matters right now, the bigger its tile, and bigger tiles show more of the paste and the last 3 weeks of activity.",
+  },
+  {
     date: "2026-12-13",
     kind: "improved",
     title: "Open a member's profile from the group",
