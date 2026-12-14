@@ -29,6 +29,14 @@ const HINTS: Record<PastesView, string> = {
   focus: "Ranked by what you and your teammates did lately. Pinned pastes come first. The bars show your last 3 weeks on each paste.",
   team: "Pastes where a teammate edited or commented lately.",
 };
+const LAYOUT_KEY = "clippr-activities-layout";
+const savedBoard = () => {
+  try {
+    return localStorage.getItem(LAYOUT_KEY) === "board";
+  } catch {
+    return false;
+  }
+};
 const BOARD_HINT = "The same pastes, sized by how much they matter right now. Pinned pastes never get small.";
 
 /** Your own Activities page (your profile URL): Focus (default) and Team activity. All your pastes live in the Library. */
@@ -42,14 +50,19 @@ export function Activities({ handle }: { handle: string }) {
       else next.set("view", v);
       return next;
     }, { replace: true });
-  const board = params.get("layout") === "board";
-  const setBoard = (on: boolean) =>
+  const layout = params.get("layout");
+  const board = layout ? layout === "board" : savedBoard();
+  const setBoard = (on: boolean) => {
+    try {
+      localStorage.setItem(LAYOUT_KEY, on ? "board" : "list");
+    } catch {}
     setParams((p) => {
       const next = new URLSearchParams(p);
       if (on) next.set("layout", "board");
       else next.delete("layout");
       return next;
     }, { replace: true });
+  };
 
   const [filter, setFilter] = useState("");
   const filters = useListFilters(["kind", "privacy", "group"]);
@@ -195,7 +208,7 @@ function PasteRow({ item: f, me, fading }: { item: FocusItem; me: string; fading
   );
 }
 
-/** The List / Board switch: two labels around a switch; the board view is kept in ?layout=board. */
+/** The List / Board switch: two labels around a switch; the board view is kept in ?layout=board and remembered in localStorage. */
 function LayoutSwitch({ board, onChange }: { board: boolean; onChange: (board: boolean) => void }) {
   return (
     <div className="layout-switch">

@@ -3,7 +3,7 @@ import { test, expect, uid } from "../fixtures";
 const API = "http://localhost:5173/api";
 
 test.describe("Activities board", () => {
-  test("switches between the list and the board, keeps the choice in the URL, and shows a preview", async ({ page, auth }) => {
+  test("switches between the list and the board, keeps the choice in the URL and across visits, and shows a preview", async ({ page, auth }) => {
     const id = uid();
     const handle = `ab-${id}`.slice(0, 32);
     const token = await auth.createAndLogin({ handle, email: `ab-${id}@example.com`, password: "password123", displayName: "Board" });
@@ -32,6 +32,10 @@ test.describe("Activities board", () => {
     await page.reload();
     await expect(page.locator(".focus-tile", { hasText: `Ideas ${id}` })).toBeVisible();
 
+    await page.goto(`/${handle}`);
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+    await expect(page.locator(".focus-tile", { hasText: `Ideas ${id}` })).toBeVisible();
+
     await tile.click();
     await expect(page).toHaveURL(/\/docs\//);
     await page.goBack();
@@ -39,6 +43,8 @@ test.describe("Activities board", () => {
     await page.getByRole("button", { name: "List", exact: true }).click();
     await expect(page).not.toHaveURL(/layout=board/);
     await expect(page.locator(".paste-row", { hasText: `Ideas ${id}` })).toBeVisible();
+    await page.goto(`/${handle}`);
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
   });
 
   test("loads more pages on the board when the filter only matches a paste further down", async ({ page, auth }) => {
