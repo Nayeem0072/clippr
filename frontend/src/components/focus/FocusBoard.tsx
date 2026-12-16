@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import type { FocusItem } from "../../api/focus";
 import { useIsMobile } from "../../hooks/useIsMobile";
 import { focusReason, pinLabel } from "../../lib/focus";
-import { PREVIEW_LINES, boardItems, boardWeights, tileTier, treemap } from "../../lib/focusBoard";
+import { BOARD_MAX, BOARD_MAX_MOBILE, PREVIEW_LINES, boardItems, boardWeights, tileTier, titleLines, treemap } from "../../lib/focusBoard";
 import { formatRelative } from "../../lib/utils";
 import { PinIcon } from "./PinIcon";
 
@@ -29,10 +29,10 @@ export function FocusBoard({ items }: { items: FocusItem[] }) {
     return () => ro?.disconnect();
   }, []);
 
-  const shown = useMemo(() => boardItems(items), [items]);
+  const shown = useMemo(() => boardItems(items, mobile ? BOARD_MAX_MOBILE : BOARD_MAX), [items, mobile]);
   const rects = useMemo(
-    () => treemap(boardWeights(shown), { x: 0, y: 0, w: width, h: height }),
-    [shown, width, height]
+    () => treemap(boardWeights(shown, mobile ? 0.12 : 0.03), { x: 0, y: 0, w: width, h: height }),
+    [shown, width, height, mobile]
   );
 
   return (
@@ -41,13 +41,14 @@ export function FocusBoard({ items }: { items: FocusItem[] }) {
         shown.map((item, i) => {
           const r = rects[i];
           const tile = { w: r.w - GAP, h: r.h - GAP };
+          const tier = tileTier({ x: 0, y: 0, ...tile });
           return (
             <li
               key={item.slug}
               className="focus-tile-wrap"
               style={{ left: r.x + GAP / 2, top: r.y + GAP / 2, width: tile.w, height: tile.h }}
             >
-              <Tile item={item} tier={tileTier({ x: 0, y: 0, ...tile })} />
+              <Tile item={item} tier={tier} lines={titleLines(tier, tile.h, mobile)} />
             </li>
           );
         })}
@@ -55,7 +56,7 @@ export function FocusBoard({ items }: { items: FocusItem[] }) {
   );
 }
 
-function Tile({ item, tier }: { item: FocusItem; tier: ReturnType<typeof tileTier> }) {
+function Tile({ item, tier, lines: titleClamp }: { item: FocusItem; tier: ReturnType<typeof tileTier>; lines: number }) {
   const lines = (item.preview ?? []).slice(0, PREVIEW_LINES[tier]).map((l) => l.replace(/\t/g, "  ·  "));
   const reason = focusReason(item.reasons) || `Updated ${formatRelative(item.updated_at)}`;
   const team = !!item.reasons.last_other;
@@ -70,7 +71,7 @@ function Tile({ item, tier }: { item: FocusItem; tier: ReturnType<typeof tileTie
           </span>
         )}
       </span>
-      <span className="focus-tile-title">{item.title || "Untitled"}</span>
+      <span className="focus-tile-title" style={{ WebkitLineClamp: titleClamp }}>{item.title || "Untitled"}</span>
       {lines.length > 0 && (
         <span className="focus-tile-preview">
           {lines.map((l, i) => (

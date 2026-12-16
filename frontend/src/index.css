@@ -2234,7 +2234,7 @@
 }
 .focus-tile-pin { display: inline-flex; color: var(--color-ink); flex-shrink: 0; }
 .focus-tile-title {
-  font-size: 13.5px; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; overflow-wrap: anywhere;
+  font-size: 13.5px; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; overflow-wrap: break-word; hyphens: auto;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; flex-shrink: 0;
 }
 .focus-tile.line .focus-tile-title { font-size: 15px; -webkit-line-clamp: 2; }

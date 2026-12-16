@@ -3,24 +3,26 @@ import { isFading } from "./focus";
 
 /** The most tiles the board shows; the rest stay in the list. */
 export const BOARD_MAX = 16;
+/** On a phone the board is narrow, so it shows fewer, bigger tiles: 16 would make slivers too thin to read. */
+export const BOARD_MAX_MOBILE = 8;
 
 export type Rect = { x: number; y: number; w: number; h: number };
 
 /** What a tile shows, from its size: the full preview, 3 lines, 1 line, or the title alone. */
 export type TileTier = "large" | "medium" | "line" | "title";
 
-/** The items the board shows: busy or pinned ones (no "Fading out"), at most BOARD_MAX, in rank order. */
-export function boardItems(items: FocusItem[]): FocusItem[] {
-  return items.filter((i) => !isFading(i)).slice(0, BOARD_MAX);
+/** The items the board shows: busy or pinned ones (no "Fading out"), at most `max`, in rank order. */
+export function boardItems(items: FocusItem[], max = BOARD_MAX): FocusItem[] {
+  return items.filter((i) => !isFading(i)).slice(0, max);
 }
 
 /**
  * Each item's share of the board: its score, but a pinned paste gets at least a quarter of the top
- * score and every tile at least 3% of it, so none is too small to read.
+ * score and every tile at least `floor` of it (3%; phones pass more), so none is too small to read.
  */
-export function boardWeights(items: FocusItem[]): number[] {
+export function boardWeights(items: FocusItem[], floor = 0.03): number[] {
   const top = Math.max(0, ...items.map((i) => i.score)) || 1;
-  return items.map((i) => Math.max(i.score, top * 0.03, i.pin ? top * 0.25 : 0));
+  return items.map((i) => Math.max(i.score, top * floor, i.pin ? top * 0.25 : 0));
 }
 
 /** Squarified treemap: rectangles inside `box` whose areas follow `weights`, in the same order. */
@@ -80,3 +82,28 @@ export function tileTier(r: Rect): TileTier {
 
 /** How many preview lines each tier shows. */
 export const PREVIEW_LINES: Record<TileTier, number> = { large: 5, medium: 3, line: 1, title: 0 };
+
+/** Tile box metrics per tier, matching `.focus-tile` in index.css (px). */
+const TILE_PAD: Record<TileTier, number> = { title: 12, line: 12, medium: 16, large: 20 };
+const TILE_GAP: Record<TileTier, number> = { title: 8, line: 8, medium: 8, large: 12 };
+const TITLE_SIZE: Record<TileTier, number> = { title: 13.5, line: 15, medium: 17, large: 24 };
+const TITLE_MAX: Record<TileTier, number> = { title: 3, line: 2, medium: 2, large: 2 };
+const HEAD_H = 14;
+const META_H = 16;
+const PREVIEW_LINE_H = 19; // a mono line plus the gap between lines
+const PREVIEW_PAD = 14;
+
+/**
+ * How many title lines fit in a tile of height `h`, after its padding, kind row, preview and meta,
+ * so the clamp ends on a whole line instead of the tile slicing a line in half. At least 1.
+ */
+export function titleLines(tier: TileTier, h: number, mobile = false): number {
+  const gap = TILE_GAP[tier];
+  let room = h - 2 * TILE_PAD[tier] - HEAD_H - gap;
+  if (tier !== "title") room -= META_H + gap;
+  const preview = PREVIEW_LINES[tier];
+  if (tier === "large") room -= 2 * PREVIEW_LINE_H + PREVIEW_PAD + gap + 18 + gap; // preview flexes; keep 2 lines + meter
+  else if (preview) room -= preview * PREVIEW_LINE_H + PREVIEW_PAD + gap;
+  const lineH = (tier === "large" && mobile ? 19 : TITLE_SIZE[tier]) * 1.25;
+  return Math.max(1, Math.min(TITLE_MAX[tier], Math.floor(room / lineH)));
+}
