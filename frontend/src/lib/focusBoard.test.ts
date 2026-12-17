@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { BOARD_MAX, boardItems, boardWeights, tileTier, treemap, type Rect } from "./focusBoard";
+import { BOARD_MAX, BOARD_MAX_MOBILE, boardItems, boardWeights, tileTier, titleLines, treemap, type Rect } from "./focusBoard";
 import type { FocusItem } from "../api/focus";
 
 const item = (score: number, pinned = false): FocusItem =>
@@ -56,11 +56,19 @@ describe("boardItems", () => {
   it(`shows at most ${BOARD_MAX}`, () => {
     expect(boardItems(Array.from({ length: 30 }, (_, i) => item(30 - i)))).toHaveLength(BOARD_MAX);
   });
+
+  it(`shows at most ${BOARD_MAX_MOBILE} when asked to (phones)`, () => {
+    expect(boardItems(Array.from({ length: 30 }, (_, i) => item(30 - i)), BOARD_MAX_MOBILE)).toHaveLength(BOARD_MAX_MOBILE);
+  });
 });
 
 describe("boardWeights", () => {
   it("uses the score, with a floor for pins and for tiny tiles", () => {
     expect(boardWeights([item(10), item(5), item(0.5, true), item(0.1)])).toEqual([10, 5, 2.5, 0.3]);
+  });
+
+  it("takes a bigger floor so phone tiles aren't slivers", () => {
+    expect(boardWeights([item(10), item(0.1)], 0.12)).toEqual([10, 1.2]);
   });
 });
 
@@ -74,5 +82,20 @@ describe("tileTier", () => {
 
   it("doesn't call a long thin strip large", () => {
     expect(tileTier({ x: 0, y: 0, w: 1000, h: 100 })).toBe("title");
+  });
+});
+
+describe("titleLines", () => {
+  it("clamps a short title tile to the lines that fit, never cutting one in half", () => {
+    expect(titleLines("title", 95)).toBe(2);
+    expect(titleLines("title", 60)).toBe(1);
+    expect(titleLines("title", 200)).toBe(3);
+  });
+
+  it("leaves room for the preview and meta in bigger tiers", () => {
+    expect(titleLines("line", 130)).toBe(1);
+    expect(titleLines("line", 200)).toBe(2);
+    expect(titleLines("medium", 300)).toBe(2);
+    expect(titleLines("large", 400, true)).toBe(2);
   });
 });

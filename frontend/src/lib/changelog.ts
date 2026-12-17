@@ -17,6 +17,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-16",
+    kind: "fixed",
+    title: "Tidier Activities board on phones",
+    description:
+      "On a phone the board now shows fewer, bigger tiles, and titles end on a whole line instead of being cut through the middle or broken into a letter or two per line.",
+  },
+  {
     date: "2026-12-14",
     kind: "new",
     title: "See your Activities as a board",
