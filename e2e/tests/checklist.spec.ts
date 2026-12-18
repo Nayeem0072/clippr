@@ -66,6 +66,44 @@ test.describe("Checklist pastes", () => {
     expect(await apiContent(page, slug, token)).toBe("- [x] Milk\n- [ ] Eggs\n- [ ] Bread");
   });
 
+  test("reorder items by dragging and with Alt+arrows", async ({ page, auth }) => {
+    const token = await login(auth, "clr");
+    const slug = await createChecklist(page, "Order", ["A", "B", "C"]);
+    await page.goto(`/docs/${slug}/edit`);
+    const editor = page.getByTestId("checklist-editor");
+    const handle = editor.getByTestId("checklist-handle");
+    const from = (await handle.nth(2).boundingBox())!;
+    const to = (await editor.getByRole("textbox", { name: "Item 2" }).boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + from.width / 2, to.y + to.height / 2, { steps: 8 });
+    await page.mouse.up();
+    await expect(editor.getByRole("textbox", { name: "Item 2" })).toHaveValue("C");
+    await expect(editor.getByRole("textbox", { name: "Item 3" })).toHaveValue("B");
+
+    await editor.getByRole("textbox", { name: "Item 1" }).click();
+    await page.keyboard.press("Alt+ArrowDown");
+    await expect(editor.getByRole("textbox", { name: "Item 2" })).toHaveValue("A");
+    await expect(editor.getByRole("textbox", { name: "Item 2" })).toBeFocused();
+
+    await page.keyboard.press("Alt+ArrowUp");
+    await page.keyboard.press("Alt+ArrowUp");
+    await expect(editor.getByRole("textbox", { name: "Item 1" })).toHaveValue("A");
+    await expect(editor.getByRole("textbox", { name: "Item 1" })).toBeFocused();
+    await page.keyboard.press("Alt+ArrowDown");
+
+    const first = (await handle.nth(0).boundingBox())!;
+    await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(first.x + first.width / 2, first.y + 400, { steps: 8 });
+    await page.mouse.up();
+    await expect(editor.getByRole("textbox", { name: "Item 3" })).toHaveValue("C");
+
+    await page.getByRole("button", { name: /^Save( changes)?$/i }).click();
+    await page.waitForURL(new RegExp(`/docs/${slug}$`));
+    expect(await apiContent(page, slug, token)).toBe("- [ ] A\n- [ ] B\n- [ ] C");
+  });
+
   test("switching between text, checklist and diagram keeps each draft", async ({ page, auth }) => {
     await login(auth, "clm");
     await page.goto("/new");

@@ -17,6 +17,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-18",
+    kind: "improved",
+    title: "Reorder checklist items",
+    description:
+      "While editing a checklist, drag an item by the handle on its left to move it, or press Alt+↑ / Alt+↓ in the item.",
+  },
+  {
     date: "2026-12-16",
     kind: "fixed",
     title: "Tidier Activities board on phones",

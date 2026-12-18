@@ -18,7 +18,8 @@ const row = (text = "", checked = false): Row => ({ id: nextId++, checked, text 
 
 /**
  * Editing a checklist: one row per item. Enter adds an item below, Backspace in an empty item
- * removes it, and pasting several lines makes one item per line.
+ * removes it, pasting several lines makes one item per line, and dragging an item's handle or Alt+↑/↓
+ * moves it.
  */
 export function ChecklistEditor({ value, onChange }: Props) {
   const [rows, setRows] = useState<Row[]>(() => {
@@ -26,6 +27,8 @@ export function ChecklistEditor({ value, onChange }: Props) {
     return items.length ? items.map((i) => row(i.text, i.checked)) : [row()];
   });
   const inputs = useRef(new Map<number, HTMLInputElement>());
+  const rowEls = useRef(new Map<number, HTMLLIElement>());
+  const [dragId, setDragId] = useState<number | null>(null);
   const [focusId, setFocusId] = useState<number | null>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
@@ -51,11 +54,62 @@ export function ChecklistEditor({ value, onChange }: Props) {
     setFocusId(newRows[newRows.length - 1].id);
   };
 
+  const moveTo = (from: number, to: number) => {
+    if (to < 0 || to >= rows.length || to === from) return;
+    const next = [...rows];
+    next.splice(to, 0, ...next.splice(from, 1));
+    update(next);
+  };
+
+  useEffect(() => {
+    if (dragId == null) return;
+    const onMove = (e: PointerEvent) => {
+      const above = rows.filter((x) => (rowEls.current.get(x.id)?.getBoundingClientRect().top ?? Infinity) <= e.clientY);
+      moveTo(rows.findIndex((x) => x.id === dragId), Math.max(0, above.length - 1));
+    };
+    const end = () => setDragId(null);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+    };
+  }, [dragId, rows]);
+
   return (
     <div className="checklist-editor" data-testid="checklist-editor">
       <ul className="checklist-list">
         {rows.map((r, i) => (
-          <li key={r.id} className="checklist-row">
+          <li
+            key={r.id}
+            ref={(el) => {
+              if (el) rowEls.current.set(r.id, el);
+              else rowEls.current.delete(r.id);
+            }}
+            className={`checklist-row${dragId === r.id ? " dragging" : ""}`}
+          >
+            <span
+              className="checklist-handle"
+              data-testid="checklist-handle"
+              title="Drag to reorder (or Alt+↑/↓)"
+              aria-hidden="true"
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                e.preventDefault();
+                setDragId(r.id);
+              }}
+            >
+              <svg width="10" height="14" viewBox="0 0 10 14">
+                {[3, 7, 11].map((y) => (
+                  <g key={y} fill="currentColor">
+                    <circle cx="3" cy={y} r="1.2" />
+                    <circle cx="7" cy={y} r="1.2" />
+                  </g>
+                ))}
+              </svg>
+            </span>
             <input
               type="checkbox"
               className="checklist-box"
@@ -72,10 +126,15 @@ export function ChecklistEditor({ value, onChange }: Props) {
               value={r.text}
               placeholder={i === 0 && rows.length === 1 ? "Add a to-do…" : "To-do"}
               aria-label={`Item ${i + 1}`}
+              aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
               maxLength={500}
               onChange={(e) => update(rows.map((x) => (x.id === r.id ? { ...x, text: e.target.value } : x)))}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+                  e.preventDefault();
+                  moveTo(i, e.key === "ArrowUp" ? i - 1 : i + 1);
+                  setFocusId(r.id);
+                } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
                   e.preventDefault();
                   insertAfter(i, [row()]);
                 } else if (e.key === "Backspace" && r.text === "" && rows.length > 1) {
