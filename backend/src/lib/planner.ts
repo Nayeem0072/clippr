@@ -58,7 +58,7 @@ export function isDay(s: unknown): s is string {
 export function todayError(date: unknown, now = Date.now()): string | null {
   if (!isDay(date)) return "date must be the local date as YYYY-MM-DD";
   const diff = Math.abs(Date.parse(`${date}T00:00:00Z`) - Date.parse(new Date(now).toISOString().slice(0, 10)));
-  return diff > DAY_MS ? "date is not today" : null;
+  return diff > DAY_MS ? "date must be the user's local today (within a day of the server's date)" : null;
 }
 
 const LIVE_ON = "first_day <= ? AND (done_day IS NULL OR done_day >= ?) AND (dropped_day IS NULL OR dropped_day > ?)";

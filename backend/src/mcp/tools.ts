@@ -38,7 +38,7 @@ import {
   type TopicAdjusted,
 } from "../lib/memory.js";
 import { getFocus, type FocusItem } from "../lib/focus.js";
-import { MAX_PLANNER_TEXT, addTask, isDay, pastDays, setDone, tasksOn, todayError, type PlannerTask } from "../lib/planner.js";
+import { MAX_PLANNER_TASKS, MAX_PLANNER_TEXT, addTask, isDay, pastDays, setDone, tasksOn, todayError, type PlannerTask } from "../lib/planner.js";
 import { pasteUrl, siteUrl } from "../lib/siteUrl.js";
 import type { AuthUser, Collection, Document } from "../types/index.js";
 
@@ -173,15 +173,25 @@ const TOPIC_SCHEMA = {
 
 const DATE_SCHEMA = {
   type: "string",
-  description: "The user's local date as YYYY-MM-DD. Defaults to today in UTC; pass it when the user's day may differ.",
+  description: "The user's local date today, as YYYY-MM-DD.",
 };
 
-/** The `date` argument (the user's local today), checked like the REST API; UTC today when left out. */
+/** The `date` argument (the user's local today), checked like the REST API. */
 function plannerDate(args: Args): string {
-  const day = str(args, "date")?.trim() || new Date().toISOString().slice(0, 10);
+  const day = str(args, "date", { required: true })!.trim();
   const err = todayError(day);
-  return err ? fail(err === "date is not today" ? "date must be the user's today (within a day of the server's date)" : err) : day;
+  return err ? fail(err) : day;
 }
+
+/** The `items` argument: 1 to MAX_PLANNER_ITEMS entries. */
+function plannerItems(args: Args): unknown[] {
+  const raw = args.items;
+  if (!Array.isArray(raw) || raw.length === 0) fail("items must be a non-empty array");
+  if ((raw as unknown[]).length > MAX_PLANNER_ITEMS) fail(`At most ${MAX_PLANNER_ITEMS} items per call`);
+  return raw as unknown[];
+}
+
+const MAX_PLANNER_ITEMS = 50;
 
 /** Today's planner as a numbered task list. */
 function renderPlanner(day: string, tasks: PlannerTask[]): string {
@@ -192,7 +202,7 @@ function renderPlanner(day: string, tasks: PlannerTask[]): string {
 }
 
 /** One task of a past day: done that day, carried over, or dropped later (with its note). */
-function pastLine(t: PlannerTask, i: number, day: string): string {
+function pastLine(t: PlannerTask, i: number): string {
   const state = t.done ? "done" : t.dropped_day ? `dropped ${t.dropped_day}${t.drop_note ? `: ${t.drop_note}` : ""}` : "carried over";
   return `${i + 1}. [${t.done ? "x" : " "}] ${t.text} (${state})`;
 }
@@ -487,7 +497,7 @@ export const TOOLS: Tool[] = [
     description:
       "The user's Daily Planner for today: their own to-do list for the day (not a paste). Tasks they didn't finish on earlier days carry over and say which day they're from. " +
       "Use it for \"what's on my plate today?\" or before adding or ticking tasks.",
-    inputSchema: { type: "object", properties: { date: DATE_SCHEMA }, additionalProperties: false },
+    inputSchema: { type: "object", properties: { date: DATE_SCHEMA }, required: ["date"], additionalProperties: false },
     annotations: { readOnlyHint: true },
     async run(user, args) {
       const day = plannerDate(args);
@@ -505,17 +515,21 @@ export const TOOLS: Tool[] = [
         items: { type: "array", items: { type: "string" }, description: "The new tasks' text, one per task." },
         date: DATE_SCHEMA,
       },
-      required: ["items"],
+      required: ["items", "date"],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     async run(user, args) {
       const day = plannerDate(args);
-      const raw = args.items;
-      if (!Array.isArray(raw) || raw.length === 0) fail("items must be a non-empty array");
-      const items = (raw as unknown[]).map((t) => (typeof t === "string" ? t.replace(/\s+/g, " ").trim() : fail("items must be strings")));
+      const items = plannerItems(args).map((t) => (typeof t === "string" ? t.replace(/\s+/g, " ").trim() : fail("items must be strings")));
       if (items.some((t) => !t || t.length > MAX_PLANNER_TEXT)) fail(`Each task must be 1–${MAX_PLANNER_TEXT} characters`);
-      for (const t of items) if (!(await addTask(user.id, day, t))) fail("Today's list is full.");
+      const room = MAX_PLANNER_TASKS - (await tasksOn(user.id, day)).length;
+      if (items.length > room) fail(`Today's list holds ${MAX_PLANNER_TASKS} tasks; there is room for ${Math.max(room, 0)} more. Nothing was added.`);
+      let added = 0;
+      for (const t of items) {
+        if (!(await addTask(user.id, day, t))) fail(`Today's list is full: added ${added} of ${items.length}.`);
+        added++;
+      }
       return text(`Added ${items.length} task${items.length === 1 ? "" : "s"}.\n\n${renderPlanner(day, await tasksOn(user.id, day))}`);
     },
   },
@@ -531,19 +545,18 @@ export const TOOLS: Tool[] = [
         checked: { type: "boolean", description: "true ticks (default), false unticks." },
         date: DATE_SCHEMA,
       },
-      required: ["items"],
+      required: ["items", "date"],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     async run(user, args) {
       const day = plannerDate(args);
-      const refs = args.items;
-      if (!Array.isArray(refs) || refs.length === 0) fail("items must be a non-empty array");
+      const refs = plannerItems(args);
       if (args.checked !== undefined && typeof args.checked !== "boolean") fail("checked must be true or false");
       const checked = args.checked !== false;
       const tasks = await tasksOn(user.id, day);
       const list = tasks.map((t) => ({ checked: t.done, text: t.text }));
-      const hits = (refs as unknown[]).map((ref) => {
+      const hits = refs.map((ref) => {
         const hit = findChecklistItem(list, ref);
         return hit.ok ? tasks[hit.index] : fail(hit.error);
       });
@@ -563,6 +576,7 @@ export const TOOLS: Tool[] = [
         limit: { type: "number", description: "Without day: how many days, 1–60, default 7." },
         date: DATE_SCHEMA,
       },
+      required: ["date"],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: true },
@@ -573,9 +587,9 @@ export const TOOLS: Tool[] = [
         if (!isDay(day) || day >= today) fail("day must be a date before today, as YYYY-MM-DD");
         const tasks = await tasksOn(user.id, day);
         if (tasks.length === 0) return text(`No tasks on ${day}.`);
-        return text(`${day}:\n${tasks.map((t, i) => pastLine(t, i, day)).join("\n")}`);
+        return text(`${day}:\n${tasks.map(pastLine).join("\n")}`);
       }
-      const limit = Math.max(1, Math.min(num(args, "limit") ?? 7, 60));
+      const limit = Math.max(1, Math.min(Math.floor(num(args, "limit") ?? 7), 60));
       const { items, meta } = await pastDays(user.id, today, { page: 1, limit, offset: 0 });
       if (items.length === 0) return text("No earlier days yet.");
       const more = meta.has_more ? `\n…and ${meta.total - items.length} earlier day${meta.total - items.length === 1 ? "" : "s"}; raise limit to see them.` : "";
