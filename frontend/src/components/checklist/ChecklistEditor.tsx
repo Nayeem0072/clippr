@@ -18,7 +18,8 @@ const row = (text = "", checked = false): Row => ({ id: nextId++, checked, text 
 
 /**
  * Editing a checklist: one row per item. Enter adds an item below, Backspace in an empty item
- * removes it, and pasting several lines makes one item per line.
+ * removes it, pasting several lines makes one item per line, and Alt+↑/↓ or the arrow buttons
+ * move an item.
  */
 export function ChecklistEditor({ value, onChange }: Props) {
   const [rows, setRows] = useState<Row[]>(() => {
@@ -51,6 +52,14 @@ export function ChecklistEditor({ value, onChange }: Props) {
     setFocusId(newRows[newRows.length - 1].id);
   };
 
+  const move = (index: number, by: -1 | 1) => {
+    const to = index + by;
+    if (to < 0 || to >= rows.length) return;
+    const next = [...rows];
+    [next[index], next[to]] = [next[to], next[index]];
+    update(next);
+  };
+
   return (
     <div className="checklist-editor" data-testid="checklist-editor">
       <ul className="checklist-list">
@@ -75,7 +84,11 @@ export function ChecklistEditor({ value, onChange }: Props) {
               maxLength={500}
               onChange={(e) => update(rows.map((x) => (x.id === r.id ? { ...x, text: e.target.value } : x)))}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+                  e.preventDefault();
+                  move(i, e.key === "ArrowUp" ? -1 : 1);
+                  setFocusId(r.id);
+                } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
                   e.preventDefault();
                   insertAfter(i, [row()]);
                 } else if (e.key === "Backspace" && r.text === "" && rows.length > 1) {
@@ -110,7 +123,31 @@ export function ChecklistEditor({ value, onChange }: Props) {
             />
             <button
               type="button"
-              className="mux-icon-btn checklist-remove"
+              className="mux-icon-btn checklist-row-tool"
+              aria-label={`Move item ${i + 1} up`}
+              title="Move up (Alt+↑)"
+              disabled={i === 0}
+              onClick={() => move(i, -1)}
+            >
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                <path d="M3 7.5l3-3 3 3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className="mux-icon-btn checklist-row-tool"
+              aria-label={`Move item ${i + 1} down`}
+              title="Move down (Alt+↓)"
+              disabled={i === rows.length - 1}
+              onClick={() => move(i, 1)}
+            >
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                <path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className="mux-icon-btn checklist-row-tool checklist-remove"
               aria-label={`Remove item ${i + 1}`}
               title="Remove"
               onClick={() => {

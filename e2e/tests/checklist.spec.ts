@@ -66,6 +66,27 @@ test.describe("Checklist pastes", () => {
     expect(await apiContent(page, slug, token)).toBe("- [x] Milk\n- [ ] Eggs\n- [ ] Bread");
   });
 
+  test("move items up and down while editing", async ({ page, auth }) => {
+    const token = await login(auth, "clr");
+    const slug = await createChecklist(page, "Order", ["A", "B", "C"]);
+    await page.goto(`/docs/${slug}/edit`);
+    const editor = page.getByTestId("checklist-editor");
+    await expect(editor.getByRole("button", { name: "Move item 1 up" })).toBeDisabled();
+    await expect(editor.getByRole("button", { name: "Move item 3 down" })).toBeDisabled();
+
+    await editor.getByRole("button", { name: "Move item 3 up" }).click();
+    await expect(editor.getByRole("textbox", { name: "Item 2" })).toHaveValue("C");
+
+    await editor.getByRole("textbox", { name: "Item 1" }).click();
+    await page.keyboard.press("Alt+ArrowDown");
+    await expect(editor.getByRole("textbox", { name: "Item 2" })).toHaveValue("A");
+    await expect(editor.getByRole("textbox", { name: "Item 2" })).toBeFocused();
+
+    await page.getByRole("button", { name: /^Save( changes)?$/i }).click();
+    await page.waitForURL(new RegExp(`/docs/${slug}$`));
+    expect(await apiContent(page, slug, token)).toBe("- [ ] C\n- [ ] A\n- [ ] B");
+  });
+
   test("switching between text, checklist and diagram keeps each draft", async ({ page, auth }) => {
     await login(auth, "clm");
     await page.goto("/new");
