@@ -26,6 +26,7 @@ One place for the bits your team keeps sharing. Paste code, configs, notes and d
 - Search (`/search`): full-text search by title, code, diagram label, to-do or sheet cell, with results as you type and this week's most viewed public pastes underneath
 - Send a paste straight to another user, or share a private one with specific people
 - Command palette with <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>K</kbd>
+- **Daily Planner** (`/planner`): today's to-do list. Tick tasks off and drag them into order. At midnight, unchecked tasks carry over to the next day, and **Previous days** shows how each day ended. A carried-over task is dropped with a reason rather than deleted
 - **What's new** (`/whats-new`): a running list of changes
 
 **Mux**

@@ -17,6 +17,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-19",
+    kind: "new",
+    title: "Daily Planner",
+    description:
+      "A to-do list for your day, in the menu. Tick tasks off and drag them into order. At midnight, unchecked tasks carry over to the next day, and Previous days shows how each day ended. A carried-over task asks why you're letting it go before it leaves the list.",
+    link: { to: "/planner", label: "Open the planner" },
+  },
+  {
     date: "2026-12-18",
     kind: "improved",
     title: "Reorder checklist items",
