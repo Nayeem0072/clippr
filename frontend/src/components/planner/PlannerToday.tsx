@@ -38,6 +38,7 @@ export default function PlannerToday({ today }: IProps) {
   const [dropping, setDropping] = useState<number | null>(null);
   const [dragId, setDragId] = useState<number | null>(null);
   const rowEls = useRef(new Map<number, HTMLLIElement>());
+  const orderAtGrab = useRef("");
 
   const setTasks = (f: (t: PlannerTask[]) => PlannerTask[]) =>
     qc.setQueryData<TodayData>(key, (d) => (d ? { ...d, tasks: f(d.tasks) } : d));
@@ -62,6 +63,7 @@ export default function PlannerToday({ today }: IProps) {
   });
   const tick = useMutation({
     mutationFn: ({ id, done }: { id: number; done: boolean }) => plannerApi.setDone(today, id, done),
+    scope: { id: "planner-tick" },
     onError: onError("Could not save that"),
   });
   const remove = useMutation({
@@ -99,7 +101,7 @@ export default function PlannerToday({ today }: IProps) {
     };
     const end = () => {
       setDragId(null);
-      saveOrder();
+      if (currentTasks().map((t) => t.id).join() !== orderAtGrab.current) saveOrder();
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", end);
@@ -166,6 +168,7 @@ export default function PlannerToday({ today }: IProps) {
                     onPointerDown={(e) => {
                       if (e.button !== 0) return;
                       e.preventDefault();
+                      orderAtGrab.current = currentTasks().map((x) => x.id).join();
                       setDragId(t.id);
                     }}
                   >
@@ -203,17 +206,19 @@ export default function PlannerToday({ today }: IProps) {
                       from {formatDay(t.first_day)}
                     </Link>
                   )}
-                  <button
-                    type="button"
-                    className="mux-icon-btn checklist-remove"
-                    aria-label={`${isCarried ? "Drop" : "Delete"} ${t.text}`}
-                    title={isCarried ? "Drop" : "Delete"}
-                    onClick={() => (isCarried ? setDropping(dropping === t.id ? null : t.id) : remove.mutate(t.id))}
-                  >
-                    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-                      <path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-                    </svg>
-                  </button>
+                  {!(isCarried && t.done) && (
+                    <button
+                      type="button"
+                      className="mux-icon-btn checklist-remove"
+                      aria-label={`${isCarried ? "Drop" : "Delete"} ${t.text}`}
+                      title={isCarried ? "Drop" : "Delete"}
+                      onClick={() => (isCarried ? setDropping(dropping === t.id ? null : t.id) : remove.mutate(t.id))}
+                    >
+                      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                        <path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                      </svg>
+                    </button>
+                  )}
                   {dropping === t.id && (
                     <DropTaskPanel text={t.text} onDrop={(note) => drop.mutate({ id: t.id, note })} onKeep={() => setDropping(null)} />
                   )}

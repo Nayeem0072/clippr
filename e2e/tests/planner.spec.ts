@@ -120,6 +120,14 @@ test.describe("Daily Planner", () => {
     await page.getByRole("button", { name: "Keep task" }).click();
     await expect(page.getByTestId("planner-today").getByText("Review the PR")).toBeVisible();
 
+    // Ticked today, it stays on today's record: no way to drop it until it is unticked.
+    const box = page.getByTestId("planner-today").getByRole("checkbox", { name: "Review the PR" });
+    await box.click();
+    await expect(box).toBeChecked();
+    await expect(page.getByRole("button", { name: "Drop Review the PR" })).toHaveCount(0);
+    await box.click();
+    await expect(box).not.toBeChecked();
+
     await page.getByTestId("planner-today").getByText("Review the PR").hover();
     await page.getByRole("button", { name: "Drop Review the PR" }).click();
     await page.getByRole("button", { name: "Done elsewhere" }).click();
