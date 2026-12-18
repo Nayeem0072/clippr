@@ -911,3 +911,54 @@ describe("sheet tools", () => {
     expect((await tool(bob.pat, "set_cells", { slug: pub, cells: [{ ref: "A1", value: 1 }] })).text).toContain("can't change this sheet");
   });
 });
+
+describe("Daily Planner tools", () => {
+  const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const today = day(0);
+  const yesterday = day(-1);
+
+  it("adds, reads and ticks today's tasks, by number or text", async () => {
+    const u = await signupWithToken("plan");
+    expect((await tool(u.pat, "planner_today")).text).toContain("nothing planned yet");
+    const added = await tool(u.pat, "planner_add", { items: ["Write the report", "Call the bank"] });
+    expect(added.text).toContain("1. [ ] Write the report\n2. [ ] Call the bank");
+
+    const ticked = await tool(u.pat, "planner_check", { items: [2, "report"] });
+    expect(ticked.text).toContain("(2 of 2 done)");
+    expect((await tool(u.pat, "planner_check", { items: ["bank"], checked: false })).text).toContain("2. [ ] Call the bank");
+
+    const rest = await call("GET", `/api/planner?date=${today}`, undefined, u.token);
+    expect(rest.data.tasks.map((t: Json) => [t.text, t.done])).toEqual([["Write the report", true], ["Call the bank", false]]);
+  });
+
+  it("shows carried-over tasks and how earlier days ended", async () => {
+    const u = await signupWithToken("plan");
+    await tool(u.pat, "planner_add", { items: ["Old task", "Done task"], date: yesterday });
+    await tool(u.pat, "planner_check", { items: ["Done task"], date: yesterday });
+
+    expect((await tool(u.pat, "planner_today", { date: today })).text).toContain(`1. [ ] Old task (from ${yesterday})`);
+    expect((await tool(u.pat, "planner_past", { date: today })).text).toContain(`- ${yesterday}: 1 of 2 done`);
+    const past = await tool(u.pat, "planner_past", { date: today, day: yesterday });
+    expect(past.text).toContain("1. [ ] Old task (carried over)");
+    expect(past.text).toContain("2. [x] Done task (done)");
+  });
+
+  it("refuses bad dates, days, items and unknown tasks", async () => {
+    const u = await signupWithToken("plan");
+    expect((await tool(u.pat, "planner_today", { date: day(-5) })).isError).toBe(true);
+    expect((await tool(u.pat, "planner_today", { date: "soon" })).text).toContain("YYYY-MM-DD");
+    expect((await tool(u.pat, "planner_past", { day: today })).text).toContain("before today");
+    expect((await tool(u.pat, "planner_add", { items: [] })).isError).toBe(true);
+    expect((await tool(u.pat, "planner_add", { items: ["x".repeat(501)] })).isError).toBe(true);
+    expect((await tool(u.pat, "planner_check", { items: [1] })).text).toContain("There is no item 1");
+    expect((await tool(u.pat, "planner_past", {})).text).toBe("No earlier days yet.");
+  });
+
+  it("keeps each user's planner to themselves", async () => {
+    const a = await signupWithToken("plan");
+    const b = await signupWithToken("plan");
+    await tool(a.pat, "planner_add", { items: ["Private plan"] });
+    expect((await tool(b.pat, "planner_today")).text).not.toContain("Private plan");
+    expect((await tool(b.pat, "planner_check", { items: ["Private plan"] })).isError).toBe(true);
+  });
+});

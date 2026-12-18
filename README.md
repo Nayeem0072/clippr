@@ -44,7 +44,7 @@ One place for the bits your team keeps sharing. Paste code, configs, notes and d
 - **Decision logs**: Claude records what you decided, why, and the options considered, one log per project
 - **Ask @claude** in a paste's comments: your Claude picks the request up next session, does it and replies in the thread
 - **Inbox**: hand things between your devices and Claude sessions
-- Claude can also search and read every paste you can see, edit pastes you can edit, tick checklists, write sheets, draw diagrams, show what changed in a paste and share pastes when you ask
+- Claude can also search and read every paste you can see, edit pastes you can edit, tick checklists, read and update your Daily Planner, write sheets, draw diagrams, show what changed in a paste and share pastes when you ask
 - See [Use clippr with Claude](#use-clippr-with-claude) below
 
 **Everywhere**
@@ -133,6 +133,7 @@ The server tells Claude to read the memory index at the start of a task, to save
 | Comments | `list_comments` (`for_claude: true` for open @claude requests), `add_comment` |
 | Sharing and inbox | `share_paste`, `list_received`, `send_to_inbox`, `read_inbox`, `inbox_done` |
 | Focus | `list_focus` (what you're busy with right now) |
+| Daily Planner | `planner_today`, `planner_add`, `planner_check` (by number or text), `planner_past` (earlier days, or one day's tasks) |
 
 Revoke tokens and connected apps in Settings at any time.
 

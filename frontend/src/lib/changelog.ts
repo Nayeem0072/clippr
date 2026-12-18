@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-19",
+    kind: "improved",
+    title: "Claude can use your Daily Planner",
+    description:
+      "Connected to clippr, Claude can read today's plan, add tasks, tick them off and tell you how earlier days went. Ask it \"what's on my planner today?\" or \"add 'call the bank' to my planner\".",
+    link: { to: "/settings?section=claude", label: "Connect Claude" },
+  },
+  {
+    date: "2026-12-19",
     kind: "new",
     title: "Daily Planner",
     description:
