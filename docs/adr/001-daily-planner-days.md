@@ -15,7 +15,7 @@ must show what was done and what was carried over, and stays read-only.
   every day from `first_day` until the day it is done (included) or dropped (excluded). Nothing
   is copied at midnight: carry-over falls out of these dates when a day is read.
 - `GET /api/planner/days` builds the list of past days with a recursive CTE and pages it in SQL.
-- Today's list and one past day's list are not paged: today's open tasks are capped at 500
+- Today's list and one past day's list are not paged: today's list is capped at 500 tasks
   (`MAX_PLANNER_TASKS`), like a checklist, and the client needs the whole list to reorder it.
 - A carried-over task can't be deleted, which would take it off the past days too. It is
   dropped instead (`POST /api/planner/tasks/:id/drop`), with an optional note.
@@ -26,13 +26,13 @@ must show what was done and what was carried over, and stays read-only.
 | Snapshot each day at midnight (a job copies unchecked tasks) | Needs a scheduler and each user's time zone; a missed run loses a day. |
 | Store each user's time zone and use the server's clock | Wrong when someone travels; one more setting to keep. |
 | One row per task per day | Rows grow with every day a task is carried over, for no extra information. |
-| Page today's list | Drag-to-reorder needs the whole list; 500 open tasks is already far past real use. |
+| Page today's list | Drag-to-reorder needs the whole list; 500 tasks a day is already far past real use. |
 
 ## Consequences
 - No jobs, no time-zone setting; a day rolls over the moment the client's date changes.
 - The client can choose any date within a day of the server's, so it could tick a task on
   "yesterday" by sending that date. Past days are read-only in the UI only.
-- Reading past days walks every day since the user's first task; fine for years of use, but
-  revisit if it gets slow (an index on `(user_id, first_day)` exists).
+- Reading past days walks each task over the days it was on the list, so the cost grows with
+  task-days, not days × tasks. Revisit if it gets slow (an index on `(user_id, first_day)` exists).
 - Editing a task's text changes it on every past day too, since there is one row; there is no
   text editing yet.

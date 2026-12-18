@@ -142,21 +142,24 @@ export async function reorderTasks(userId: number, ids: number[]): Promise<boole
   });
 }
 
-/** One page of the days before `today` that had tasks, newest first, with how many were done. */
+/**
+ * One page of the days before `today` that had tasks, newest first, with how many were done.
+ * Each task is walked over its own days only (first day to the day it was done, dropped or yesterday).
+ */
 export async function pastDays(userId: number, today: string, p: PageParams): Promise<{ items: PlannerDay[]; meta: PageMeta }> {
   const sql = `
-    WITH RECURSIVE days(day) AS (
-      SELECT MIN(first_day) FROM planner_tasks WHERE user_id = ? AND first_day < ?
+    WITH RECURSIVE span(day, last, done_day) AS (
+      SELECT first_day,
+             MIN(COALESCE(done_day, '9999-12-31'), COALESCE(date(dropped_day, '-1 day'), '9999-12-31'), date(?, '-1 day')),
+             done_day
+      FROM planner_tasks WHERE user_id = ? AND first_day < ?
       UNION ALL
-      SELECT date(day, '+1 day') FROM days WHERE date(day, '+1 day') < ?
+      SELECT date(day, '+1 day'), last, done_day FROM span WHERE day < last
     )
-    SELECT days.day AS day, COUNT(t.id) AS total, COALESCE(SUM(t.done_day = days.day), 0) AS done
-    FROM days
-    JOIN planner_tasks t ON t.user_id = ?
-      AND t.first_day <= days.day
-      AND (t.done_day IS NULL OR t.done_day >= days.day)
-      AND (t.dropped_day IS NULL OR t.dropped_day > days.day)
-    GROUP BY days.day
-    ORDER BY days.day DESC`;
-  return pagedQuery<PlannerDay>(sql, [userId, today, today, userId], p);
+    SELECT day, COUNT(*) AS total, COALESCE(SUM(done_day = day), 0) AS done
+    FROM span
+    WHERE day <= last
+    GROUP BY day
+    ORDER BY day DESC`;
+  return pagedQuery<PlannerDay>(sql, [today, userId, today], p);
 }

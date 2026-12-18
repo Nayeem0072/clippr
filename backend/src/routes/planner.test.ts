@@ -90,7 +90,7 @@ describe("planner: today's list", () => {
     expect((await call("PATCH", "/api/planner/tasks/abc", { date: today, done: true }, u.token)).status).toBe(404);
   });
 
-  it("refuses a task past the limit of open tasks", async () => {
+  it("refuses a task past the limit of tasks on today's list", async () => {
     const u = await signup("plf");
     for (let i = 0; i < 500; i++) await seed(u, `t${i}`, today, { position: i });
     const r = await call("POST", "/api/planner/tasks", { date: today, text: "one more" }, u.token);
@@ -163,6 +163,14 @@ describe("planner: carrying over", () => {
     expect((await call("POST", `/api/planner/tasks/${old.id}/drop`, { date: today }, u.token)).status).toBe(200);
     expect((await day(u, yesterday))[0].drop_note).toBeNull();
     expect((await call("POST", `/api/planner/tasks/${old.id}/drop`, { date: today }, u.token)).status).toBe(409);
+  });
+
+  it("won't drop a task ticked today, so the day keeps it as done", async () => {
+    const u = await signup("plt");
+    const t = await add(u, "Finished late", yesterday);
+    expect((await tick(u, t.id)).status).toBe(200);
+    expect((await call("POST", `/api/planner/tasks/${t.id}/drop`, { date: today }, u.token)).status).toBe(409);
+    expect((await list(u))[0]).toMatchObject({ id: t.id, done: true, dropped_day: null });
   });
 
   it("won't tick a task that is no longer on today's list", async () => {
