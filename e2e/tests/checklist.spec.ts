@@ -86,9 +86,22 @@ test.describe("Checklist pastes", () => {
     await expect(editor.getByRole("textbox", { name: "Item 2" })).toHaveValue("A");
     await expect(editor.getByRole("textbox", { name: "Item 2" })).toBeFocused();
 
+    await page.keyboard.press("Alt+ArrowUp");
+    await page.keyboard.press("Alt+ArrowUp");
+    await expect(editor.getByRole("textbox", { name: "Item 1" })).toHaveValue("A");
+    await expect(editor.getByRole("textbox", { name: "Item 1" })).toBeFocused();
+    await page.keyboard.press("Alt+ArrowDown");
+
+    const first = (await handle.nth(0).boundingBox())!;
+    await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(first.x + first.width / 2, first.y + 400, { steps: 8 });
+    await page.mouse.up();
+    await expect(editor.getByRole("textbox", { name: "Item 3" })).toHaveValue("C");
+
     await page.getByRole("button", { name: /^Save( changes)?$/i }).click();
     await page.waitForURL(new RegExp(`/docs/${slug}$`));
-    expect(await apiContent(page, slug, token)).toBe("- [ ] C\n- [ ] A\n- [ ] B");
+    expect(await apiContent(page, slug, token)).toBe("- [ ] A\n- [ ] B\n- [ ] C");
   });
 
   test("switching between text, checklist and diagram keeps each draft", async ({ page, auth }) => {

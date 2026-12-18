@@ -64,11 +64,8 @@ export function ChecklistEditor({ value, onChange }: Props) {
   useEffect(() => {
     if (dragId == null) return;
     const onMove = (e: PointerEvent) => {
-      const to = rows.findIndex((x) => {
-        const b = rowEls.current.get(x.id)?.getBoundingClientRect();
-        return !!b && e.clientY >= b.top && e.clientY < b.bottom;
-      });
-      if (to >= 0) moveTo(rows.findIndex((x) => x.id === dragId), to);
+      const above = rows.filter((x) => (rowEls.current.get(x.id)?.getBoundingClientRect().top ?? Infinity) <= e.clientY);
+      moveTo(rows.findIndex((x) => x.id === dragId), Math.max(0, above.length - 1));
     };
     const end = () => setDragId(null);
     window.addEventListener("pointermove", onMove);
@@ -129,6 +126,7 @@ export function ChecklistEditor({ value, onChange }: Props) {
               value={r.text}
               placeholder={i === 0 && rows.length === 1 ? "Add a to-do…" : "To-do"}
               aria-label={`Item ${i + 1}`}
+              aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
               maxLength={500}
               onChange={(e) => update(rows.map((x) => (x.id === r.id ? { ...x, text: e.target.value } : x)))}
               onKeyDown={(e) => {
