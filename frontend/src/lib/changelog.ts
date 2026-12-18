@@ -21,7 +21,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     kind: "improved",
     title: "Reorder checklist items",
     description:
-      "While editing a checklist, move an item up or down with the arrow buttons next to it, or press Alt+↑ / Alt+↓ in the item.",
+      "While editing a checklist, drag an item by the handle on its left to move it, or press Alt+↑ / Alt+↓ in the item.",
   },
   {
     date: "2026-12-16",

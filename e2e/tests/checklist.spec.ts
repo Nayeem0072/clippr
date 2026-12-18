@@ -66,16 +66,20 @@ test.describe("Checklist pastes", () => {
     expect(await apiContent(page, slug, token)).toBe("- [x] Milk\n- [ ] Eggs\n- [ ] Bread");
   });
 
-  test("move items up and down while editing", async ({ page, auth }) => {
+  test("reorder items by dragging and with Alt+arrows", async ({ page, auth }) => {
     const token = await login(auth, "clr");
     const slug = await createChecklist(page, "Order", ["A", "B", "C"]);
     await page.goto(`/docs/${slug}/edit`);
     const editor = page.getByTestId("checklist-editor");
-    await expect(editor.getByRole("button", { name: "Move item 1 up" })).toBeDisabled();
-    await expect(editor.getByRole("button", { name: "Move item 3 down" })).toBeDisabled();
-
-    await editor.getByRole("button", { name: "Move item 3 up" }).click();
+    const handle = editor.getByTestId("checklist-handle");
+    const from = (await handle.nth(2).boundingBox())!;
+    const to = (await editor.getByRole("textbox", { name: "Item 2" }).boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + from.width / 2, to.y + to.height / 2, { steps: 8 });
+    await page.mouse.up();
     await expect(editor.getByRole("textbox", { name: "Item 2" })).toHaveValue("C");
+    await expect(editor.getByRole("textbox", { name: "Item 3" })).toHaveValue("B");
 
     await editor.getByRole("textbox", { name: "Item 1" }).click();
     await page.keyboard.press("Alt+ArrowDown");
