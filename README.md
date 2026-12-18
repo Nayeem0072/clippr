@@ -147,7 +147,7 @@ The backend serves JSON under `/api`. Signed-in calls send `Authorization: Beare
 | `DELETE` | `/api/users/me/pins/:slug` | Signed in | Unpins a paste from your profile. Returns `{ pins }` |
 | `PUT` | `/api/users/me/pins` | Signed in | Reorders your profile pins: body `{ slugs }`, the slugs in their new order first (each one of your pins, at most once). Returns `{ pins }` |
 | `GET` | `/api/planner?date=` | Signed in | Your Daily Planner tasks for `date` (your local date, `YYYY-MM-DD`, within a day of the server's): new, carried over and done today, in your order. Each task has `id`, `text`, `done`, `first_day`, `dropped_day`, `drop_note` |
-| `POST` | `/api/planner/tasks` | Signed in | Adds a task to the end of today's list: body `{ date, text }` (1–500 characters; at most 500 open tasks). Returns `{ task }` (201) |
+| `POST` | `/api/planner/tasks` | Signed in | Adds a task to the end of today's list: body `{ date, text }` (1–500 characters; at most 500 tasks on today's list). Returns `{ task }` (201) |
 | `PATCH` | `/api/planner/tasks/:id` | Signed in, the task's owner | Ticks or unticks a task on today's list: body `{ date, done }`. 404 for someone else's task, 409 if it isn't on today's list |
 | `DELETE` | `/api/planner/tasks/:id?date=` | Signed in, the task's owner | Deletes a task added today. 409 for a carried-over task, which is dropped instead |
 | `POST` | `/api/planner/tasks/:id/drop` | Signed in, the task's owner | Takes a carried-over task off today's list: body `{ date, note? }` (note up to 500 characters). Past days keep it, with `dropped_day` and `drop_note` |

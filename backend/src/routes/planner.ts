@@ -113,6 +113,7 @@ app.post("/tasks/:id/drop", async (c) => {
   const found = await todaysTask(c, body.date);
   if (found.error) return found.error;
   if (found.task.first_day >= body.date) return c.json({ error: "Only a carried-over task is dropped; delete this one" }, 409);
+  if (found.task.done_day === body.date) return c.json({ error: "Untick the task before dropping it" }, 409);
   await dropTask(found.task.id, body.date, note || null);
   return c.json({ ok: true });
 });
