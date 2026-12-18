@@ -46,7 +46,7 @@ test.describe("Mobile Nav", () => {
     await more.click();
     const sheet = page.getByRole("dialog", { name: "More pages" });
     await expect(sheet).toBeVisible();
-    await expect(sheet.getByRole("link")).toHaveText(["Profile", "Collections", "Mux", "Groups", "Settings", "What's new"]);
+    await expect(sheet.getByRole("link")).toHaveText(["Profile", "Daily Planner", "Collections", "Mux", "Groups", "Settings", "What's new"]);
 
     await sheet.getByRole("link", { name: "Groups" }).click();
     await page.waitForURL("**/groups");

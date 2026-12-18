@@ -82,6 +82,12 @@ const SettingsIcon = () => (
     <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/>
   </svg>
 );
+const PlannerIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <rect x="2" y="3" width="12" height="11" rx="2" stroke="currentColor" strokeWidth="1.4" />
+    <path d="M2 6.5h12M5.5 1.8v2.4M10.5 1.8v2.4M5.8 10.2l1.5 1.5 3-3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
 // Books on a shelf: your pastes, pastes sent or shared with you, and the ones you saved.
 const LibraryIcon = () => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -175,6 +181,7 @@ export function Sidebar() {
         <NavLink to="/new" label="New Paste" icon={<PlusIcon />} exact />
         <NavLink to="/search" label="Search" icon={<SearchIcon />} />
         <NavLink to={`/${user?.handle}`} label="Activities" icon={<ActivityIcon />} active={onOwnPage && !profileView} />
+        <NavLink to="/planner" label="Daily Planner" icon={<PlannerIcon />} />
         <NavLink to="/library" href={libraryHref(libraryUnread)} label="Library" icon={<LibraryIcon />} badge={libraryUnread} />
         <NavLink to="/collections" label="Collections" icon={<FolderIcon />} />
         <NavLink to="/mux" label="Mux" icon={<MuxIcon />} />
@@ -271,6 +278,7 @@ const MoreIcon = () => (
 
 /** Pages reached from the phone nav's "More" sheet (the bar itself keeps five items). */
 const MORE_ITEMS = [
+  { to: "/planner", label: "Daily Planner", icon: <PlannerIcon /> },
   { to: "/collections", label: "Collections", icon: <FolderIcon /> },
   { to: "/mux", label: "Mux", icon: <MuxIcon /> },
   { to: "/groups", label: "Groups", icon: <OrgsIcon /> },
