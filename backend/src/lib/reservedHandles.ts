@@ -3,7 +3,7 @@
 export const RESERVED_HANDLES = new Set([
   "api", "docs", "join", "new", "paste", "login", "signup", "logout", "search", "trending",
   "settings", "groups", "shared", "saved", "focus", "mux", "collections", "admin", "health", "og", "oauth",
-  "whats-new", "claude", "library",
+  "whats-new", "claude", "library", "planner",
 ]);
 
 export function isReservedHandle(handle: string): boolean {

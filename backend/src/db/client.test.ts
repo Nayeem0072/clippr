@@ -64,6 +64,7 @@ describe("runMigrations", () => {
       "017_focus.sql",
       "018_share_read_state.sql",
       "019_profile_pins.sql",
+      "020_planner.sql",
     ]);
     expect(await runMigrations(db, false)).toEqual([]);
   });

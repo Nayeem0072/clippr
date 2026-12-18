@@ -145,6 +145,14 @@ The backend serves JSON under `/api`. Signed-in calls send `Authorization: Beare
 | `PUT` | `/api/users/me/pins/:slug` | Signed in, the paste's owner | Pins a public or group paste to your profile, at the end. Up to 6 (409 past that; 400 for a private paste, 403 for someone else's). Returns `{ pins }` |
 | `DELETE` | `/api/users/me/pins/:slug` | Signed in | Unpins a paste from your profile. Returns `{ pins }` |
 | `PUT` | `/api/users/me/pins` | Signed in | Reorders your profile pins: body `{ slugs }`, the slugs in their new order first (each one of your pins, at most once). Returns `{ pins }` |
+| `GET` | `/api/planner?date=` | Signed in | Your Daily Planner tasks for `date` (your local date, `YYYY-MM-DD`, within a day of the server's): new, carried over and done today, in your order. Each task has `id`, `text`, `done`, `first_day`, `dropped_day`, `drop_note` |
+| `POST` | `/api/planner/tasks` | Signed in | Adds a task to the end of today's list: body `{ date, text }` (1–500 characters; at most 500 tasks on today's list). Returns `{ task }` (201) |
+| `PATCH` | `/api/planner/tasks/:id` | Signed in, the task's owner | Ticks or unticks a task on today's list: body `{ date, done }`. 404 for someone else's task, 409 if it isn't on today's list |
+| `DELETE` | `/api/planner/tasks/:id?date=` | Signed in, the task's owner | Deletes a task added today. 409 for a carried-over task, which is dropped instead |
+| `POST` | `/api/planner/tasks/:id/drop` | Signed in, the task's owner | Takes a carried-over task off today's list: body `{ date, note? }` (note up to 500 characters). Past days keep it, with `dropped_day` and `drop_note` |
+| `PUT` | `/api/planner/order` | Signed in | Reorders today's list: body `{ ids }`, your task ids top first. 404 if any id isn't yours |
+| `GET` | `/api/planner/days?date=` | Signed in | A page of your past days that had tasks, newest first: `{ days: [{ day, total, done }] }` |
+| `GET` | `/api/planner/days/:day?date=` | Signed in | One past day's tasks as they ended that day (`done` = ticked that day). 400 for today or later |
 
 ## Testing
 

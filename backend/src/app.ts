@@ -15,6 +15,7 @@ import collectionRoutes from "./routes/collections.js";
 import trendingRoutes from "./routes/trending.js";
 import { ogRoutes } from "./routes/og.js";
 import tokenRoutes from "./routes/tokens.js";
+import plannerRoutes from "./routes/planner.js";
 import { oauthRoutes, wellKnownRoutes } from "./routes/oauth.js";
 import { mcpRoutes } from "./mcp/server.js";
 
@@ -40,6 +41,7 @@ app.route("/api/collections", collectionRoutes);
 app.route("/api/trending", trendingRoutes);
 app.route("/api/og", ogRoutes);
 app.route("/api/tokens", tokenRoutes);
+app.route("/api/planner", plannerRoutes);
 app.route("/api/oauth", oauthRoutes);
 app.route("/api/mcp", mcpRoutes);
 // OAuth discovery for MCP clients. vercel.json rewrites /.well-known/* to the function, which
