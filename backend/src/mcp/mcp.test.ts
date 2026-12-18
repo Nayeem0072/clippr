@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll } from "bun:test";
 import { call, rpc, signupWithToken, slugFrom, tool, uid, type Json } from "../test/helpers.js";
 import { canonicalTopic, matchTopics, renderIndex, renderOverview, topicKey, type MemoryListItem } from "../lib/memory.js";
 import { FULL_INDEX_MAX } from "./tools.js";
+import { db } from "../db/client.js";
 
 let alice: Awaited<ReturnType<typeof signupWithToken>>;
 let bob: Awaited<ReturnType<typeof signupWithToken>>;
@@ -909,5 +910,83 @@ describe("sheet tools", () => {
     expect((await tool(alice.pat, "write_sheet", { slug: code, title: "c", rows: [["a"]] })).text).toContain("isn't a sheet");
     const pub = slugFrom((await tool(alice.pat, "write_sheet", { title: "P", rows: [["a"]], privacy: "public" })).text);
     expect((await tool(bob.pat, "set_cells", { slug: pub, cells: [{ ref: "A1", value: 1 }] })).text).toContain("can't change this sheet");
+  });
+});
+
+describe("Daily Planner tools", () => {
+  const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const today = day(0);
+  const yesterday = day(-1);
+
+  it("adds, reads and ticks today's tasks, by number or text", async () => {
+    const u = await signupWithToken("plan");
+    expect((await tool(u.pat, "planner_today", { date: today })).text).toContain("nothing planned yet");
+    const added = await tool(u.pat, "planner_add", { items: ["Write the report", "Call the bank"], date: today });
+    expect(added.text).toContain("1. [ ] Write the report\n2. [ ] Call the bank");
+
+    const ticked = await tool(u.pat, "planner_check", { items: [2, "report"], date: today });
+    expect(ticked.text).toContain("(2 of 2 done)");
+    expect((await tool(u.pat, "planner_check", { items: ["bank"], checked: false, date: today })).text).toContain("2. [ ] Call the bank");
+
+    const rest = await call("GET", `/api/planner?date=${today}`, undefined, u.token);
+    expect(rest.data.tasks.map((t: Json) => [t.text, t.done])).toEqual([["Write the report", true], ["Call the bank", false]]);
+  });
+
+  it("shows carried-over tasks and how earlier days ended, dropped ones with their note", async () => {
+    const u = await signupWithToken("plan");
+    await tool(u.pat, "planner_add", { items: ["Old task", "Done task", "Let go"], date: yesterday });
+    await tool(u.pat, "planner_check", { items: ["Done task"], date: yesterday });
+    const letGo = (await call("GET", `/api/planner?date=${today}`, undefined, u.token)).data.tasks.find((t: Json) => t.text === "Let go");
+    expect((await call("POST", `/api/planner/tasks/${letGo.id}/drop`, { date: today, note: "Not needed" }, u.token)).status).toBe(200);
+
+    expect((await tool(u.pat, "planner_today", { date: today })).text).toContain(`1. [ ] Old task (from ${yesterday})`);
+    expect((await tool(u.pat, "planner_past", { date: today })).text).toContain(`- ${yesterday}: 1 of 3 done`);
+    const past = await tool(u.pat, "planner_past", { date: today, day: yesterday });
+    expect(past.text).toContain("1. [ ] Old task (carried over)");
+    expect(past.text).toContain("2. [x] Done task (done)");
+    expect(past.text).toContain(`3. [ ] Let go (dropped ${today}: Not needed)`);
+  });
+
+  it("lists earlier days a page at a time", async () => {
+    const u = await signupWithToken("plan");
+    for (const d of [day(-4), day(-3), day(-2)]) {
+      await db.query("INSERT INTO planner_tasks (user_id, text, position, first_day, done_day) VALUES (?, ?, 0, ?, ?)").run(u.user.id, `On ${d}`, d, d);
+    }
+    const page = await tool(u.pat, "planner_past", { date: today, limit: 2.5 });
+    expect(page.isError).toBe(false);
+    expect(page.text).toContain(`- ${day(-2)}: 1 of 1 done\n- ${day(-3)}: 1 of 1 done\n…and 1 earlier day`);
+  });
+
+  it("adds nothing when the tasks don't all fit on today's list", async () => {
+    const u = await signupWithToken("plan");
+    for (let i = 0; i < 499; i++) {
+      await db.query("INSERT INTO planner_tasks (user_id, text, position, first_day) VALUES (?, ?, ?, ?)").run(u.user.id, `t${i}`, i, today);
+    }
+    const r = await tool(u.pat, "planner_add", { items: ["a", "b"], date: today });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("room for 1 more. Nothing was added.");
+    expect((await call("GET", `/api/planner?date=${today}`, undefined, u.token)).data.tasks).toHaveLength(499);
+  });
+
+  it("refuses missing or bad dates, days, items and unknown tasks", async () => {
+    const u = await signupWithToken("plan");
+    expect((await tool(u.pat, "planner_today")).text).toContain("date is required");
+    expect((await tool(u.pat, "planner_today", { date: day(-5) })).text).toContain("local today");
+    expect((await tool(u.pat, "planner_today", { date: "soon" })).text).toContain("YYYY-MM-DD");
+    expect((await tool(u.pat, "planner_past", { day: today, date: today })).text).toContain("before today");
+    expect((await tool(u.pat, "planner_add", { items: [], date: today })).isError).toBe(true);
+    expect((await tool(u.pat, "planner_add", { items: ["x".repeat(501)], date: today })).isError).toBe(true);
+    expect((await tool(u.pat, "planner_add", { items: Array(51).fill("x"), date: today })).text).toContain("At most 50 items");
+    expect((await tool(u.pat, "planner_check", { items: [1], date: today })).text).toContain("There is no item 1");
+    expect((await tool(u.pat, "planner_check", { items: [1], checked: "yes", date: today })).text).toContain("checked must be true or false");
+    expect((await tool(u.pat, "planner_past", { date: today })).text).toBe("No earlier days yet.");
+  });
+
+  it("keeps each user's planner to themselves", async () => {
+    const a = await signupWithToken("plan");
+    const b = await signupWithToken("plan");
+    await tool(a.pat, "planner_add", { items: ["Private plan"], date: today });
+    expect((await tool(b.pat, "planner_today", { date: today })).text).not.toContain("Private plan");
+    expect((await tool(b.pat, "planner_check", { items: ["Private plan"], date: today })).isError).toBe(true);
   });
 });

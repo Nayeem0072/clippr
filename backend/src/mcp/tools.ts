@@ -38,6 +38,7 @@ import {
   type TopicAdjusted,
 } from "../lib/memory.js";
 import { getFocus, type FocusItem } from "../lib/focus.js";
+import { MAX_PLANNER_TASKS, MAX_PLANNER_TEXT, addTask, isDay, pastDays, setDone, tasksOn, todayError, type PlannerTask } from "../lib/planner.js";
 import { pasteUrl, siteUrl } from "../lib/siteUrl.js";
 import type { AuthUser, Collection, Document } from "../types/index.js";
 
@@ -169,6 +170,42 @@ const TOPIC_SCHEMA = {
   type: "string",
   description: "Folder-like topic for the index. Use / to nest, e.g. \"projects/clippr\" or \"learning/rust\". Reuse topics already in the index.",
 };
+
+const DATE_SCHEMA = {
+  type: "string",
+  description: "The user's local date today, as YYYY-MM-DD.",
+};
+
+/** The `date` argument (the user's local today), checked like the REST API. */
+function plannerDate(args: Args): string {
+  const day = str(args, "date", { required: true })!.trim();
+  const err = todayError(day);
+  return err ? fail(err) : day;
+}
+
+/** The `items` argument: 1 to MAX_PLANNER_ITEMS entries. */
+function plannerItems(args: Args): unknown[] {
+  const raw = args.items;
+  if (!Array.isArray(raw) || raw.length === 0) fail("items must be a non-empty array");
+  if ((raw as unknown[]).length > MAX_PLANNER_ITEMS) fail(`At most ${MAX_PLANNER_ITEMS} items per call`);
+  return raw as unknown[];
+}
+
+const MAX_PLANNER_ITEMS = 50;
+
+/** Today's planner as a numbered task list. */
+function renderPlanner(day: string, tasks: PlannerTask[]): string {
+  if (tasks.length === 0) return `Daily Planner for ${day}: nothing planned yet.`;
+  const done = tasks.filter((t) => t.done).length;
+  const lines = tasks.map((t, i) => `${i + 1}. [${t.done ? "x" : " "}] ${t.text}${t.first_day < day ? ` (from ${t.first_day})` : ""}`);
+  return `Daily Planner for ${day} (${done} of ${tasks.length} done):\n${lines.join("\n")}`;
+}
+
+/** One task of a past day: done that day, carried over, or dropped later (with its note). */
+function pastLine(t: PlannerTask, i: number): string {
+  const state = t.done ? "done" : t.dropped_day ? `dropped ${t.dropped_day}${t.drop_note ? `: ${t.drop_note}` : ""}` : "carried over";
+  return `${i + 1}. [${t.done ? "x" : " "}] ${t.text} (${state})`;
+}
 
 /** Above this many notes, memory_index without a topic returns an overview instead of the whole index. */
 export const FULL_INDEX_MAX = 30;
@@ -452,6 +489,111 @@ export const TOOLS: Tool[] = [
       const items = await getFocus(user.id, limit);
       if (items.length === 0) return text("Nothing in focus yet: the list fills up as the user opens, edits and comments on pastes, or pins them.");
       return text(items.map(focusLine).join("\n"));
+    },
+  },
+  {
+    name: "planner_today",
+    title: "Read today's Daily Planner",
+    description:
+      "The user's Daily Planner for today: their own to-do list for the day (not a paste). Tasks they didn't finish on earlier days carry over and say which day they're from. " +
+      "Use it for \"what's on my plate today?\" or before adding or ticking tasks.",
+    inputSchema: { type: "object", properties: { date: DATE_SCHEMA }, required: ["date"], additionalProperties: false },
+    annotations: { readOnlyHint: true },
+    async run(user, args) {
+      const day = plannerDate(args);
+      return text(renderPlanner(day, await tasksOn(user.id, day)));
+    },
+  },
+  {
+    name: "planner_add",
+    title: "Add to the Daily Planner",
+    description:
+      "Add tasks to the end of the user's Daily Planner for today, e.g. when they say \"add X to my planner\" or \"remind me today to…\". Returns today's list.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        items: { type: "array", items: { type: "string" }, description: "The new tasks' text, one per task." },
+        date: DATE_SCHEMA,
+      },
+      required: ["items", "date"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    async run(user, args) {
+      const day = plannerDate(args);
+      const items = plannerItems(args).map((t) => (typeof t === "string" ? t.replace(/\s+/g, " ").trim() : fail("items must be strings")));
+      if (items.some((t) => !t || t.length > MAX_PLANNER_TEXT)) fail(`Each task must be 1–${MAX_PLANNER_TEXT} characters`);
+      const room = MAX_PLANNER_TASKS - (await tasksOn(user.id, day)).length;
+      if (items.length > room) fail(`Today's list holds ${MAX_PLANNER_TASKS} tasks; there is room for ${Math.max(room, 0)} more. Nothing was added.`);
+      let added = 0;
+      for (const t of items) {
+        if (!(await addTask(user.id, day, t))) fail(`Today's list is full: added ${added} of ${items.length}.`);
+        added++;
+      }
+      return text(`Added ${items.length} task${items.length === 1 ? "" : "s"}.\n\n${renderPlanner(day, await tasksOn(user.id, day))}`);
+    },
+  },
+  {
+    name: "planner_check",
+    title: "Tick Daily Planner tasks",
+    description:
+      "Tick (or untick) tasks on the user's Daily Planner for today, e.g. after finishing one. Name tasks by their number in planner_today (1 = first) or by their text; a unique part of the text is enough. Returns today's list.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        items: { type: "array", items: { type: ["string", "number"] }, description: "Tasks to change: numbers (1-based) and/or text." },
+        checked: { type: "boolean", description: "true ticks (default), false unticks." },
+        date: DATE_SCHEMA,
+      },
+      required: ["items", "date"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    async run(user, args) {
+      const day = plannerDate(args);
+      const refs = plannerItems(args);
+      if (args.checked !== undefined && typeof args.checked !== "boolean") fail("checked must be true or false");
+      const checked = args.checked !== false;
+      const tasks = await tasksOn(user.id, day);
+      const list = tasks.map((t) => ({ checked: t.done, text: t.text }));
+      const hits = refs.map((ref) => {
+        const hit = findChecklistItem(list, ref);
+        return hit.ok ? tasks[hit.index] : fail(hit.error);
+      });
+      for (const t of new Set(hits)) await setDone(t.id, day, checked);
+      return text(`${checked ? "Ticked" : "Unticked"} ${new Set(hits).size}.\n\n${renderPlanner(day, await tasksOn(user.id, day))}`);
+    },
+  },
+  {
+    name: "planner_past",
+    title: "Read past Daily Planner days",
+    description:
+      "The user's earlier days in the Daily Planner. Without day: the latest days that had tasks, each with how many were done. With day (YYYY-MM-DD, before today): that day's tasks as the day ended. Use it for \"what did I get done yesterday?\" or \"what did I plan on Monday?\".",
+    inputSchema: {
+      type: "object",
+      properties: {
+        day: { type: "string", description: "A day before today, YYYY-MM-DD." },
+        limit: { type: "number", description: "Without day: how many days, 1–60, default 7." },
+        date: DATE_SCHEMA,
+      },
+      required: ["date"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true },
+    async run(user, args) {
+      const today = plannerDate(args);
+      const day = str(args, "day")?.trim();
+      if (day) {
+        if (!isDay(day) || day >= today) fail("day must be a date before today, as YYYY-MM-DD");
+        const tasks = await tasksOn(user.id, day);
+        if (tasks.length === 0) return text(`No tasks on ${day}.`);
+        return text(`${day}:\n${tasks.map(pastLine).join("\n")}`);
+      }
+      const limit = Math.max(1, Math.min(Math.floor(num(args, "limit") ?? 7), 60));
+      const { items, meta } = await pastDays(user.id, today, { page: 1, limit, offset: 0 });
+      if (items.length === 0) return text("No earlier days yet.");
+      const more = meta.has_more ? `\n…and ${meta.total - items.length} earlier day${meta.total - items.length === 1 ? "" : "s"}; raise limit to see them.` : "";
+      return text(`Earlier days, newest first:\n${items.map((d) => `- ${d.day}: ${d.done} of ${d.total} done`).join("\n")}${more}`);
     },
   },
   {
