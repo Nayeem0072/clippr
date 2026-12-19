@@ -15,3 +15,8 @@ export const setDefaultGroupId = (id: number | null): void => {
   if (id === null) localStorage.removeItem(GROUP_KEY);
   else localStorage.setItem(GROUP_KEY, String(id));
 };
+
+const MD_MODE_KEY = "clippr-md-mode";
+export type MarkdownMode = "normal" | "block";
+export const getMarkdownMode = (): MarkdownMode => (localStorage.getItem(MD_MODE_KEY) === "block" ? "block" : "normal");
+export const setMarkdownMode = (m: MarkdownMode) => localStorage.setItem(MD_MODE_KEY, m);

@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-19",
+    kind: "new",
+    title: "Block editing for Markdown",
+    description:
+      "Markdown pastes now have a Block mode next to Normal: your page shows as blocks you click to edit. Type / in an empty block to make it a heading, list, to-do, quote, code block, table or divider, press Enter for a new block, and drag the handle (or Alt+↑/↓) to move one. It's the same Markdown underneath, so you can switch back any time, and your choice is remembered.",
+    link: { to: "/new", label: "Try it" },
+  },
+  {
+    date: "2026-12-19",
     kind: "improved",
     title: "Daily Planner in Mux",
     description:

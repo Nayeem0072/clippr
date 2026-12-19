@@ -427,6 +427,74 @@
 .md-toolbar-sep { flex-shrink: 0; width: 1px; height: 18px; margin: 0 4px; background: var(--color-border-subtle); }
 .mux-md-edit { display: flex; flex-direction: column; height: 100%; }
 .mux-md-edit .code-editor-wrapper { flex: 1; min-height: 0; }
+.mux-md-bar { display: flex; align-items: center; flex-shrink: 0; border-bottom: 1px solid var(--color-border-subtle); }
+.mux-md-bar .md-toolbar.compact { flex: 1; min-width: 0; border-bottom: none; }
+.mux-md-bar .md-mode-toggle { margin: 4px 6px; }
+
+/* Markdown editor: Normal / Block switch */
+.md-editor-tablist { display: flex; gap: 4px; }
+.md-editor-tabs { align-items: center; }
+.md-mode-toggle { display: inline-flex; flex-shrink: 0; padding: 2px; gap: 2px; border-radius: 8px; background: var(--color-border-subtle); margin-bottom: 4px; }
+.md-mode-btn {
+  border: none; background: none; padding: 4px 10px; border-radius: 6px;
+  font-size: 12px; font-weight: 500; color: var(--color-ink-3); cursor: pointer;
+}
+.md-mode-btn:hover { color: var(--color-ink); }
+.md-mode-btn.active { background: var(--color-card); color: var(--color-ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+.md-mode-btn:focus-visible { outline: 2px solid var(--color-blue); outline-offset: 1px; }
+
+/* Markdown editor: Block mode */
+.md-blocks { min-height: 260px; border-radius: 10px; padding: 1rem 1.25rem 1rem 0.5rem; }
+.md-blocks.fill { height: 100%; min-height: 0; overflow: auto; border-radius: 0; }
+.md-block { display: flex; align-items: flex-start; gap: 4px; border-radius: 6px; }
+.md-block.dragging { background: var(--color-hover-overlay); }
+.md-block-handle {
+  display: flex; flex-shrink: 0; padding: 8px 4px; color: var(--color-ink-3);
+  cursor: grab; touch-action: none; opacity: 0;
+}
+.md-block:hover .md-block-handle,
+.md-block:focus-within .md-block-handle,
+.md-block.dragging .md-block-handle { opacity: 1; }
+.md-block.dragging .md-block-handle { cursor: grabbing; }
+.md-block-body { flex: 1; min-width: 0; }
+.md-block-show { padding: 3px 6px; border-radius: 6px; cursor: text; min-height: 1.75em; }
+.md-block-show:hover { background: var(--color-hover-overlay); }
+.md-block-show:focus-visible { outline: 2px solid var(--color-blue); outline-offset: 0; }
+.md-block-view > :first-child { margin-top: 0; }
+.md-block-view > :last-child { margin-bottom: 0; }
+.md-block-view { padding: 0.25em 0; }
+.md-block-view li { margin: 0; }
+.md-block-empty { color: var(--color-ink-3); font-size: 13px; }
+.md-block-input {
+  display: block; width: 100%; resize: none; overflow: hidden; box-sizing: border-box;
+  padding: 6px; border: 1px solid var(--color-border); border-radius: 6px;
+  background: var(--color-card); color: var(--color-ink);
+  font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 1.6; outline: none;
+}
+.md-block-input:focus { border-color: var(--color-blue); }
+.md-block-menu {
+  margin: 4px 0 0; padding: 4px;
+  width: min(260px, 100%); max-height: 240px; overflow: auto;
+  background: var(--color-card); border: 1px solid var(--color-border); border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+.md-block-menu-item {
+  display: flex; justify-content: space-between; gap: 12px; padding: 7px 10px; border-radius: 6px;
+  font-size: 13px; color: var(--color-ink); cursor: pointer;
+}
+.md-block-menu-item[aria-selected="true"], .md-block-menu-item:hover { background: var(--color-hover-overlay); }
+.md-block-menu-hint { color: var(--color-ink-3); font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+.md-block-add {
+  margin: 6px 0 0 22px; padding: 6px 6px; border: none; background: none;
+  color: var(--color-ink-3); font-size: 13px; cursor: pointer;
+}
+.md-block-add:hover { color: var(--color-blue); }
+@media (max-width: 768px) {
+  .md-blocks { padding: 0.75rem 0.75rem 0.75rem 0.25rem; }
+  .md-block-handle { opacity: 1; padding: 10px 4px; }
+  .md-block-input { font-size: 16px; }
+  .md-mode-btn { padding: 6px 12px; }
+}
 @media (max-width: 768px) { .md-toolbar-btn { min-width: 36px; height: 34px; } }
 
 /* Mobile nav */

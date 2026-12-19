@@ -3,13 +3,16 @@ import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
 import { CodeEditor } from "../ui/CodeEditor";
 import { MarkdownView } from "./MarkdownView";
 import { MarkdownToolbar, markdownShortcuts } from "./MarkdownToolbar";
+import { BlockEditor } from "./BlockEditor";
+import { MarkdownModeToggle, useMarkdownMode } from "./MarkdownModeToggle";
 
 const MIN_HEIGHT = "260px";
 
-/** Markdown source with GitHub-style Write / Preview tabs. */
+/** Markdown source with GitHub-style Write / Preview tabs, or (Block mode) Notion-style blocks. */
 export function MarkdownEditor({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [tab, setTab] = useState<"write" | "preview">("write");
   const editorRef = useRef<ReactCodeMirrorRef>(null);
+  const [mode, setMode] = useMarkdownMode();
   const tabs = [
     { id: "write", label: "Write" },
     { id: "preview", label: "Preview" },
@@ -17,7 +20,9 @@ export function MarkdownEditor({ value, onChange }: { value: string; onChange: (
 
   return (
     <div className="md-editor">
-      <div className="md-editor-tabs" role="tablist" aria-label="Markdown editor">
+      <div className="md-editor-tabs">
+        {mode === "normal" && (
+        <div className="md-editor-tablist" role="tablist" aria-label="Markdown editor">
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -30,8 +35,14 @@ export function MarkdownEditor({ value, onChange }: { value: string; onChange: (
             {t.label}
           </button>
         ))}
+        </div>
+        )}
+        <span style={{ flex: 1 }} />
+        <MarkdownModeToggle mode={mode} onChange={setMode} />
       </div>
-      {tab === "write" ? (
+      {mode === "block" ? (
+        <BlockEditor value={value} onChange={onChange} />
+      ) : tab === "write" ? (
         <>
         <MarkdownToolbar editor={editorRef} />
         <CodeEditor
