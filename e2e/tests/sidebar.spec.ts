@@ -55,7 +55,7 @@ test.describe("Sidebar collapse", () => {
     const activities = sidebar.getByRole("link", { name: "Activities", exact: true });
 
     await expect(sidebar.getByRole("navigation", { name: "Account" }).getByRole("link"))
-      .toHaveText(["Profile", "Groups", "Settings", "What's new"]);
+      .toHaveText(["Daily Planner", "Profile", "Groups", "Settings", "What's new"]);
 
     await profile.click();
     await expect(page).toHaveURL(/\/sb-[^/?]+\?view=profile$/);

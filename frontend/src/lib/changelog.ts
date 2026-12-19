@@ -19,6 +19,14 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-19",
     kind: "improved",
+    title: "Daily Planner in Mux",
+    description:
+      "Open today's plan from the Planner button in Mux without leaving your panes: add and tick tasks in a drawer on the right (a sheet on phones). The button shows how many tasks are still open. In the menu, Daily Planner now sits just above Profile.",
+    link: { to: "/mux", label: "Open Mux" },
+  },
+  {
+    date: "2026-12-19",
+    kind: "improved",
     title: "Claude can use your Daily Planner",
     description:
       "Connected to clippr, Claude can read today's plan, add tasks, tick them off and tell you how earlier days went. Ask it \"what's on my planner today?\" or \"add 'call the bank' to my planner\".",
