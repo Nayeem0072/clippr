@@ -1,6 +1,6 @@
 import { test, expect, uid } from "../fixtures";
 
-const MD = "- apple\n- pear\n  - nested\n\n1. first\n2. second\n\n- [ ] todo\n- [x] done\n";
+const MD = "- apple\n- pear\n  - nested\n\n1. first\n2. second\n\n- [ ] todo\n- [x] done\n\ntext\n\n- [ ] loose a\n\n- [x] loose b\n";
 
 test("Markdown lists show bullets and numbers; to-dos show only their checkbox", async ({ page, auth }) => {
   const id = uid();
@@ -22,5 +22,6 @@ test("Markdown lists show bullets and numbers; to-dos show only their checkbox",
   expect(await listStyle(item("nested").locator("xpath=.."))).toBe("circle");
   expect(await listStyle(item("first").locator("xpath=.."))).toBe("decimal");
   expect(await listStyle(item("todo"))).toBe("none");
+  expect(await listStyle(item("loose a"))).toBe("none");
   expect(await listStyle(item("apple"))).toBe("disc");
 });
