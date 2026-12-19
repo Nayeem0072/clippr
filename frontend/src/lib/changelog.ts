@@ -18,6 +18,13 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-19",
+    kind: "fixed",
+    title: "Bullets and numbers in Markdown lists",
+    description:
+      "Lists in Markdown pastes show their bullets and numbers again, nested lists get hollow bullets, and to-do items show just their checkbox.",
+  },
+  {
+    date: "2026-12-19",
     kind: "new",
     title: "Block editing for Markdown",
     description:
