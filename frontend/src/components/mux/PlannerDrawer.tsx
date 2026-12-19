@@ -17,17 +17,22 @@ export function PlannerDrawer({ open, onClose, today }: IProps) {
   const isMobile = useIsMobile();
   const [past, setPast] = useState(false);
   const [openDay, setOpenDay] = useState<string | null>(null);
+  const [highlight, setHighlight] = useState<number | null>(null);
   const ref = useRef<HTMLElement>(null);
 
   useEffect(() => {
     if (!open || isMobile) return;
+    const prev = document.activeElement as HTMLElement | null;
     ref.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       const inside = ref.current?.contains(document.activeElement) || document.activeElement === document.body;
-      if (e.key === "Escape" && inside) onClose();
+      if (e.key === "Escape" && inside && !e.defaultPrevented) onClose();
     };
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      prev?.focus?.();
+    };
   }, [open, isMobile, onClose]);
 
   const body = (
@@ -43,9 +48,9 @@ export function PlannerDrawer({ open, onClose, today }: IProps) {
       </div>
       <div className="mux-planner-body">
         {past ? (
-          <PlannerPastDays today={today} openDay={openDay} highlight={null} onToggle={(d) => setOpenDay(d === openDay ? null : d)} />
+          <PlannerPastDays today={today} openDay={openDay} highlight={highlight} onToggle={(d) => { setOpenDay(d === openDay ? null : d); setHighlight(null); }} />
         ) : (
-          <PlannerToday today={today} />
+          <PlannerToday today={today} onOpenDay={(d, id) => { setPast(true); setOpenDay(d); setHighlight(id); }} />
         )}
       </div>
     </>

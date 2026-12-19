@@ -572,6 +572,7 @@
   display: flex;
   min-width: 0;
   min-height: 0;
+  isolation: isolate;
 }
 .mux-pane {
   flex: 1;
@@ -2714,6 +2715,7 @@ section.planner-card { padding: 16px; display: flex; flex-direction: column; gap
   color: var(--color-team); background: color-mix(in srgb, var(--color-team) 12%, transparent); text-decoration: none;
 }
 .planner-from:hover { text-decoration: underline; }
+button.planner-from { border: none; font-family: inherit; cursor: pointer; }
 .planner-drop {
   flex: 1 0 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px;
   margin: 4px 0 6px; padding: 12px; border-radius: 10px; background: var(--color-surface); border: 1px solid var(--color-border);

@@ -3,9 +3,15 @@ import { test, expect, uid } from "../fixtures";
 const API = "http://localhost:5173/api";
 
 const pad = (n: number) => String(n).padStart(2, "0");
-const localDay = () => {
+const localDay = (offset = 0) => {
   const d = new Date();
+  d.setDate(d.getDate() + offset);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+const shortDay = (offset = 0) => {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 };
 
 async function login(auth: any, prefix: string) {
@@ -52,6 +58,32 @@ test.describe("Daily Planner in Mux", () => {
 
     await page.keyboard.press("Escape");
     await expect(drawer).toBeHidden();
+    await expect(page.getByRole("button", { name: "Daily Planner, 1 open" })).toBeFocused();
+  });
+
+  test("a carried-over task opens its first day inside the drawer, and Escape in the drop box keeps the drawer open", async ({ page, auth }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    const token = await login(auth, "mxplc");
+    const r = await page.request.post(`${API}/planner/tasks`, {
+      headers: { authorization: `Bearer ${token}` },
+      data: { date: localDay(-1), text: "Left from yesterday" },
+    });
+    expect(r.status()).toBe(201);
+
+    await page.goto("/mux");
+    await page.getByRole("button", { name: "Daily Planner, 1 open" }).click();
+    const drawer = page.getByRole("dialog", { name: "Daily Planner" });
+
+    await drawer.getByText("Left from yesterday").hover();
+    await drawer.getByRole("button", { name: "Drop Left from yesterday" }).click();
+    await drawer.getByRole("textbox", { name: "Other reason" }).press("Escape");
+    await expect(drawer.getByRole("textbox", { name: "Other reason" })).toHaveCount(0);
+    await expect(drawer).toBeVisible();
+
+    await drawer.getByRole("button", { name: `from ${shortDay(-1)}` }).click();
+    expect(new URL(page.url()).pathname).toBe("/mux");
+    await expect(drawer.getByRole("tab", { name: "Previous days" })).toHaveAttribute("aria-selected", "true");
+    await expect(drawer.getByTestId("planner-day-tasks").getByText("Left from yesterday")).toBeVisible();
   });
 
   test("with nothing open the button has no count, and on a phone the planner is a bottom sheet", async ({ page, auth }) => {

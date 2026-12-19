@@ -33,7 +33,10 @@ export default function DropTaskPanel({ text, onDrop, onKeep }: IProps) {
           onChange={(e) => setNote(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") onDrop(note.trim());
-            if (e.key === "Escape") onKeep();
+            if (e.key === "Escape") {
+              e.preventDefault();
+              onKeep();
+            }
           }}
         />
         <Button size="sm" onClick={() => onDrop(note.trim())}>Remove task</Button>

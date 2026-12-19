@@ -11,6 +11,8 @@ import DropTaskPanel from "./DropTaskPanel";
 interface IProps {
   /** Today's local date, `YYYY-MM-DD`. */
   today: string;
+  /** Opens a carried-over task's first day in place; without it the tag links to the Planner page. */
+  onOpenDay?: (day: string, taskId: number) => void;
 }
 
 type TodayData = { date: string; tasks: PlannerTask[] };
@@ -27,7 +29,7 @@ const HandleIcon = () => (
 );
 
 /** Today's planner list: add, tick, reorder (drag or Alt+↑/↓), delete, and drop carried-over tasks. */
-export default function PlannerToday({ today }: IProps) {
+export default function PlannerToday({ today, onOpenDay }: IProps) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const key = ["planner", today];
@@ -197,7 +199,17 @@ export default function PlannerToday({ today }: IProps) {
                     }}
                   />
                   <label htmlFor={`planner-task-${t.id}`} className="planner-text">{t.text}</label>
-                  {isCarried && !t.done && (
+                  {isCarried && !t.done && onOpenDay && (
+                    <button
+                      type="button"
+                      className="planner-from"
+                      title="Open the day this task was first planned"
+                      onClick={() => onOpenDay(t.first_day, t.id)}
+                    >
+                      from {formatDay(t.first_day)}
+                    </button>
+                  )}
+                  {isCarried && !t.done && !onOpenDay && (
                     <Link
                       className="planner-from"
                       to={`/planner?view=past&day=${t.first_day}&task=${t.id}`}
