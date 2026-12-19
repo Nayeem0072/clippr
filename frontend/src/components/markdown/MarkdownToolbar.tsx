@@ -1,6 +1,9 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { EditorView, keymap, Prec, type Extension, type ReactCodeMirrorRef } from "@uiw/react-codemirror";
 import { applyFormat, type FormatAction } from "../../lib/markdownFormat";
+import { insertEmbed, pasteUrl } from "../../lib/pasteEmbeds";
+import { EmbedPicker } from "./EmbedPicker";
+import { embedHighlight } from "./embedHighlight";
 
 /** Applies a format action to the editor's main selection as one undoable change. */
 export function formatView(view: EditorView, action: FormatAction) {
@@ -30,6 +33,22 @@ export const markdownShortcuts = (vimMode: boolean): Extension[] =>
   vimMode
     ? []
     : [Prec.high(keymap.of(SHORTCUTS.map(([key, action]) => ({ key, run: (v: EditorView) => (formatView(v, action), true) }))))];
+
+/** Everything the Markdown CodeEditor adds: the shortcuts and the embed-link highlight. */
+export const markdownExtensions = (vimMode: boolean): Extension[] => [...markdownShortcuts(vimMode), embedHighlight];
+
+/** Puts a link to `slug` on a paragraph of its own at the selection. */
+function insertEmbedLink(view: EditorView, slug: string) {
+  const { from, to } = view.state.selection.main;
+  const r = insertEmbed(view.state.doc.toString(), from, to, pasteUrl(slug, window.location.origin));
+  view.dispatch({
+    changes: { from: r.from, to: r.to, insert: r.insert },
+    selection: { anchor: r.anchor },
+    scrollIntoView: true,
+    userEvent: "input.embed",
+  });
+  view.focus();
+}
 
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 const keyLabel = (action: FormatAction) => {
@@ -68,6 +87,7 @@ const BUTTONS: ({ action: FormatAction; label: string; icon: React.ReactNode } |
 /** Formatting buttons for a Markdown CodeEditor. */
 export function MarkdownToolbar({ editor, compact }: { editor: React.RefObject<ReactCodeMirrorRef>; compact?: boolean }) {
   const barRef = useRef<HTMLDivElement>(null);
+  const [picking, setPicking] = useState(false);
 
   // Arrow keys move between buttons (one tab stop for the whole bar).
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -110,6 +130,31 @@ export function MarkdownToolbar({ editor, compact }: { editor: React.RefObject<R
           </button>
         );
       })}
+      <span className="md-toolbar-sep" aria-hidden="true" />
+      <button
+        type="button"
+        className="md-toolbar-btn md-toolbar-embed"
+        aria-label="Embed paste"
+        title="Embed paste"
+        tabIndex={-1}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setPicking(true)}
+      >
+        {svg(<><rect x="1.5" y="1.5" width="13" height="13" rx="2" /><rect x="4.5" y="4.5" width="7" height="7" rx="1" /></>)}
+        {!compact && <span className="md-toolbar-label" aria-hidden="true">Embed paste</span>}
+      </button>
+      <EmbedPicker
+        open={picking}
+        onPick={(slug) => {
+          setPicking(false);
+          const view = editor.current?.view;
+          if (view) insertEmbedLink(view, slug);
+        }}
+        onCancel={() => {
+          setPicking(false);
+          editor.current?.view?.focus();
+        }}
+      />
     </div>
   );
 }

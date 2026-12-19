@@ -23,7 +23,7 @@ import { SheetEditor } from "../sheet/SheetEditor";
 import { SheetView } from "../sheet/SheetView";
 import { PaneMenu } from "./PaneMenu";
 import { isMarkdownDoc } from "../../lib/markdown";
-import { MarkdownToolbar, markdownShortcuts } from "../markdown/MarkdownToolbar";
+import { MarkdownToolbar, markdownExtensions } from "../markdown/MarkdownToolbar";
 import { BlockEditor } from "../markdown/BlockEditor";
 import { MarkdownModeToggle, useMarkdownMode } from "../markdown/MarkdownModeToggle";
 import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
@@ -340,7 +340,7 @@ export function MuxPane({
             {mdMode === "block" ? (
               <BlockEditor key={`edit-${base?.updated_at}`} value={draft ?? ""} onChange={setDraft} fill />
             ) : (
-              <CodeEditor value={draft ?? ""} onChange={setDraft} language={doc.language} minHeight="100%" editorRef={mdEditorRef} extraExtensions={markdownShortcuts} />
+              <CodeEditor value={draft ?? ""} onChange={setDraft} language={doc.language} minHeight="100%" editorRef={mdEditorRef} extraExtensions={markdownExtensions} />
             )}
           </div>
         )}

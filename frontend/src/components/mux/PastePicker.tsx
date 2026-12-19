@@ -26,6 +26,10 @@ interface PastePickerProps {
   openSlugs: Set<string>;
   /** Create a new paste for the same pane instead. */
   onNew?: () => void;
+  /** The dialog's title (default "Add a paste"). */
+  title?: string;
+  /** A line under the list. */
+  note?: React.ReactNode;
 }
 
 function useDebounced<T>(value: T, ms: number): T {
@@ -37,7 +41,7 @@ function useDebounced<T>(value: T, ms: number): T {
   return v;
 }
 
-export function PastePicker({ open, onClose, onPick, openSlugs, onNew }: PastePickerProps) {
+export function PastePicker({ open, onClose, onPick, openSlugs, onNew, title = "Add a paste", note }: PastePickerProps) {
   const [tab, setTab] = useState<Tab>("mine");
   const [query, setQuery] = useState("");
   const [slugInput, setSlugInput] = useState("");
@@ -116,7 +120,7 @@ export function PastePicker({ open, onClose, onPick, openSlugs, onNew }: PastePi
   );
 
   return (
-    <Modal open={open} onClose={onClose} title="Add a paste" width={560}>
+    <Modal open={open} onClose={onClose} title={title} width={560}>
       <div role="tablist" style={{ display: "flex", gap: 4, flexWrap: "wrap", marginBottom: 12 }}>
         {tabBtn("mine", "My pastes")}
         {tabBtn("saved", "Saved")}
@@ -172,6 +176,8 @@ export function PastePicker({ open, onClose, onPick, openSlugs, onNew }: PastePi
           );
         })}
       </div>
+
+      {note && <p style={{ fontSize: 13, color: "var(--color-ink-2)", margin: "12px 0 0" }}>{note}</p>}
 
       <form
         onSubmit={(e) => {

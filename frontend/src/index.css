@@ -391,9 +391,29 @@
 .md-body td { color: var(--color-ink-2); }
 .md-body hr { border: none; border-top: 1px solid var(--color-border); margin: 1.5em 0; }
 .md-body img { max-width: 100%; border-radius: 8px; }
+.md-doc { font-size: 15px; line-height: 1.75; padding: 1.5rem 2rem; min-width: 0; overflow-wrap: break-word; background: var(--color-paste-bg); color: var(--color-ink); }
+.md-body.md-run { padding: 0; background: none; font-size: inherit; }
 @media (max-width: 768px) {
-  .md-body { padding: 1rem; font-size: 14.5px; }
+  .md-body, .md-doc { padding: 1rem; font-size: 14.5px; }
+  .md-body.md-run { padding: 0; font-size: inherit; }
+  .paste-embed-owner { display: none; }
 }
+.paste-embed { margin: 1em 0; border: 1px solid var(--color-border); border-radius: 12px; background: var(--color-bg); overflow: hidden; font-size: 14px; line-height: 1.6; }
+.md-doc > .paste-embed:first-child { margin-top: 0; }
+.md-doc > .paste-embed:last-child { margin-bottom: 0; }
+.paste-embed-head { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--color-border); background: var(--color-surface); min-width: 0; }
+.paste-embed-icon { display: flex; color: var(--color-blue); flex-shrink: 0; }
+.paste-embed-title { font-weight: 600; color: var(--color-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.paste-embed-meta { font-size: 12px; color: var(--color-ink-2); white-space: nowrap; flex-shrink: 0; }
+.paste-embed-open { margin-left: auto; flex-shrink: 0; font-size: 13px; font-weight: 600; color: var(--color-blue); text-decoration: none; padding: 6px 0; }
+.paste-embed-open:hover { text-decoration: underline; }
+.paste-embed-body { min-width: 0; }
+.paste-embed-clip { max-height: 297px; overflow: hidden; }
+.paste-embed-more { display: block; width: 100%; padding: 10px 14px; border: 0; border-top: 1px solid var(--color-border); background: none; color: var(--color-blue); font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
+.paste-embed-more:hover { background: var(--color-hover-overlay); }
+.paste-embed-diagram { height: 360px; position: relative; }
+.paste-embed-note { display: flex; align-items: center; gap: 10px; padding: 14px 16px; color: var(--color-ink-2); }
+.paste-embed-locked { border-style: dashed; }
 
 /* Markdown editor: Write / Preview tabs */
 .md-editor-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--color-border-subtle); margin-bottom: 10px; }
@@ -428,6 +448,8 @@
 .md-toolbar-btn:active { color: var(--color-blue); }
 .md-toolbar-btn:focus-visible { outline: 2px solid var(--color-blue); outline-offset: -2px; }
 .md-toolbar-txt { font-size: 13px; font-weight: 650; line-height: 1; }
+.md-toolbar-label { margin-left: 6px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.cm-paste-embed { color: var(--color-blue); background: var(--color-blue-dim); border-radius: 4px; }
 .md-toolbar-sep { flex-shrink: 0; width: 1px; height: 18px; margin: 0 4px; background: var(--color-border-subtle); }
 .mux-md-edit { display: flex; flex-direction: column; height: 100%; }
 .mux-md-edit .code-editor-wrapper { flex: 1; min-height: 0; }
@@ -466,7 +488,7 @@
 .md-block-show:focus-visible { outline: 2px solid var(--color-blue); outline-offset: 0; }
 .md-block-view > :first-child { margin-top: 0; }
 .md-block-view > :last-child { margin-bottom: 0; }
-.md-block-view { padding: 0.25em 0; }
+.md-body.md-block-view { padding: 0.25em 0; background: none; font-size: inherit; }
 .md-block-view li { margin: 0; }
 .md-block-empty { color: var(--color-ink-3); font-size: 13px; }
 .md-block-input {
@@ -2681,7 +2703,7 @@ html.has-fullscreen .app-content { overflow: hidden; }
 .doc-content.is-full > :not(.doc-content-bar) { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
 .doc-content.is-full > :not(.doc-content-bar) > * { flex: 1; min-height: 0; }
 /* Markdown is rendered straight into the box: as a flex column its paragraphs would shrink to nothing and overlap. */
-.doc-content.is-full > .md-body { display: block; }
+.doc-content.is-full > .md-body, .doc-content.is-full > .md-doc { display: block; }
 .fullscreen-toggle { flex-shrink: 0; }
 @media (max-width: 768px) {
   .editor-page.is-full { padding: 0 12px 12px; }

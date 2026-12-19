@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
 import { CodeEditor } from "../ui/CodeEditor";
 import { MarkdownView } from "./MarkdownView";
-import { MarkdownToolbar, markdownShortcuts } from "./MarkdownToolbar";
+import { MarkdownToolbar, markdownExtensions } from "./MarkdownToolbar";
 import { BlockEditor } from "./BlockEditor";
 import { MarkdownModeToggle, useMarkdownMode } from "./MarkdownModeToggle";
 
@@ -47,7 +47,7 @@ export function MarkdownEditor({ value, onChange }: { value: string; onChange: (
         <MarkdownToolbar editor={editorRef} />
         <CodeEditor
           editorRef={editorRef}
-          extraExtensions={markdownShortcuts}
+          extraExtensions={markdownExtensions}
           value={value}
           onChange={onChange}
           language="markdown"
@@ -56,7 +56,7 @@ export function MarkdownEditor({ value, onChange }: { value: string; onChange: (
         />
         </>
       ) : value.trim() ? (
-        <MarkdownView content={value} style={{ minHeight: MIN_HEIGHT, borderRadius: 10 }} />
+        <MarkdownView content={value} embeds style={{ minHeight: MIN_HEIGHT, borderRadius: 10 }} />
       ) : (
         <div className="md-editor-empty" style={{ minHeight: MIN_HEIGHT }}>Nothing to preview</div>
       )}

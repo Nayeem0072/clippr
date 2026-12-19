@@ -12,7 +12,7 @@ export function DocViewer({ html, language, content }: DocViewerProps) {
   const { mode } = useTheme();
   const isLight = mode === "light";
 
-  if (isMarkdownDoc(language) && content) return <MarkdownView content={content} />;
+  if (isMarkdownDoc(language) && content) return <MarkdownView content={content} embeds />;
 
   // Strip Shiki's inline background-color so the app background shows through.
   // In light mode, also strip token color styles (Shiki uses github-dark theme
