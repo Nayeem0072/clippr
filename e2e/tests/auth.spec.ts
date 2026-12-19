@@ -103,6 +103,30 @@ test.describe("Auth", () => {
     expect(token).toBeNull();
   });
 
+  test("logout forgets the pastes loaded while signed in", async ({ auth, paste, page }) => {
+    const id = uid();
+    const token = await auth.createAndLogin({
+      handle: `u${id}`,
+      email: `u${id}@test.pp`,
+      password: "testpassword1",
+      displayName: "Test User",
+    });
+    const title = `Secret notes ${id}`;
+    const slug = await paste.createViaApi(token, { title, content: "only mine", privacy: "private" });
+    await page.goto(`/docs/${slug}`);
+    await expect(page.getByText(title).first()).toBeVisible();
+
+    await auth.logoutViaUI();
+    await page.evaluate((path) => {
+      history.pushState({}, "", path);
+      dispatchEvent(new PopStateEvent("popstate"));
+    }, `/docs/${slug}`);
+    await page.waitForURL(`**/docs/${slug}`);
+    await page.waitForLoadState("networkidle");
+    expect(await page.getByText(title).count()).toBe(0);
+    expect(await page.getByText("only mine").count()).toBe(0);
+  });
+
   test("unauthenticated /new redirects to /login", async ({ page }) => {
     if (process.env.SERVERS_DOWN === "true") test.skip(true, "Servers not running");
 

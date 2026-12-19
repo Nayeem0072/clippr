@@ -28,8 +28,7 @@ export function useAuth() {
   const logout = useMutation({
     mutationFn: () => authApi.logout(),
     onSettled: () => {
-      qc.setQueryData(["me"], null);
-      qc.removeQueries({ queryKey: ["me"] });
+      qc.clear();
       navigate("/", { replace: true });
     },
   });
