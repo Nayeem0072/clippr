@@ -1,7 +1,6 @@
 import { test, expect, uid } from "../fixtures";
 import type { Page } from "@playwright/test";
 
-// Markdown pastes have a Normal / Block switch; Block mode edits the same Markdown as Notion-style blocks.
 async function newUser(auth: any, prefix: string) {
   const id = uid();
   const token: string = await auth.createAndLogin({
@@ -37,7 +36,6 @@ for (const vp of [
       await expect(page.getByRole("button", { name: "Block", exact: true })).toHaveAttribute("aria-pressed", "true");
       await expect(page.getByRole("tab", { name: "Write" })).toHaveCount(0);
 
-      // "/" menu turns the empty block into a heading.
       await blocks(page).getByRole("button", { name: "Edit block 1" }).click();
       await page.keyboard.type("/head");
       const menu = page.getByRole("listbox", { name: "Turn into" });
@@ -46,7 +44,6 @@ for (const vp of [
       await expect(menu).toHaveCount(0);
       await page.keyboard.type("Plan");
 
-      // Enter starts a new block; lists continue; Alt+↑ moves a block up.
       await page.keyboard.press("Enter");
       await page.keyboard.type("Intro text");
       await page.keyboard.press("Enter");
@@ -58,6 +55,14 @@ for (const vp of [
       await expect(page.getByLabel("Block 3, Markdown")).toHaveValue("- two");
       await page.keyboard.press("Escape");
 
+      await page.getByRole("button", { name: "+ Add block" }).click();
+      await page.keyboard.type("usr/bin");
+      await page.keyboard.press("Home");
+      await page.keyboard.type("/");
+      await expect(page.getByLabel("Block 5, Markdown")).toHaveValue("/usr/bin");
+      await expect(menu).toHaveCount(0);
+      await page.keyboard.press("Escape");
+
       await expect(blocks(page).getByRole("heading", { name: "Plan" })).toBeVisible();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(overflow).toBeLessThanOrEqual(0);
@@ -67,9 +72,8 @@ for (const vp of [
       await page.waitForURL(/\/docs\//);
       const slug = page.url().split("/docs/")[1];
       await expect(page.locator(".md-body").getByRole("heading", { name: "Plan" })).toBeVisible();
-      expect(await contentOf(page, token, slug)).toBe("# Plan\n\nIntro text\n\n- two\n- one");
+      expect(await contentOf(page, token, slug)).toBe("# Plan\n\nIntro text\n\n- two\n- one\n\n/usr/bin");
 
-      // Block mode is remembered; Normal shows the same Markdown.
       await page.goto(`/docs/${slug}/edit`);
       await expect(page.getByRole("button", { name: "Block", exact: true })).toHaveAttribute("aria-pressed", "true");
       await expect(blocks(page).getByRole("heading", { name: "Plan" })).toBeVisible();
@@ -79,9 +83,9 @@ for (const vp of [
   });
 }
 
-test("opening a paste in Block mode and saving leaves it unchanged", async ({ page, auth, paste }) => {
+test("Block mode keeps the paste as it was, apart from the edited block", async ({ page, auth, paste }) => {
   const token = await newUser(auth, "mdu");
-  const original = "Para one\n\n\n- loose a\n\n- loose b\n\n2. two";
+  const original = "Para one\n\n\n- loose a\n\n- loose b\n\n1. lazy\n1. lazy\n";
   const slug = await paste.createViaApi(token, { title: "Untouched", content: original, language: "markdown" });
   await page.evaluate(() => localStorage.setItem("clippr-md-mode", "block"));
   await page.goto(`/docs/${slug}/edit`);
@@ -90,6 +94,15 @@ test("opening a paste in Block mode and saving leaves it unchanged", async ({ pa
   await page.getByRole("button", { name: /^Save( changes)?$/i }).click();
   await page.waitForURL(new RegExp(`/docs/${slug}$`));
   expect(await contentOf(page, token, slug)).toBe(original);
+
+  await page.goto(`/docs/${slug}/edit`);
+  await blocks(page).getByRole("button", { name: "Edit block 1" }).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" edited");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /^Save( changes)?$/i }).click();
+  await page.waitForURL(new RegExp(`/docs/${slug}$`));
+  expect(await contentOf(page, token, slug)).toBe(original.replace("Para one", "Para one edited"));
 });
 
 test("Mux: edit a Markdown pane in Block mode", async ({ page, auth, paste }) => {

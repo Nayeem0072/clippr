@@ -1,11 +1,25 @@
-// Block mode for Markdown pastes: the text split into top-level blocks (one per list item) and
-// joined back. Pure, so it is tested without the editor (components/markdown/BlockEditor.tsx).
 import { marked, type Tokens } from "marked";
 
 export type BlockKind =
   | "paragraph" | "h1" | "h2" | "h3"
   | "bullet" | "numbered" | "task" | "quote"
   | "code" | "divider" | "table";
+
+/**
+ * One block of a Markdown text. Blocks from `splitBlocks` also carry the text that followed them
+ * (`after`), their place in the original text (`n`) and their kind then (`kind`), so `joinBlocks`
+ * puts untouched neighbours back exactly as they were.
+ */
+export interface Piece {
+  raw: string;
+  after?: string;
+  n?: number;
+  kind?: BlockKind;
+  /** Whitespace before the first block of the text. */
+  before?: string;
+  /** The text's last block: `after` is the end of the text. */
+  last?: boolean;
+}
 
 export const BLOCK_KINDS: { kind: BlockKind; label: string; hint: string }[] = [
   { kind: "paragraph", label: "Text", hint: "Plain paragraph" },
@@ -21,53 +35,121 @@ export const BLOCK_KINDS: { kind: BlockKind; label: string; hint: string }[] = [
   { kind: "table", label: "Table", hint: "| |" },
 ];
 
+/** What a new block of each kind starts as. */
+export const BLOCK_START: Record<BlockKind, string> = {
+  paragraph: "",
+  h1: "# ",
+  h2: "## ",
+  h3: "### ",
+  bullet: "- ",
+  numbered: "1. ",
+  task: "- [ ] ",
+  quote: "> ",
+  code: "```\n\n```",
+  divider: "---",
+  table: "| Column 1 | Column 2 |\n| --- | --- |\n| Cell | Cell |",
+};
+
 const LIST_ITEM = /^(\s*)(?:([-*+]) \[[ xX]\]|([-*+])|(\d+)([.)]))(?: |$)/;
 const HEADING = /^(#{1,6})\s+/;
 const FENCE = /^\s*(```|~~~)/;
-const TABLE = "| Column 1 | Column 2 |\n| --- | --- |\n| Cell | Cell |";
 
-/** The text's top-level blocks: one per Markdown block, and one per item of a list. */
-export function splitBlocks(md: string): string[] {
-  const blocks: string[] = [];
+/** The text's top-level blocks, one per Markdown block and one per list item. */
+export function splitBlocks(md: string): Piece[] {
+  const raws: string[] = [];
   for (const t of marked.lexer(md)) {
     if (t.type === "space") continue;
-    if (t.type === "list") for (const item of (t as Tokens.List).items) blocks.push(item.raw.trimEnd());
-    else blocks.push(t.raw.trimEnd());
+    if (t.type === "list") for (const item of (t as Tokens.List).items) raws.push(item.raw.trimEnd());
+    else raws.push(t.raw.trimEnd());
   }
-  return blocks.filter((b) => b.trim() !== "");
+  const pieces: Piece[] = [];
+  let at = 0;
+  let before = "";
+  raws.forEach((raw, n) => {
+    if (raw.trim() === "") return;
+    const start = md.indexOf(raw, at);
+    if (start < 0) {
+      pieces.push({ raw, kind: blockKind(raw) });
+      return;
+    }
+    const gap = md.slice(at, start);
+    const prev = pieces[pieces.length - 1];
+    if (!prev) before = gap;
+    else if (gap.trim() === "") prev.after = gap;
+    else {
+      prev.raw += gap.trimEnd();
+      prev.after = gap.slice(gap.trimEnd().length);
+    }
+    at = start + raw.length;
+    pieces.push({ raw, n, kind: blockKind(raw) });
+  });
+  const last = pieces[pieces.length - 1];
+  if (!last) return [];
+  last.after = md.slice(at);
+  last.last = true;
+  if (before.trim() === "") pieces[0].before = before;
+  else pieces[0].raw = before + pieces[0].raw;
+  return pieces;
 }
 
-type ListKind = "bullet" | "numbered" | "task";
-
-function listKind(raw: string): ListKind | null {
+/** Which list an item belongs to: bullets and to-dos with the same marker are one list. */
+function listKey(raw: string): string | null {
   const m = LIST_ITEM.exec(raw);
   if (!m) return null;
-  return m[2] ? "task" : m[3] ? "bullet" : "numbered";
+  return m[2] || m[3] ? `b${m[2] || m[3]}` : `n${m[5]}`;
 }
 
-/** Joins blocks back into Markdown: list items of one kind in a row stay one list, numbered from the first. */
-export function joinBlocks(blocks: string[]): string {
-  let out = "";
-  let prev: ListKind | null = null;
-  let n = 0;
-  for (const raw of blocks) {
-    const kind = listKind(raw);
-    let text = raw;
-    if (kind === "numbered") {
-      const m = LIST_ITEM.exec(raw)!;
-      n = prev === "numbered" ? n + 1 : Number(m[4]);
-      text = m[1] + n + raw.slice(m[1].length + m[4].length);
+/** Renumbers runs of numbered items that are out of order, from the run's smallest number. */
+function renumber(pieces: Piece[]): Piece[] {
+  const out = pieces.map((p) => ({ ...p }));
+  let i = 0;
+  while (i < out.length) {
+    const key = listKey(out[i].raw);
+    let j = i;
+    while (key?.startsWith("n") && j < out.length && listKey(out[j].raw) === key) j++;
+    if (j === i) {
+      i++;
+      continue;
     }
-    if (out) out += kind && kind === prev ? "\n" : "\n\n";
-    out += text;
-    prev = kind;
+    const run = out.slice(i, j);
+    const nums = run.map((p) => Number(LIST_ITEM.exec(p.raw)![4]));
+    const inOrder = nums.every((x, k) => x === nums[0] + k) || nums.every((x) => x === nums[0]);
+    if (!inOrder) {
+      const start = Math.min(...nums);
+      run.forEach((p, k) => {
+        const m = LIST_ITEM.exec(p.raw)!;
+        p.raw = m[1] + (start + k) + p.raw.slice(m[1].length + m[4].length);
+      });
+    }
+    i = j;
   }
   return out;
 }
 
+/**
+ * Joins blocks back into Markdown. Blocks that are still next to their original neighbour, with
+ * neither changing kind, keep the text that was between them; others get a blank line, or a line
+ * break between items of the same list.
+ */
+export function joinBlocks(pieces: Piece[]): string {
+  const out = renumber(pieces);
+  let md = out.find((p) => p.before !== undefined)?.before ?? "";
+  out.forEach((p, i) => {
+    md += p.raw;
+    const next = out[i + 1];
+    if (!next) return;
+    const keep =
+      p.after !== undefined && p.n !== undefined && next.n === p.n + 1 &&
+      blockKind(p.raw) === p.kind && blockKind(next.raw) === next.kind;
+    const key = listKey(p.raw);
+    md += keep ? p.after : key && key === listKey(next.raw) ? "\n" : "\n\n";
+  });
+  return md + (out.find((p) => p.last)?.after ?? "");
+}
+
 export function blockKind(raw: string): BlockKind {
-  const list = listKind(raw);
-  if (list) return list;
+  const m = LIST_ITEM.exec(raw);
+  if (m) return m[2] ? "task" : m[3] ? "bullet" : "numbered";
   const h = HEADING.exec(raw);
   if (h) return h[1].length === 1 ? "h1" : h[1].length === 2 ? "h2" : "h3";
   if (FENCE.test(raw)) return "code";
@@ -75,40 +157,6 @@ export function blockKind(raw: string): BlockKind {
   if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(raw)) return "divider";
   if (raw.startsWith("|")) return "table";
   return "paragraph";
-}
-
-/** A block's text without its Markdown prefix (heading marks, list marker, quote marks, fences). */
-function bareText(raw: string): string {
-  switch (blockKind(raw)) {
-    case "h1": case "h2": case "h3": return raw.replace(HEADING, "");
-    case "bullet": case "numbered": case "task": return raw.replace(LIST_ITEM, "");
-    case "quote": return raw.split("\n").map((l) => l.replace(/^> ?/, "")).join("\n");
-    case "code": {
-      const lines = raw.split("\n").slice(1);
-      if (lines.length && FENCE.test(lines[lines.length - 1])) lines.pop();
-      return lines.join("\n");
-    }
-    case "divider": return "";
-    default: return raw;
-  }
-}
-
-/** The block turned into another kind, keeping its text. */
-export function setBlockKind(raw: string, kind: BlockKind): string {
-  const text = bareText(raw);
-  switch (kind) {
-    case "paragraph": return text;
-    case "h1": return "# " + text;
-    case "h2": return "## " + text;
-    case "h3": return "### " + text;
-    case "bullet": return "- " + text;
-    case "numbered": return "1. " + text;
-    case "task": return "- [ ] " + text;
-    case "quote": return text.split("\n").map((l) => "> " + l).join("\n");
-    case "code": return "```\n" + text + "\n```";
-    case "divider": return "---";
-    case "table": return text ? text + "\n\n" + TABLE : TABLE;
-  }
 }
 
 /** The start of the block that Enter makes after this one: the same list marker, or nothing. */
@@ -121,7 +169,7 @@ export function continuation(raw: string): string {
 }
 
 /** A list item with nothing after its marker. */
-export const isEmptyListItem = (raw: string) => listKind(raw) !== null && raw.replace(LIST_ITEM, "").trim() === "";
+export const isEmptyListItem = (raw: string) => LIST_ITEM.test(raw) && raw.replace(LIST_ITEM, "").trim() === "";
 
 /** An open code fence: Enter adds a line instead of a block. */
 export const isOpenFence = (raw: string) => {

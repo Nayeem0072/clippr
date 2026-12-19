@@ -29,6 +29,7 @@ tools, all of which expect Markdown.
 ## Consequences
 - No backend, search, export or MCP change; pastes written in either mode look the same.
 - Inline formatting (bold, links) is Markdown syntax while a block is being edited, not WYSIWYG.
-- After an edit in Block mode, the text is normalised: one blank line between blocks, list items
-  of one kind kept tight, numbered items renumbered from the first.
+- An edit changes only the edited block: blocks still next to their original neighbour keep the
+  text between them. New or moved blocks get a blank line (a line break inside a list), and a
+  numbered list whose order changed is renumbered from its smallest number.
 - Revisit with a WYSIWYG library if people want inline formatting without Markdown syntax.

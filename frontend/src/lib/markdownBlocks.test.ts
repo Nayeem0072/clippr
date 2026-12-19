@@ -1,10 +1,14 @@
 import { describe, it, expect } from "bun:test";
 import { marked } from "marked";
 import {
-  blockKind, continuation, isEmptyListItem, isOpenFence, joinBlocks, setBlockKind, splitBlocks,
+  BLOCK_START, blockKind, continuation, isEmptyListItem, isOpenFence, joinBlocks, splitBlocks, type Piece,
 } from "./markdownBlocks";
 
 const html = (md: string) => marked.parse(md) as string;
+const raws = (md: string) => splitBlocks(md).map((p) => p.raw);
+const fresh = (...r: string[]): Piece[] => r.map((raw) => ({ raw }));
+const editAt = (md: string, i: number, raw: string) =>
+  joinBlocks(splitBlocks(md).map((p, j) => (j === i ? { ...p, raw } : p)));
 
 const DOC = [
   "# Title",
@@ -39,9 +43,11 @@ const DOC = [
   "---",
 ].join("\n");
 
-describe("splitBlocks / joinBlocks", () => {
-  it("splits top-level blocks and one block per list item", () => {
-    const blocks = splitBlocks(DOC);
+const MESSY = "\n\nIntro\n\n\n\n- loose a\n\n- loose b\n\n1. lazy\n1. lazy\n\n- a\n- [ ] b\n- c\n\npara\n- list after para\n";
+
+describe("splitBlocks", () => {
+  it("gives one block per Markdown block and per list item", () => {
+    const blocks = raws(DOC);
     expect(blocks[0]).toBe("# Title");
     expect(blocks[2]).toBe("```js\nconst a = 1;\n\nconst b = 2;\n```");
     expect(blocks).toContain("- one\n  - nested");
@@ -51,25 +57,56 @@ describe("splitBlocks / joinBlocks", () => {
     expect(blocks[blocks.length - 1]).toBe("---");
   });
 
-  it("round-trips to Markdown that renders the same", () => {
-    expect(html(joinBlocks(splitBlocks(DOC)))).toBe(html(DOC));
-    expect(joinBlocks(splitBlocks(DOC))).toBe(DOC);
-  });
-
   it("gives no blocks for empty text", () => {
     expect(splitBlocks("")).toEqual([]);
     expect(splitBlocks("\n\n  \n")).toEqual([]);
     expect(joinBlocks([])).toBe("");
   });
+});
 
-  it("keeps list items of one kind together and renumbers numbered items", () => {
-    expect(joinBlocks(["2. b", "1. a", "para"])).toBe("2. b\n3. a\n\npara");
-    expect(joinBlocks(["- a", "- [ ] b"])).toBe("- a\n\n- [ ] b");
-    expect(joinBlocks(["- a", "- b"])).toBe("- a\n- b");
+describe("joinBlocks", () => {
+  it("gives back the exact text when nothing changed", () => {
+    expect(joinBlocks(splitBlocks(DOC))).toBe(DOC);
+    expect(joinBlocks(splitBlocks(MESSY))).toBe(MESSY);
+  });
+
+  it("changes only the edited block", () => {
+    const i = raws(MESSY).indexOf("Intro");
+    expect(editAt(MESSY, i, "Intro edited")).toBe(MESSY.replace("Intro", "Intro edited"));
+    const j = raws(MESSY).indexOf("- [ ] b");
+    expect(editAt(MESSY, j, "- [x] b")).toBe(MESSY.replace("- [ ] b", "- [x] b"));
+  });
+
+  it("keeps a mixed to-do and bullet list one tight list", () => {
+    const md = "- a\n- [ ] b\n- c";
+    expect(html(editAt(md, 0, "- a2"))).toBe(html("- a2\n- [ ] b\n- c"));
+    expect(joinBlocks(fresh("- a", "- [ ] b"))).toBe("- a\n- [ ] b");
+    expect(joinBlocks(fresh("- a", "* b"))).toBe("- a\n\n* b");
+  });
+
+  it("renumbers a reordered numbered list from its smallest number", () => {
+    const [a, b, c] = splitBlocks("1. a\n2. b\n3. c");
+    expect(joinBlocks([c, a, b])).toBe("1. c\n2. a\n3. b");
+    const [x, y, z] = splitBlocks("5. x\n6. y\n7. z");
+    expect(joinBlocks([z, x, y])).toBe("5. z\n6. x\n7. y");
+    expect(joinBlocks(fresh("1. a", "1. b"))).toBe("1. a\n1. b");
+  });
+
+  it("separates new and moved blocks safely", () => {
+    expect(joinBlocks(fresh("one", "two", "- a", "- b", "three"))).toBe("one\n\ntwo\n\n- a\n- b\n\nthree");
+    const md = "para\n- item";
+    const [p, item] = splitBlocks(md);
+    expect(joinBlocks([p, { ...item, raw: "item" }])).toBe("para\n\nitem");
+    expect(joinBlocks([item, p])).toBe("- item\n\npara");
+  });
+
+  it("keeps the text's leading and trailing whitespace", () => {
+    const [first, second] = splitBlocks("\nA\n\nB\n");
+    expect(joinBlocks([second, first])).toBe("\nB\n\nA\n");
   });
 });
 
-describe("blockKind / setBlockKind", () => {
+describe("blockKind / BLOCK_START", () => {
   it("recognises each kind", () => {
     expect(blockKind("## Hi")).toBe("h2");
     expect(blockKind("- a")).toBe("bullet");
@@ -82,16 +119,9 @@ describe("blockKind / setBlockKind", () => {
     expect(blockKind("plain")).toBe("paragraph");
   });
 
-  it("changes kind keeping the text", () => {
-    expect(setBlockKind("hello", "h1")).toBe("# hello");
-    expect(setBlockKind("# hello", "bullet")).toBe("- hello");
-    expect(setBlockKind("- [x] hello", "numbered")).toBe("1. hello");
-    expect(setBlockKind("1. hello", "paragraph")).toBe("hello");
-    expect(setBlockKind("a\nb", "quote")).toBe("> a\n> b");
-    expect(setBlockKind("> a\n> b", "code")).toBe("```\na\nb\n```");
-    expect(setBlockKind("```js\nx\n```", "paragraph")).toBe("x");
-    expect(setBlockKind("", "divider")).toBe("---");
-    expect(setBlockKind("", "table")).toStartWith("| Column 1");
+  it("starts each kind as that kind", () => {
+    for (const k of ["h1", "h2", "h3", "bullet", "numbered", "task"] as const) expect(blockKind(BLOCK_START[k] + "x")).toBe(k);
+    for (const k of ["paragraph", "code", "divider", "table"] as const) expect(blockKind(BLOCK_START[k])).toBe(k);
   });
 });
 

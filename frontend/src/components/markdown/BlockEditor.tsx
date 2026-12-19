@@ -1,15 +1,14 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { renderMarkdown } from "./MarkdownView";
 import {
-  BLOCK_KINDS, blockKind, continuation, isEmptyListItem, isOpenFence, joinBlocks, setBlockKind, splitBlocks,
-  type BlockKind,
+  BLOCK_KINDS, BLOCK_START, blockKind, continuation, isEmptyListItem, isOpenFence, joinBlocks, splitBlocks,
+  type BlockKind, type Piece,
 } from "../../lib/markdownBlocks";
 import { applyFormat, applyResult, type FormatAction } from "../../lib/markdownFormat";
 import { moveItem } from "../../lib/planner";
 
-interface Block {
+interface Block extends Piece {
   id: number;
-  raw: string;
 }
 
 interface Props {
@@ -21,9 +20,9 @@ interface Props {
 
 let nextId = 1;
 const block = (raw = ""): Block => ({ id: nextId++, raw });
-const toBlocks = (md: string) => {
-  const raws = splitBlocks(md);
-  return raws.length ? raws.map((r) => block(r)) : [block()];
+const toBlocks = (md: string): Block[] => {
+  const pieces = splitBlocks(md);
+  return pieces.length ? pieces.map((p) => ({ ...p, id: nextId++ })) : [block()];
 };
 
 const SHORTCUTS: Record<string, FormatAction> = { b: "bold", i: "italic", k: "link", e: "code" };
@@ -40,7 +39,6 @@ function RenderedBlock({ raw }: { raw: string }) {
  */
 export function BlockEditor({ value, onChange, fill }: Props) {
   const [blocks, setBlocks] = useState<Block[]>(() => toBlocks(value));
-  // The text these blocks stand for: a different value from outside (a paste loading) re-splits.
   const [current, setCurrent] = useState(value);
   if (value !== current) {
     setCurrent(value);
@@ -49,7 +47,7 @@ export function BlockEditor({ value, onChange, fill }: Props) {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [caret, setCaret] = useState<{ id: number; anchor: number; head?: number } | null>(null);
   const [slashIndex, setSlashIndex] = useState(0);
-  const [slashOffId, setSlashOffId] = useState<number | null>(null);
+  const [slashId, setSlashId] = useState<number | null>(null);
   const [dragId, setDragId] = useState<number | null>(null);
   const menuId = useId();
   const areas = useRef(new Map<number, HTMLTextAreaElement>());
@@ -58,7 +56,7 @@ export function BlockEditor({ value, onChange, fill }: Props) {
   onChangeRef.current = onChange;
 
   const update = (next: Block[]) => {
-    const md = joinBlocks(next.map((b) => b.raw).filter((r) => r.trim() !== ""));
+    const md = joinBlocks(next.filter((b) => b.raw.trim() !== ""));
     setBlocks(next);
     setCurrent(md);
     onChangeRef.current(md);
@@ -110,11 +108,13 @@ export function BlockEditor({ value, onChange, fill }: Props) {
 
   const editing = blocks.find((b) => b.id === editingId);
   const slashQuery =
-    editing && editing.id !== slashOffId && /^\/[^\n]*$/.test(editing.raw) ? editing.raw.slice(1).trim().toLowerCase() : null;
+    editing && editing.id === slashId && /^\/[^\n]*$/.test(editing.raw) ? editing.raw.slice(1).trim().toLowerCase() : null;
   const slashOptions = slashQuery == null ? [] : BLOCK_KINDS.filter((k) => k.label.toLowerCase().includes(slashQuery));
+  const slashActive = Math.min(slashIndex, slashOptions.length - 1);
 
   const chooseKind = (id: number, kind: BlockKind) => {
-    const raw = setBlockKind("", kind);
+    const raw = BLOCK_START[kind];
+    setSlashId(null);
     if (kind === "divider") {
       const i = blocks.findIndex((b) => b.id === id);
       const next = block();
@@ -141,12 +141,12 @@ export function BlockEditor({ value, onChange, fill }: Props) {
       }
       if (e.key === "Enter" || e.key === "Tab") {
         e.preventDefault();
-        chooseKind(b.id, slashOptions[Math.min(slashIndex, slashOptions.length - 1)].kind);
+        chooseKind(b.id, slashOptions[slashActive].kind);
         return;
       }
       if (e.key === "Escape") {
         e.preventDefault();
-        setSlashOffId(b.id);
+        setSlashId(null);
         return;
       }
     }
@@ -260,11 +260,12 @@ export function BlockEditor({ value, onChange, fill }: Props) {
                   placeholder={"Type / for blocks"}
                   aria-label={`Block ${i + 1}, Markdown`}
                   aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-                  aria-expanded={slashOptions.length > 0}
                   aria-controls={slashOptions.length ? menuId : undefined}
+                  aria-activedescendant={slashOptions.length ? `${menuId}-${slashActive}` : undefined}
                   onChange={(e) => {
                     setSlashIndex(0);
-                    if (!e.target.value.startsWith("/")) setSlashOffId(null);
+                    if (b.raw === "" && e.target.value.startsWith("/")) setSlashId(b.id);
+                    else if (!e.target.value.startsWith("/")) setSlashId(null);
                     setRaw(b.id, e.target.value);
                   }}
                   onKeyDown={(e) => onKeyDown(e, i, b)}
@@ -275,8 +276,9 @@ export function BlockEditor({ value, onChange, fill }: Props) {
                     {slashOptions.map((k, j) => (
                       <div
                         key={k.kind}
+                        id={`${menuId}-${j}`}
                         role="option"
-                        aria-selected={j === Math.min(slashIndex, slashOptions.length - 1)}
+                        aria-selected={j === slashActive}
                         className="md-block-menu-item"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => chooseKind(b.id, k.kind)}
