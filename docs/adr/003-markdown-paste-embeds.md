@@ -15,7 +15,8 @@ Word/PDF export, OG images and the MCP tools.
   links (`findEmbeds` in `frontend/src/lib/pasteEmbeds.ts`, built on `marked.lexer`).
 - The browser loads each embedded paste with the viewer's own access
   (`GET /api/documents/:slug?count_view=0`, so no view is counted) and shows it read-only with an
-  Open link. A 401/403/404 shows the same locked box with no title, so a private, deleted or
+  Open link. The one exception is ticking a checklist: people who may tick it (`can_check`) can
+  tick it in the embed, through the same `POST /:slug/check`; never in the Block editor. A 401/403/404 shows the same locked box with no title, so a private, deleted or
   missing paste can't be told apart.
 - One level only: embeds inside an embedded paste stay links.
 - Word/PDF export, search, OG images and MCP `read_paste` see the link as it is written.
@@ -32,5 +33,5 @@ Word/PDF export, OG images and the MCP tools.
 ## Consequences
 - No backend or schema change; exports and MCP need no change.
 - A page makes one request per embedded paste.
-- Embedded checklists and sheets are read-only; ticking and editing happen on their own page.
+- Embedded checklists can be ticked by the people who may tick them; everything else (sheet cells, diagrams, code, Markdown) is edited on the paste's own page.
 - A link only embeds on the site it points to: links to another deployment stay links.

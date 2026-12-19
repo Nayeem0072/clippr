@@ -52,11 +52,12 @@ function CodeBody({ html, content, language }: { html: string; content: string; 
 }
 
 /**
- * Another paste shown read-only inside a Markdown paste, with a link to open it. A paste the
- * viewer can't see (private, deleted or never there) shows the same locked box, with no title.
- * Embeds inside it stay links.
+ * Another paste shown inside a Markdown paste, with a link to open it. It is read-only, except
+ * that people who may tick a checklist can tick it here (not with `readOnly`). A paste the viewer
+ * can't see (private, deleted or never there) shows the same locked box, with no title. Embeds
+ * inside it stay links.
  */
-export function PasteEmbed({ slug }: { slug: string }) {
+export function PasteEmbed({ slug, readOnly }: { slug: string; readOnly?: boolean }) {
   const q = useQuery({
     queryKey: ["embed", slug],
     queryFn: () => docsApi.get(slug, { countView: false }),
@@ -93,7 +94,7 @@ export function PasteEmbed({ slug }: { slug: string }) {
       </div>
     );
   } else if (isChecklistDoc(doc.language)) {
-    body = <ChecklistView slug={doc.slug} content={doc.content} canCheck={false} />;
+    body = <ChecklistView slug={doc.slug} content={doc.content} canCheck={!readOnly && !!doc.can_check} queryKey={["embed", slug]} />;
   } else if (isSheetDoc(doc.language)) {
     body = <SheetView slug={doc.slug} content={doc.content} canEdit={false} maxHeight="360px" />;
   } else if (isMarkdownDoc(doc.language)) {

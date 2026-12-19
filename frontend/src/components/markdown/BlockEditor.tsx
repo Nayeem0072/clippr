@@ -40,7 +40,7 @@ const MENU: { kind: MenuKind; label: string; hint: string }[] = [
 function RenderedBlock({ raw }: { raw: string }) {
   const slug = useMemo(() => embedSlug(raw, window.location.origin), [raw]);
   const html = useMemo(() => (slug ? "" : renderMarkdown(raw)), [raw, slug]);
-  if (slug) return <PasteEmbed slug={slug} />;
+  if (slug) return <PasteEmbed slug={slug} readOnly />;
   return <div className="md-body md-block-view" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 

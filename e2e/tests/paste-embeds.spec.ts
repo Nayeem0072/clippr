@@ -34,6 +34,7 @@ for (const vp of [
     test("a Markdown paste shows the pastes it links to on their own line", async ({ page, auth }) => {
       const other = await auth.signupViaApi(user("emo"));
       const secret = await create(page, other, { title: "Their secret plan", content: "hidden", language: "plaintext" });
+      const theirList = await create(page, other, { title: "Their list", content: "- [ ] Not yours", language: "checklist", privacy: "public" });
 
       const me = user("emb");
       const token = await auth.createAndLogin(me);
@@ -53,6 +54,7 @@ for (const vp of [
           `<${ORIGIN}/docs/${check}>`,
           `/docs/${secret}`,
           `${ORIGIN}/docs/${arch}`,
+          `${ORIGIN}/docs/${theirList}`,
           `Read ${ORIGIN}/docs/${code} inline.`,
           "```",
           `${ORIGIN}/docs/${code}`,
@@ -62,7 +64,7 @@ for (const vp of [
 
       await page.goto(`/docs/${outer}`);
       const embeds = page.locator(".md-doc > [data-testid='paste-embed']");
-      await expect(embeds).toHaveCount(4);
+      await expect(embeds).toHaveCount(5);
       await expect(page.getByRole("heading", { name: "Release plan", level: 1 }).last()).toBeVisible();
 
       const codeCard = embeds.nth(0);
@@ -82,9 +84,22 @@ for (const vp of [
       const checkCard = embeds.nth(1);
       await expect(checkCard.locator(".paste-embed-title")).toHaveText("Release checklist");
       await expect(checkCard.getByRole("checkbox")).toHaveCount(2);
-      for (const box of await checkCard.getByRole("checkbox").all()) await expect(box).toBeDisabled();
       const listStyle = await checkCard.locator("li").first().evaluate((el) => getComputedStyle(el).listStyleType);
       expect(listStyle).toBe("none");
+      const smoke = checkCard.getByRole("checkbox", { name: "Smoke test" });
+      await expect(smoke).toBeEnabled();
+      await smoke.check();
+      await expect(checkCard).toContainText("2 of 2 done");
+      await expect
+        .poll(async () => {
+          const res = await page.request.get(`${ORIGIN}/api/documents/${check}?count_view=0`, { headers: { Authorization: `Bearer ${token}` } });
+          return (await res.json()).doc.content;
+        })
+        .toBe("- [x] Changelog\n- [x] Smoke test");
+
+      const theirCard = embeds.nth(4);
+      await expect(theirCard.locator(".paste-embed-title")).toHaveText("Their list");
+      await expect(theirCard.getByRole("checkbox", { name: "Not yours" })).toBeDisabled();
 
       const locked = embeds.nth(2);
       await expect(locked).toHaveText("You don't have access to this paste.");

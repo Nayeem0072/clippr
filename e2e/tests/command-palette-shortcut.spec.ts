@@ -9,7 +9,7 @@ test("Mod-K in a Markdown editor makes a link instead of opening the command pal
   const palette = page.getByPlaceholder("Search commands...");
 
   await page.keyboard.press("ControlOrMeta+k");
-  await expect(palette).toBeVisible();
+  await expect(palette).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(palette).toHaveCount(0);
 
