@@ -280,10 +280,12 @@ const MoreIcon = () => (
 );
 
 /** Pages reached from the phone nav's "More" sheet (the bar itself keeps five items). */
-const MORE_ITEMS = [
-  { to: "/planner", label: "Daily Planner", icon: <PlannerIcon /> },
+const MORE_ITEMS_BEFORE_PROFILE = [
   { to: "/collections", label: "Collections", icon: <FolderIcon /> },
+  { to: "/planner", label: "Daily Planner", icon: <PlannerIcon /> },
   { to: "/mux", label: "Mux", icon: <MuxIcon /> },
+];
+const MORE_ITEMS_AFTER_PROFILE = [
   { to: "/groups", label: "Groups", icon: <OrgsIcon /> },
   { to: "/settings", label: "Settings", icon: <SettingsIcon /> },
   { to: "/whats-new", label: "What's new", icon: <SparkleIcon /> },
@@ -303,9 +305,11 @@ export function MobileNav() {
 
   const onOwnPage = pathname === `/${user?.handle}`;
   const profileView = onOwnPage && new URLSearchParams(search).get("view") === "profile";
+  // Same order as the desktop sidebar (the bar itself has the first four Pastes items).
   const moreItems = [
+    ...MORE_ITEMS_BEFORE_PROFILE.map((i) => ({ ...i, isActive: active(i.to) })),
     { to: `/${user?.handle}?view=profile`, label: "Profile", icon: <ProfileIcon />, isActive: profileView },
-    ...MORE_ITEMS.map((i) => ({ ...i, isActive: active(i.to) })),
+    ...MORE_ITEMS_AFTER_PROFILE.map((i) => ({ ...i, isActive: active(i.to) })),
   ];
 
   // Close the sheet on navigation (Profile only changes the query) and on Escape.
