@@ -18,6 +18,13 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-20",
+    kind: "improved",
+    title: "A tidier sidebar",
+    description: "The sidebar now has three groups: Pastes (New Paste, Search, Activities, Library, Collections), Tools (Daily Planner and Mux) and Account.",
+    link: { to: "/planner", label: "Open it" },
+  },
+  {
+    date: "2026-12-20",
     kind: "fixed",
     title: "Signing out forgets what you opened",
     description:
