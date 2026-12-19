@@ -24,6 +24,8 @@ import { SheetView } from "../sheet/SheetView";
 import { PaneMenu } from "./PaneMenu";
 import { isMarkdownDoc } from "../../lib/markdown";
 import { MarkdownToolbar, markdownShortcuts } from "../markdown/MarkdownToolbar";
+import { BlockEditor } from "../markdown/BlockEditor";
+import { MarkdownModeToggle, useMarkdownMode } from "../markdown/MarkdownModeToggle";
 import type { ReactCodeMirrorRef } from "@uiw/react-codemirror";
 import { seenDue } from "../../lib/focus";
 
@@ -76,6 +78,7 @@ export function MuxPane({
   const isSheet = isSheetDoc(doc?.language);
   const diagramRef = useRef<DiagramCanvasHandle>(null);
   const mdEditorRef = useRef<ReactCodeMirrorRef>(null);
+  const [mdMode, setMdMode] = useMarkdownMode();
   const isOwner = !!doc && !!user && doc.owner_id === user.id;
   const canEdit = !!doc && !!user && !!doc.can_edit;
   const editing = draft !== null;
@@ -330,8 +333,15 @@ export function MuxPane({
         )}
         {doc && editing && isMarkdownDoc(doc.language) && (
           <div className="mux-md-edit">
-            <MarkdownToolbar editor={mdEditorRef} compact />
-            <CodeEditor value={draft ?? ""} onChange={setDraft} language={doc.language} minHeight="100%" editorRef={mdEditorRef} extraExtensions={markdownShortcuts} />
+            <div className="mux-md-bar">
+              {mdMode === "normal" ? <MarkdownToolbar editor={mdEditorRef} compact /> : <span style={{ flex: 1 }} />}
+              <MarkdownModeToggle mode={mdMode} onChange={setMdMode} />
+            </div>
+            {mdMode === "block" ? (
+              <BlockEditor key={`edit-${base?.updated_at}`} value={draft ?? ""} onChange={setDraft} fill />
+            ) : (
+              <CodeEditor value={draft ?? ""} onChange={setDraft} language={doc.language} minHeight="100%" editorRef={mdEditorRef} extraExtensions={markdownShortcuts} />
+            )}
           </div>
         )}
         {doc && editing && !isDiagram && !isChecklist && !isSheet && !isMarkdownDoc(doc.language) && (
