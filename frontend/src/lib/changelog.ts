@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-20",
+    kind: "new",
+    title: "Pastes inside a Markdown paste",
+    description:
+      "Put a link to any of your pastes on its own line in a Markdown paste and it shows right there: code, checklists, sheets and diagrams, always the latest version, with a link to open it. You can tick an embedded checklist right there. Add one from the / menu in Block mode or the Embed paste button in Normal mode. People who can't see the embedded paste get a locked box instead.",
+    link: { to: "/new", label: "Try it" },
+  },
+  {
+    date: "2026-12-20",
     kind: "fixed",
     title: "Ctrl/⌘+K makes a link in Markdown",
     description:

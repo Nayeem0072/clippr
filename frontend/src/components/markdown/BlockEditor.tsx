@@ -1,5 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { renderMarkdown } from "./MarkdownView";
+import { PasteEmbed } from "./PasteEmbed";
+import { EmbedPicker } from "./EmbedPicker";
+import { blockEmbedSlug, MAX_EMBEDS, pasteUrl } from "../../lib/pasteEmbeds";
 import {
   BLOCK_KINDS, BLOCK_START, blockKind, continuation, isEmptyListItem, isOpenFence, joinBlocks, splitBlocks,
   type BlockKind, type Piece,
@@ -27,9 +30,17 @@ const toBlocks = (md: string): Block[] => {
 
 const SHORTCUTS: Record<string, FormatAction> = { b: "bold", i: "italic", k: "link", e: "code" };
 
-function RenderedBlock({ raw }: { raw: string }) {
-  const html = useMemo(() => renderMarkdown(raw), [raw]);
-  return <div className="md-block-view" dangerouslySetInnerHTML={{ __html: html }} />;
+type MenuKind = BlockKind | "paste";
+
+const MENU: { kind: MenuKind; label: string; hint: string }[] = [
+  ...BLOCK_KINDS,
+  { kind: "paste", label: "Paste", hint: "Embed another paste" },
+];
+
+function RenderedBlock({ raw, embed }: { raw: string; embed: string | null }) {
+  const html = useMemo(() => (embed ? "" : renderMarkdown(raw)), [raw, embed]);
+  if (embed) return <PasteEmbed slug={embed} readOnly />;
+  return <div className="md-body md-block-view" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
 /**
@@ -49,6 +60,7 @@ export function BlockEditor({ value, onChange, fill }: Props) {
   const [slashIndex, setSlashIndex] = useState(0);
   const [slashId, setSlashId] = useState<number | null>(null);
   const [dragId, setDragId] = useState<number | null>(null);
+  const [pickFor, setPickFor] = useState<number | null>(null);
   const menuId = useId();
   const areas = useRef(new Map<number, HTMLTextAreaElement>());
   const rows = useRef(new Map<number, HTMLDivElement>());
@@ -106,15 +118,31 @@ export function BlockEditor({ value, onChange, fill }: Props) {
     };
   }, [dragId, blocks]);
 
+  const embedSlugs = useMemo(() => {
+    const slugs = new Map<number, string>();
+    for (const b of blocks) {
+      if (slugs.size >= MAX_EMBEDS) break;
+      const slug = blockEmbedSlug(b.raw, window.location.origin);
+      if (slug) slugs.set(b.id, slug);
+    }
+    return slugs;
+  }, [blocks]);
+
   const editing = blocks.find((b) => b.id === editingId);
   const slashQuery =
     editing && editing.id === slashId && /^\/[^\n]*$/.test(editing.raw) ? editing.raw.slice(1).trim().toLowerCase() : null;
-  const slashOptions = slashQuery == null ? [] : BLOCK_KINDS.filter((k) => k.label.toLowerCase().includes(slashQuery));
+  const slashOptions = slashQuery == null ? [] : MENU.filter((k) => k.label.toLowerCase().includes(slashQuery));
   const slashActive = Math.min(slashIndex, slashOptions.length - 1);
 
-  const chooseKind = (id: number, kind: BlockKind) => {
-    const raw = BLOCK_START[kind];
+  const chooseKind = (id: number, kind: MenuKind) => {
     setSlashId(null);
+    if (kind === "paste") {
+      setRaw(id, "");
+      setEditingId(null);
+      setPickFor(id);
+      return;
+    }
+    const raw = BLOCK_START[kind];
     if (kind === "divider") {
       const i = blocks.findIndex((b) => b.id === id);
       const next = block();
@@ -215,7 +243,7 @@ export function BlockEditor({ value, onChange, fill }: Props) {
   };
 
   return (
-    <div className={`md-body md-blocks${fill ? " fill" : ""}`} data-testid="block-editor">
+    <div className={`md-doc md-blocks${fill ? " fill" : ""}`} data-testid="block-editor">
       {blocks.map((b, i) => (
         <div
           key={b.id}
@@ -297,7 +325,9 @@ export function BlockEditor({ value, onChange, fill }: Props) {
                 tabIndex={0}
                 aria-label={`Edit block ${i + 1}`}
                 onClick={(e) => {
-                  if ((e.target as HTMLElement).closest("a, input")) e.preventDefault();
+                  const target = e.target as HTMLElement;
+                  if (target.closest("button")) return;
+                  if (target.closest("a, input")) e.preventDefault();
                   edit(b.id);
                 }}
                 onKeyDown={(e) => {
@@ -307,13 +337,24 @@ export function BlockEditor({ value, onChange, fill }: Props) {
                   }
                 }}
               >
-                {b.raw.trim() ? <RenderedBlock raw={b.raw} /> : <span className="md-block-empty">Type / for blocks</span>}
+                {b.raw.trim() ? <RenderedBlock raw={b.raw} embed={embedSlugs.get(b.id) ?? null} /> : <span className="md-block-empty">Type / for blocks</span>}
               </div>
             )}
           </div>
         </div>
       ))}
       <button type="button" className="md-block-add" onClick={addBlock}>+ Add block</button>
+      <EmbedPicker
+        open={pickFor != null}
+        onCancel={() => {
+          if (pickFor != null) edit(pickFor);
+          setPickFor(null);
+        }}
+        onPick={(slug) => {
+          if (pickFor != null) setRaw(pickFor, pasteUrl(slug, window.location.origin));
+          setPickFor(null);
+        }}
+      />
     </div>
   );
 }

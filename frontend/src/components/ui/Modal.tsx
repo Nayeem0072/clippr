@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useId } from "react";
 import { createPortal } from "react-dom";
 
 interface ModalProps {
@@ -10,6 +10,7 @@ interface ModalProps {
 }
 
 export function Modal({ open, onClose, title, children, width = 440 }: ModalProps) {
+  const titleId = useId();
   useEffect(() => {
     if (!open) return;
     const handler = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -37,6 +38,9 @@ export function Modal({ open, onClose, title, children, width = 440 }: ModalProp
       }}>
       <div
         className="animate-fade-up"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
         style={{
           position: "relative",
           background: "var(--color-card)",
@@ -53,8 +57,10 @@ export function Modal({ open, onClose, title, children, width = 440 }: ModalProp
       >
         {title && (
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
-            <h2 style={{ fontSize: 16, fontWeight: 600, color: "var(--color-ink)", margin: 0 }}>{title}</h2>
+            <h2 id={titleId} style={{ fontSize: 16, fontWeight: 600, color: "var(--color-ink)", margin: 0 }}>{title}</h2>
             <button
+              type="button"
+              aria-label="Close"
               onClick={onClose}
               style={{
                 background: "var(--color-hover-overlay)", border: "none", cursor: "pointer",
