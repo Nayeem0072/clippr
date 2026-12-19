@@ -572,6 +572,7 @@
   display: flex;
   min-width: 0;
   min-height: 0;
+  isolation: isolate;
 }
 .mux-pane {
   flex: 1;
@@ -718,6 +719,21 @@
   flex-shrink: 0;
 }
 .mux-tab.active { color: var(--color-ink); border-color: var(--color-blue); }
+.mux-planner {
+  position: absolute; top: 0; right: 0; bottom: 0; z-index: 5;
+  width: 380px; max-width: 100%; display: flex; flex-direction: column; gap: 10px;
+  padding: 12px 14px; box-sizing: border-box; overflow-y: auto; outline: none;
+  background: var(--color-surface); border: 1px solid var(--color-border-hover); border-radius: 12px;
+  box-shadow: var(--shadow-card-hover);
+}
+.mux-planner-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mux-planner-title { margin: 0; font-size: 15px; font-weight: 700; color: var(--color-ink); }
+.mux-planner-date { margin: 0; font-size: 12px; color: var(--color-ink-2); }
+.mux-planner-body > section.planner-card { border: none; background: none; padding: 0; }
+.mux-planner-count {
+  margin-left: 6px; min-width: 18px; padding: 0 5px; border-radius: 999px; box-sizing: border-box;
+  background: var(--color-blue); color: var(--color-btn-primary-text); font-size: 11px; line-height: 18px; text-align: center;
+}
 
 @media (max-width: 768px) {
   /* 57px mobile top bar + 20px top / 84px bottom main padding */
@@ -2699,6 +2715,7 @@ section.planner-card { padding: 16px; display: flex; flex-direction: column; gap
   color: var(--color-team); background: color-mix(in srgb, var(--color-team) 12%, transparent); text-decoration: none;
 }
 .planner-from:hover { text-decoration: underline; }
+button.planner-from { border: none; font-family: inherit; cursor: pointer; }
 .planner-drop {
   flex: 1 0 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px;
   margin: 4px 0 6px; padding: 12px; border-radius: 10px; background: var(--color-surface); border: 1px solid var(--color-border);

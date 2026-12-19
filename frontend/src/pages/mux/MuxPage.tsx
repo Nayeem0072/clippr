@@ -13,6 +13,9 @@ import {
 } from "../../lib/muxTree";
 import { useToast } from "../../components/ui/Toast";
 import { docsApi, type Document } from "../../api/documents";
+import { plannerApi } from "../../api/planner";
+import { useToday } from "../../hooks/useToday";
+import { PlannerDrawer } from "../../components/mux/PlannerDrawer";
 
 const GAP = 4; // px on each side of a divider (PANE_GAP = 2 × GAP)
 
@@ -151,6 +154,10 @@ export default function MuxPage() {
 
   // Picker / new-paste dialog target a pane: fill it if empty, otherwise split it.
   const [pickerFor, setPickerFor] = useState<{ paneId: string; dir: SplitDir } | null>(null);
+  const [plannerOpen, setPlannerOpen] = useState(false);
+  const closePlanner = useCallback(() => setPlannerOpen(false), []);
+  const today = useToday();
+  const planner = useQuery({ queryKey: ["planner", today], queryFn: () => plannerApi.today(today) });
   const [newFor, setNewFor] = useState<{ paneId: string } | null>(null);
   // A paste just created here: its pane opens in Edit mode once it loads.
   const [editOnOpen, setEditOnOpen] = useState<string | null>(null);
@@ -202,6 +209,7 @@ export default function MuxPage() {
   const filled = openSlugs.size;
   const focusedSplits = splitAllowed(focusedId);
   const tooSmall = "Pane is too small to split";
+  const plannerLeft = planner.data?.tasks.filter((t) => !t.done).length ?? 0;
 
   return (
     <div className="mux-root">
@@ -229,6 +237,15 @@ export default function MuxPage() {
           </span>
           <Button size="sm" variant="secondary" onClick={() => setNewFor({ paneId: focusedId })}>+ New paste</Button>
           <Button size="sm" onClick={() => setPickerFor({ paneId: focusedId, dir: "row" })}>+ Add paste</Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            aria-expanded={plannerOpen}
+            aria-label={plannerLeft ? `Daily Planner, ${plannerLeft} open` : "Daily Planner"}
+            onClick={() => setPlannerOpen((o) => !o)}
+          >
+            Planner{plannerLeft > 0 && <span className="mux-planner-count" aria-hidden="true">{plannerLeft}</span>}
+          </Button>
         </div>
       </div>
 
@@ -282,6 +299,7 @@ export default function MuxPage() {
         {!isMobile && layout.dividers.map((d) => (
           <Divider key={d.splitId} d={d} containerRef={containerRef} onResize={boundedResize} />
         ))}
+        <PlannerDrawer open={plannerOpen} onClose={closePlanner} today={today} />
       </div>
 
       <PastePicker
