@@ -175,20 +175,23 @@ export function Sidebar() {
         </div>
       </div>
 
-      {/* Nav section */}
-      <p className="sidebar-section">Menu</p>
-      <nav aria-label="Menu" style={{ display: "flex", flexDirection: "column", gap: 2, marginBottom: 24 }}>
+      <p className="sidebar-section">Pastes</p>
+      <nav aria-label="Pastes" style={{ display: "flex", flexDirection: "column", gap: 2, marginBottom: 24 }}>
         <NavLink to="/new" label="New Paste" icon={<PlusIcon />} exact />
         <NavLink to="/search" label="Search" icon={<SearchIcon />} />
         <NavLink to={`/${user?.handle}`} label="Activities" icon={<ActivityIcon />} active={onOwnPage && !profileView} />
         <NavLink to="/library" href={libraryHref(libraryUnread)} label="Library" icon={<LibraryIcon />} badge={libraryUnread} />
         <NavLink to="/collections" label="Collections" icon={<FolderIcon />} />
+      </nav>
+
+      <p className="sidebar-section">Tools</p>
+      <nav aria-label="Tools" style={{ display: "flex", flexDirection: "column", gap: 2, marginBottom: 24 }}>
+        <NavLink to="/planner" label="Daily Planner" icon={<PlannerIcon />} />
         <NavLink to="/mux" label="Mux" icon={<MuxIcon />} />
       </nav>
 
       <p className="sidebar-section">Account</p>
       <nav aria-label="Account" style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-        <NavLink to="/planner" label="Daily Planner" icon={<PlannerIcon />} />
         <NavLink to={`/${user?.handle}`} href={`/${user?.handle}?view=profile`} label="Profile" icon={<ProfileIcon />} active={onOwnPage && profileView} />
         <NavLink to="/groups" label="Groups" icon={<OrgsIcon />} />
         <NavLink to="/settings" label="Settings" icon={<SettingsIcon />} />
