@@ -16,6 +16,7 @@ export default function LoginPage() {
   const login = useMutation({
     mutationFn: () => authApi.login(email, password),
     onSuccess: (data) => {
+      qc.clear();
       qc.setQueryData(["me"], data);
       navigate(params.get("next") ?? "/new");
     },

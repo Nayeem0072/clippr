@@ -18,6 +18,13 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-20",
+    kind: "fixed",
+    title: "Signing out forgets what you opened",
+    description:
+      "Signing out (or in as someone else) now clears the pastes the app had loaded, so the next person on a shared browser can't see them without signing in.",
+  },
+  {
+    date: "2026-12-20",
     kind: "new",
     title: "Pastes inside a Markdown paste",
     description:
