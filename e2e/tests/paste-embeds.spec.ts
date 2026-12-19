@@ -115,6 +115,15 @@ for (const vp of [
 
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(overflow).toBeLessThanOrEqual(0);
+
+      await checkCard.getByRole("link", { name: "Open ↗" }).click();
+      await page.waitForURL(`**/docs/${check}`);
+      await page.getByRole("checkbox", { name: "Changelog" }).uncheck();
+      await expect(page.getByText("1 of 2 done")).toBeVisible();
+      await page.goBack();
+      await page.waitForURL(`**/docs/${outer}`);
+      await expect(embeds.nth(1).getByRole("checkbox", { name: "Changelog" })).not.toBeChecked();
+      await expect(embeds.nth(1)).toContainText("1 of 2 done");
     });
 
     test("embed a paste from the Block menu and the Normal toolbar", async ({ page, auth }) => {
@@ -152,6 +161,7 @@ for (const vp of [
 
       await page.getByRole("tab", { name: "Preview" }).click();
       await expect(page.locator(".md-editor [data-testid='paste-embed']")).toHaveCount(2);
+      await expect(page.locator(".md-editor").getByRole("checkbox", { name: "Smoke test" })).toBeDisabled();
 
       await page.getByPlaceholder("Untitled document").fill("With embeds");
       await page.getByRole("button", { name: /^Save( paste)?$/i }).click();

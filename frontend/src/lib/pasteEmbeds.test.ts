@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { embedKindLabel, embedSegments, embedSlug, findEmbeds, insertEmbed, pasteUrl } from "./pasteEmbeds";
+import { blockEmbedSlug, embedKindLabel, embedSegments, embedSlug, findEmbeds, insertEmbed, MAX_EMBEDS, pasteUrl } from "./pasteEmbeds";
 
 const O = "https://clippr.test";
 
@@ -48,6 +48,14 @@ describe("findEmbeds", () => {
       "    https://clippr.test/docs/indented",
     ].join("\n");
     expect(findEmbeds(md, O)).toEqual([]);
+  });
+
+  it("shows only the first MAX_EMBEDS links as embeds", () => {
+    const md = Array.from({ length: MAX_EMBEDS + 5 }, (_, i) => `/docs/p${i}`).join("\n\n");
+    const found = findEmbeds(md, O);
+    expect(found).toHaveLength(MAX_EMBEDS);
+    expect(found[MAX_EMBEDS - 1].slug).toBe(`p${MAX_EMBEDS - 1}`);
+    expect(embedSegments(md, O).filter((s) => "embed" in s)).toHaveLength(MAX_EMBEDS);
   });
 
   it("finds a repeated link each time", () => {
@@ -113,5 +121,19 @@ describe("labels and links", () => {
 
   it("builds a paste link that embeds back to its slug", () => {
     expect(embedSlug(pasteUrl("abc", O), O)).toBe("abc");
+  });
+});
+
+describe("blockEmbedSlug", () => {
+  it("is the slug when the block is only a paste link", () => {
+    expect(blockEmbedSlug("https://clippr.test/docs/abc", O)).toBe("abc");
+    expect(blockEmbedSlug("<https://clippr.test/docs/abc>\n", O)).toBe("abc");
+  });
+
+  it("is null for indented code, lists and blocks with more in them", () => {
+    expect(blockEmbedSlug("    /docs/abc", O)).toBeNull();
+    expect(blockEmbedSlug("- /docs/abc", O)).toBeNull();
+    expect(blockEmbedSlug("intro\n\n/docs/abc", O)).toBeNull();
+    expect(blockEmbedSlug("Read /docs/abc", O)).toBeNull();
   });
 });

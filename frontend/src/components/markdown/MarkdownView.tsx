@@ -18,8 +18,14 @@ function Html({ md }: { md: string }) {
  * Rendered Markdown. With `embeds`, a link to a paste alone on its line shows that paste as a
  * card (`PasteEmbed`); without, it stays a link. Cards sit beside the `.md-body` runs, not in
  * them, so Markdown's list and table styles don't reach the checklists and sheets they show.
+ * `readOnly` cards can't be ticked.
  */
-export function MarkdownView({ content, style, embeds }: { content: string; style?: React.CSSProperties; embeds?: boolean }) {
+export function MarkdownView({ content, style, embeds, readOnly }: {
+  content: string;
+  style?: React.CSSProperties;
+  embeds?: boolean;
+  readOnly?: boolean;
+}) {
   const segments = useMemo(
     () => (embeds ? embedSegments(content, window.location.origin) : [{ md: content }]),
     [content, embeds],
@@ -31,7 +37,7 @@ export function MarkdownView({ content, style, embeds }: { content: string; styl
   return (
     <div className="md-doc" style={style}>
       {segments.map((s, i) => (
-        <Fragment key={i}>{"embed" in s ? <PasteEmbed slug={s.embed} /> : <Html md={s.md} />}</Fragment>
+        <Fragment key={i}>{"embed" in s ? <PasteEmbed slug={s.embed} readOnly={readOnly} /> : <Html md={s.md} />}</Fragment>
       ))}
     </div>
   );

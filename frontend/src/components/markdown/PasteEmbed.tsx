@@ -61,6 +61,7 @@ export function PasteEmbed({ slug, readOnly }: { slug: string; readOnly?: boolea
   const q = useQuery({
     queryKey: ["embed", slug],
     queryFn: () => docsApi.get(slug, { countView: false }),
+    staleTime: 0,
     retry: (n, e) => !(e instanceof ApiError && NO_ACCESS.has(e.status)) && n < 2,
   });
 

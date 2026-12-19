@@ -16,7 +16,7 @@ Word/PDF export, OG images and the MCP tools.
 - The browser loads each embedded paste with the viewer's own access
   (`GET /api/documents/:slug?count_view=0`, so no view is counted) and shows it read-only with an
   Open link. The one exception is ticking a checklist: people who may tick it (`can_check`) can
-  tick it in the embed, through the same `POST /:slug/check`; never in the Block editor. A 401/403/404 shows the same locked box with no title, so a private, deleted or
+  tick it in the embed, through the same `POST /:slug/check`; never in the editor. A 401/403/404 shows the same locked box with no title, so a private, deleted or
   missing paste can't be told apart.
 - One level only: embeds inside an embedded paste stay links.
 - Word/PDF export, search, OG images and MCP `read_paste` see the link as it is written.
@@ -32,6 +32,11 @@ Word/PDF export, OG images and the MCP tools.
 
 ## Consequences
 - No backend or schema change; exports and MCP need no change.
-- A page makes one request per embedded paste.
+- A page makes one request per embedded paste, and shows at most 30 embeds (`MAX_EMBEDS`); later
+  paste links stay links.
+- Embeds load when they appear (they are always refetched then) and on window focus, but are not
+  on the page's 5 s live poll: a change made elsewhere while the outer paste is open shows on the
+  next load. Ticking an embedded checklist that changed meanwhile gets the usual 409 and reloads it.
+- In the editor (Block mode and the Preview tab) embedded checklists can't be ticked.
 - Embedded checklists can be ticked by the people who may tick them; everything else (sheet cells, diagrams, code, Markdown) is edited on the paste's own page.
 - A link only embeds on the site it points to: links to another deployment stay links.

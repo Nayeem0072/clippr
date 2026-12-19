@@ -14,6 +14,9 @@ export type Segment = { md: string } | { embed: string };
 
 const PASTE_PATH = /^\/docs\/([A-Za-z0-9_-]{1,64})\/?$/;
 
+/** At most this many links in one text show as cards; the rest stay links. */
+export const MAX_EMBEDS = 30;
+
 /**
  * The slug a line links to when the whole line is a link to a paste on this site
  * (`origin`), bare or in `<…>`, absolute or starting with `/docs/`; otherwise null.
@@ -31,11 +34,15 @@ export function embedSlug(line: string, origin: string): string | null {
   return url.pathname.match(PASTE_PATH)?.[1] ?? null;
 }
 
-/** The paste links in a Markdown text that show as embeds: each alone in a top-level paragraph. */
+/**
+ * The paste links in a Markdown text that show as embeds: each alone in a top-level paragraph,
+ * the first `MAX_EMBEDS` of them.
+ */
 export function findEmbeds(md: string, origin: string): Embed[] {
   const embeds: Embed[] = [];
   let at = 0;
   for (const t of marked.lexer(md)) {
+    if (embeds.length >= MAX_EMBEDS) break;
     const start = md.indexOf(t.raw, at);
     if (start < 0) continue;
     at = start + t.raw.length;
@@ -46,6 +53,12 @@ export function findEmbeds(md: string, origin: string): Embed[] {
     embeds.push({ slug, from: start + lead, to: start + t.raw.trimEnd().length });
   }
   return embeds;
+}
+
+/** The slug a block shows as a card: the block is one paste link alone in a paragraph; else null. */
+export function blockEmbedSlug(raw: string, origin: string): string | null {
+  const [e] = findEmbeds(raw, origin);
+  return e && raw.slice(e.from, e.to) === raw.trim() ? e.slug : null;
 }
 
 /**

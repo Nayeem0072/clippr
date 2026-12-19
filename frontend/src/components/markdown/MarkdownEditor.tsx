@@ -56,7 +56,7 @@ export function MarkdownEditor({ value, onChange }: { value: string; onChange: (
         />
         </>
       ) : value.trim() ? (
-        <MarkdownView content={value} embeds style={{ minHeight: MIN_HEIGHT, borderRadius: 10 }} />
+        <MarkdownView content={value} embeds readOnly style={{ minHeight: MIN_HEIGHT, borderRadius: 10 }} />
       ) : (
         <div className="md-editor-empty" style={{ minHeight: MIN_HEIGHT }}>Nothing to preview</div>
       )}

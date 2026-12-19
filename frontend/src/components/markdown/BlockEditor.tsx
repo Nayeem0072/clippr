@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "re
 import { renderMarkdown } from "./MarkdownView";
 import { PasteEmbed } from "./PasteEmbed";
 import { EmbedPicker } from "./EmbedPicker";
-import { embedSlug, pasteUrl } from "../../lib/pasteEmbeds";
+import { blockEmbedSlug, MAX_EMBEDS, pasteUrl } from "../../lib/pasteEmbeds";
 import {
   BLOCK_KINDS, BLOCK_START, blockKind, continuation, isEmptyListItem, isOpenFence, joinBlocks, splitBlocks,
   type BlockKind, type Piece,
@@ -37,10 +37,9 @@ const MENU: { kind: MenuKind; label: string; hint: string }[] = [
   { kind: "paste", label: "Paste", hint: "Embed another paste" },
 ];
 
-function RenderedBlock({ raw }: { raw: string }) {
-  const slug = useMemo(() => embedSlug(raw, window.location.origin), [raw]);
-  const html = useMemo(() => (slug ? "" : renderMarkdown(raw)), [raw, slug]);
-  if (slug) return <PasteEmbed slug={slug} readOnly />;
+function RenderedBlock({ raw, embed }: { raw: string; embed: string | null }) {
+  const html = useMemo(() => (embed ? "" : renderMarkdown(raw)), [raw, embed]);
+  if (embed) return <PasteEmbed slug={embed} readOnly />;
   return <div className="md-body md-block-view" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
@@ -118,6 +117,16 @@ export function BlockEditor({ value, onChange, fill }: Props) {
       window.removeEventListener("pointercancel", end);
     };
   }, [dragId, blocks]);
+
+  const embedSlugs = useMemo(() => {
+    const slugs = new Map<number, string>();
+    for (const b of blocks) {
+      if (slugs.size >= MAX_EMBEDS) break;
+      const slug = blockEmbedSlug(b.raw, window.location.origin);
+      if (slug) slugs.set(b.id, slug);
+    }
+    return slugs;
+  }, [blocks]);
 
   const editing = blocks.find((b) => b.id === editingId);
   const slashQuery =
@@ -328,7 +337,7 @@ export function BlockEditor({ value, onChange, fill }: Props) {
                   }
                 }}
               >
-                {b.raw.trim() ? <RenderedBlock raw={b.raw} /> : <span className="md-block-empty">Type / for blocks</span>}
+                {b.raw.trim() ? <RenderedBlock raw={b.raw} embed={embedSlugs.get(b.id) ?? null} /> : <span className="md-block-empty">Type / for blocks</span>}
               </div>
             )}
           </div>
