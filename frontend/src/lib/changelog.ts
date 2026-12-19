@@ -17,6 +17,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-20",
+    kind: "fixed",
+    title: "Ctrl/⌘+K makes a link in Markdown",
+    description:
+      "Pressing Ctrl+K (⌘K on a Mac) in the Markdown editor, in Normal or Block mode, makes a link again without also opening the command palette. Everywhere else it still opens the palette.",
+  },
+  {
     date: "2026-12-19",
     kind: "fixed",
     title: "Bullets and numbers in Markdown lists",

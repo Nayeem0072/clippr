@@ -38,7 +38,7 @@ export function AppShell() {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === "k") {
+      if ((e.ctrlKey || e.metaKey) && e.key === "k" && !e.defaultPrevented) {
         e.preventDefault();
         setPaletteOpen(prev => !prev);
       }
