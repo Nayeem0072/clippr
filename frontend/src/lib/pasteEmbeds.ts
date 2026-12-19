@@ -1,4 +1,4 @@
-import { marked } from "marked";
+import { marked, type Token } from "marked";
 import { languageLabel } from "./pasteSettings";
 
 /** A paste link standing alone as a top-level paragraph of a Markdown text. */
@@ -38,10 +38,10 @@ export function embedSlug(line: string, origin: string): string | null {
  * The paste links in a Markdown text that show as embeds: each alone in a top-level paragraph,
  * the first `MAX_EMBEDS` of them.
  */
-export function findEmbeds(md: string, origin: string): Embed[] {
+export function findEmbeds(md: string, origin: string, tokens: Token[] = marked.lexer(md)): Embed[] {
   const embeds: Embed[] = [];
   let at = 0;
-  for (const t of marked.lexer(md)) {
+  for (const t of tokens) {
     if (embeds.length >= MAX_EMBEDS) break;
     const start = md.indexOf(t.raw, at);
     if (start < 0) continue;
@@ -66,10 +66,10 @@ export function blockEmbedSlug(raw: string, origin: string): string | null {
  * definitions too, so `[text][ref]` still works in a run that doesn't hold its definition.
  */
 export function embedSegments(md: string, origin: string): Segment[] {
-  const embeds = findEmbeds(md, origin);
+  const tokens = marked.lexer(md);
+  const embeds = findEmbeds(md, origin, tokens);
   if (!embeds.length) return [{ md }];
-  const defs = marked
-    .lexer(md)
+  const defs = tokens
     .filter((t) => t.type === "def")
     .map((t) => t.raw.trim())
     .join("\n");
