@@ -37,6 +37,7 @@ test.describe("Daily Planner in Mux", () => {
     await page.goto("/mux");
     const toggle = page.getByRole("button", { name: "Daily Planner, 1 open" });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(toggle).toHaveText("Daily Planner1");
     await toggle.click();
 
     const drawer = page.getByRole("dialog", { name: "Daily Planner" });
