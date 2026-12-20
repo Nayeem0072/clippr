@@ -1,7 +1,8 @@
 import { test, expect, uid } from "../fixtures";
 import type { Page } from "@playwright/test";
+import type { AuthHelper } from "../helpers/auth";
 
-async function newUser(page: Page, auth: any) {
+async function newUser(page: Page, auth: AuthHelper) {
   const id = uid();
   const token = await auth.signupViaApi({
     handle: `tip-${id}`.slice(0, 32),
@@ -84,5 +85,11 @@ test.describe("Feature tips", () => {
     expect(tip.x).toBeGreaterThanOrEqual(0);
     expect(tip.x + tip.width).toBeLessThanOrEqual(375);
     expect(tip.y + tip.height).toBeLessThanOrEqual(nav.y);
+
+    await page.getByRole("button", { name: "More" }).click();
+    await expect(page.getByRole("dialog", { name: "More pages" })).toBeVisible();
+    const onTop = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest(".tip-card"),
+      [tip.x + tip.width / 2, tip.y + tip.height / 2]);
+    expect(onTop).toBe(false);
   });
 });
