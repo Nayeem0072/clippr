@@ -84,6 +84,56 @@ test.describe("Feature tips", () => {
     await expect(card(page)).toContainText("Nothing gets lost");
   });
 
+  test("after creating a group, points at Invites", async ({ page, auth }) => {
+    await newUser(page, auth);
+    const id = uid();
+    await page.goto("/groups/new");
+    await page.locator("#group-name").fill(`Tips ${id}`);
+    await page.locator("#slug").fill(`tips-${id}`);
+    await page.locator("button").filter({ hasText: "Create Group" }).click();
+    await page.waitForURL(/\/groups\/tips-/);
+    await expect(card(page)).toContainText("Bring people in");
+    await expectBeside(page, page.locator('a[href$="/invites"]').first());
+  });
+
+  test("after a comment on a paste you can edit, suggests @claude", async ({ page, auth, paste }) => {
+    const token = await newUser(page, auth);
+    const slug = await paste.createViaApi(token, { title: "Comment tip", content: "hello" });
+    await page.goto(`/docs/${slug}`);
+    await expect(card(page)).toContainText("Nothing is lost");
+    await gotIt(page);
+    await page.getByRole("textbox", { name: /Add a comment/ }).fill("Looks good");
+    await page.getByRole("button", { name: "Comment", exact: true }).click();
+    await expect(card(page)).toContainText("Ask Claude in a comment");
+  });
+
+  test("on Activities and Mux, points at Board view and the split buttons", async ({ page, auth }) => {
+    await newUser(page, auth);
+    const handle = await page.evaluate(async () => {
+      const r = await fetch("/api/auth/me", { headers: { Authorization: `Bearer ${localStorage.getItem("auth_token")}` } });
+      return (await r.json()).user.handle as string;
+    });
+    await page.goto(`/${handle}`);
+    await expect(card(page)).toContainText("See it as a board");
+    await expectBeside(page, page.getByRole("switch", { name: "Board view" }));
+    await gotIt(page);
+
+    await skipGap(page);
+    await page.goto("/mux");
+    await expect(card(page)).toContainText("Side by side");
+    await expectBeside(page, page.locator(".mux-toolbar").getByRole("button", { name: "Split left" }));
+  });
+
+  test("the privacy tip names Make these my defaults", async ({ page, auth }) => {
+    await newUser(page, auth);
+    await page.goto("/new");
+    await gotIt(page);
+    await skipGap(page);
+    await page.reload();
+    await expect(card(page)).toContainText("Make these my defaults");
+    await expectBeside(page, page.getByLabel("Who can see it"));
+  });
+
   test("can be turned off and back on from Settings", async ({ page, auth }) => {
     await newUser(page, auth);
     await page.goto("/new");

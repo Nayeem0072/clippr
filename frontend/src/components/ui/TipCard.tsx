@@ -4,6 +4,7 @@ import { dismissTip, findTarget, leavePage, placeTip, setTipsOff } from "../../l
 import { useCurrentTip } from "../../hooks/useTips";
 
 const MISSING_FRAMES = 15;
+const SEARCH_EVERY = 10;
 
 type Place = ReturnType<typeof placeTip> & { top: number; left: number; raised: boolean };
 
@@ -27,12 +28,13 @@ export function TipCard() {
     let last = "";
     let missing = 0;
     const tick = () => {
-      const el = findTarget(tip.target!);
+      const el = marked?.isConnected && marked.getClientRects().length ? marked
+        : missing % SEARCH_EVERY === 0 ? findTarget(tip.target!) : null;
       if (el !== marked) {
         marked?.classList.remove("tip-target");
-        el?.classList.add("tip-target");
         marked = el;
       }
+      if (el && !el.classList.contains("tip-target")) el.classList.add("tip-target");
       const card = cardRef.current;
       missing = el ? 0 : missing + 1;
       if (!el) {

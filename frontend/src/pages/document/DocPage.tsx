@@ -352,7 +352,7 @@ const [sendOpen, setSendOpen] = useState(false);
         )}
       </div>
 
-      <CommentsPanel slug={doc.slug} />
+      <CommentsPanel slug={doc.slug} canEdit={!!doc.can_edit} />
 
       <HistoryModal
         open={historyOpen}

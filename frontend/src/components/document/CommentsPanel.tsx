@@ -141,7 +141,7 @@ function Composer({
 }
 
 /** Comment threads under a paste. Mention @claude to leave a request Claude picks up over MCP. */
-export function CommentsPanel({ slug }: { slug: string }) {
+export function CommentsPanel({ slug, canEdit = false }: { slug: string; canEdit?: boolean }) {
   const { user } = useAuth();
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -166,7 +166,7 @@ export function CommentsPanel({ slug }: { slug: string }) {
       setReplyTo(null);
       refresh();
       if (r.comment.mentions_claude) toast(claudeNote, "success");
-      else requestTip("comment");
+      else if (canEdit) requestTip("comment");
     },
     onError,
   });
