@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-20",
+    kind: "new",
+    title: "Tips as you go",
+    description:
+      "Clippr now introduces its features a little at a time: a short tip the first time you open a page or do something new, never more than one at once. Turn them off, or see them all again, in Settings → Appearance and editor.",
+    link: { to: "/settings?section=appearance", label: "Tip settings" },
+  },
+  {
+    date: "2026-12-20",
     kind: "improved",
     title: "A tidier sidebar",
     description: "The sidebar now has three groups: Pastes (New Paste, Search, Activities, Library, Collections), Tools (Daily Planner and Mux) and Account.",

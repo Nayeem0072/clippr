@@ -5,6 +5,7 @@ import { docsApi } from "../../api/documents";
 import { savedApi } from "../../api/saved";
 import { PinButton } from "../../components/focus/PinButton";
 import { useAuth } from "../../hooks/useAuth";
+import { usePageTip } from "../../hooks/useTips";
 import { DocViewer } from "../../components/document/DocViewer";
 import { SendPanel } from "../../components/document/SendPanel";
 import { Badge, PrivacyBadge } from "../../components/ui/Badge";
@@ -58,6 +59,7 @@ const [sendOpen, setSendOpen] = useState(false);
     queryKey: ["doc", slug],
     queryFn: () => docsApi.get(slug!),
   });
+  usePageTip(["doc", "connect-claude"], !!user && !!data);
   // Pick up edits made elsewhere (and see who's editing) without reloading.
   const editors = useLiveDoc(slug, data?.doc.updated_at, { enabled: !!data });
 

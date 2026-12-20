@@ -15,6 +15,7 @@ import { formatRelative, shortWhen } from "../../lib/utils";
 import { ListFilters } from "../../components/ui/ListFilters";
 import { useListFilters } from "../../hooks/useListFilters";
 import { filterParams } from "../../lib/listFilters";
+import { usePageTip } from "../../hooks/useTips";
 import {
   focusReason,
   isFading,
@@ -41,6 +42,7 @@ const BOARD_HINT = "The same pastes, sized by how much they matter right now. Pi
 
 /** Your own Activities page (your profile URL): Focus (default) and Team activity. All your pastes live in the Library. */
 export function Activities({ handle }: { handle: string }) {
+  usePageTip(["activities", "command-palette"]);
   const [params, setParams] = useSearchParams();
   const view = parseView(params.get("view"));
   const setView = (v: PastesView) =>

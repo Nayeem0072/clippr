@@ -7,6 +7,7 @@ import { PageLoader } from "../../components/ui/Spinner";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { ApiError } from "../../api/client";
 import { FilterField, FilterPopover } from "../../components/ui/ListFilters";
+import { usePageTip } from "../../hooks/useTips";
 
 const ROLES = [
   { value: "owner", label: "Owner" },
@@ -15,6 +16,7 @@ const ROLES = [
 ];
 
 export default function GroupListPage() {
+  usePageTip(["groups"]);
   const { data, isLoading, error } = useQuery({
     queryKey: ["my-groups"],
     queryFn: () => groupsApi.list(),

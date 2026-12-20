@@ -11,6 +11,7 @@ import { ListFilters } from "../../components/ui/ListFilters";
 import { useListFilters } from "../../hooks/useListFilters";
 import { LIST_FILTER_FIELDS, filterParams } from "../../lib/listFilters";
 import { useAuth } from "../../hooks/useAuth";
+import { usePageTip } from "../../hooks/useTips";
 
 /** The week's most-viewed public pastes, shown under the search results. */
 function TrendingSection() {
@@ -68,6 +69,7 @@ export default function SearchPage() {
   const [q, setQ] = useState(params.get("q") ?? "");
   const [page, setPage] = useState(1);
   const { user } = useAuth();
+  usePageTip(["search"], !!user);
   // Signed out, you only ever find public pastes, so only the kind filter means anything.
   const filters = useListFilters(user ? ["kind", "privacy", "group"] : ["kind"]);
   const filterKey = JSON.stringify(filterParams(filters.filter));

@@ -2646,6 +2646,8 @@
 .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 16px; border-top: 1px solid var(--color-border-subtle); }
 .settings-row-title { font-size: 14px; font-weight: 600; color: var(--color-ink); }
 .settings-row-hint { margin: 2px 0 0; font-size: 12.5px; color: var(--color-ink-2); }
+.settings-link-btn { background: none; border: none; padding: 0; font: inherit; color: var(--color-blue); cursor: pointer; }
+.settings-link-btn:disabled { color: var(--color-ink-3); cursor: default; }
 .settings-switch {
   flex-shrink: 0; width: 46px; height: 28px; padding: 3px; border: 0; border-radius: 14px; cursor: pointer;
   background: var(--color-border); display: flex; justify-content: flex-start; transition: background 0.15s ease;
@@ -2840,3 +2842,15 @@ button.planner-from { border: none; font-family: inherit; cursor: pointer; }
 .planner-past-tag { font-size: 12px; color: var(--color-team); }
 .planner-past-tag.dropped { color: var(--color-ink-2); }
 .planner-note { flex: 1 0 100%; margin: 0; padding-left: 26px; font-size: 13px; font-style: italic; color: var(--color-ink-2); }
+
+/* Feature tips (components/ui/TipCard.tsx): under toasts (z 60). */
+.tip-card { position: fixed; right: 20px; bottom: 20px; z-index: 55; width: min(340px, calc(100vw - 24px)); padding: 14px 16px; background: var(--color-card); border: 1px solid var(--color-border); border-left: 3px solid var(--color-blue); border-radius: 12px; box-shadow: var(--shadow-card-hover); color: var(--color-ink); font-size: 13px; }
+.tip-card p { margin: 6px 0 12px; color: var(--color-ink-2); line-height: 1.5; }
+.tip-card-head { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.tip-card-badge { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-blue); }
+.tip-card-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-wrap: wrap; }
+.tip-card-link { color: var(--color-blue); font-weight: 600; margin-right: auto; }
+.tip-card-off { background: none; border: none; padding: 0; color: var(--color-ink-3); font-size: 12px; cursor: pointer; }
+.tip-card-off:hover { color: var(--color-ink); }
+.tip-card-ok { height: 32px; font-size: 13px; padding: 0 14px; }
+@media (max-width: 768px) { .tip-card { right: 12px; bottom: 84px; } }

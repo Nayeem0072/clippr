@@ -16,6 +16,7 @@ import { docsApi, type Document } from "../../api/documents";
 import { plannerApi } from "../../api/planner";
 import { useToday } from "../../hooks/useToday";
 import { PlannerDrawer } from "../../components/mux/PlannerDrawer";
+import { usePageTip } from "../../hooks/useTips";
 
 const GAP = 4; // px on each side of a divider (PANE_GAP = 2 × GAP)
 
@@ -125,6 +126,7 @@ function TabLabel({ slug }: { slug: string | null }) {
 }
 
 export default function MuxPage() {
+  usePageTip(["mux"]);
   const { user } = useAuth();
   const isMobile = useIsMobile();
   const { tree, panes, focusedId, focus, split, close, resize, openSlug } = useMuxLayout(user?.id);

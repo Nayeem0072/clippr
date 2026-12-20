@@ -9,6 +9,7 @@ import { PageLoader } from "../../components/ui/Spinner";
 import { FolderIcon, NewCollectionModal, type CollectionScope } from "../../components/collection";
 import { formatRelative } from "../../lib/utils";
 import { FilterField, FilterPopover } from "../../components/ui/ListFilters";
+import { usePageTip } from "../../hooks/useTips";
 
 export function CollectionGrid({ collections }: { collections: Collection[] }) {
   return (
@@ -29,6 +30,7 @@ export function CollectionGrid({ collections }: { collections: Collection[] }) {
 }
 
 export default function CollectionsPage() {
+  usePageTip(["collections"]);
   const [creating, setCreating] = useState<CollectionScope[] | null>(null);
   const { data, isLoading } = useQuery({ queryKey: ["collections"], queryFn: () => collectionsApi.list() });
   const { data: groupsData } = useQuery({ queryKey: ["my-groups"], queryFn: () => groupsApi.list() });

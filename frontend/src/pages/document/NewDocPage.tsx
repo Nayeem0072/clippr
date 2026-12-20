@@ -18,6 +18,8 @@ import { FullscreenToggle } from "../../components/ui/FullscreenToggle";
 import { useFullscreen } from "../../hooks/useFullscreen";
 import { useToast } from "../../components/ui/Toast";
 import { useAuth } from "../../hooks/useAuth";
+import { usePageTip } from "../../hooks/useTips";
+import { requestTip } from "../../lib/tips";
 import { getDefaultLanguage, getDefaultPrivacy, getDefaultGroupId } from "../../lib/pasteDefaults";
 
 export default function NewDocPage() {
@@ -26,6 +28,7 @@ export default function NewDocPage() {
   const fs = useFullscreen();
   const qc = useQueryClient();
   const { user } = useAuth();
+  usePageTip(["new", "command-palette"]);
 
   // "New paste" in a collection opens /new?collection=<id>, plus &group=<id> for a group collection
   // (which only takes that group's group pastes).
@@ -100,6 +103,7 @@ export default function NewDocPage() {
         qc.invalidateQueries({ queryKey: ["collection", collectionId] });
       }
       qc.invalidateQueries({ queryKey: ["my-docs-recent"] });
+      requestTip("first-paste");
       navigate(`/docs/${data.slug}`);
     },
     onError: (e: any) => toast(e.message, "error"),

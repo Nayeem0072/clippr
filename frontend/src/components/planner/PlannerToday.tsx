@@ -7,6 +7,7 @@ import { useToast } from "../ui/Toast";
 import { Button } from "../ui/Button";
 import { Spinner } from "../ui/Spinner";
 import DropTaskPanel from "./DropTaskPanel";
+import { requestTip } from "../../lib/tips";
 
 interface IProps {
   /** Today's local date, `YYYY-MM-DD`. */
@@ -60,6 +61,7 @@ export default function PlannerToday({ today, onOpenDay }: IProps) {
     onSuccess: ({ task }) => {
       setTasks((t) => [...t, task]);
       setDraft("");
+      requestTip("planner-task");
     },
     onError: onError("Could not add the task"),
   });
