@@ -246,7 +246,7 @@ export default function MuxPage() {
             aria-label={plannerLeft ? `Daily Planner, ${plannerLeft} open` : "Daily Planner"}
             onClick={() => setPlannerOpen((o) => !o)}
           >
-            Planner{plannerLeft > 0 && <span className="mux-planner-count" aria-hidden="true">{plannerLeft}</span>}
+            Daily Planner{plannerLeft > 0 && <span className="mux-planner-count" aria-hidden="true">{plannerLeft}</span>}
           </Button>
         </div>
       </div>

@@ -25,7 +25,7 @@ async function login(auth: any, prefix: string) {
 }
 
 test.describe("Daily Planner in Mux", () => {
-  test("the Planner drawer adds and ticks tasks, counts open ones, and closes with Escape", async ({ page, auth }) => {
+  test("the Daily Planner drawer adds and ticks tasks, counts open ones, and closes with Escape", async ({ page, auth }) => {
     await page.setViewportSize({ width: 1280, height: 860 });
     const token = await login(auth, "mxpl");
     const r = await page.request.post(`${API}/planner/tasks`, {
@@ -37,6 +37,8 @@ test.describe("Daily Planner in Mux", () => {
     await page.goto("/mux");
     const toggle = page.getByRole("button", { name: "Daily Planner, 1 open" });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(toggle).toContainText(/^Daily Planner/);
+    await expect(toggle.locator(".mux-planner-count")).toHaveText("1");
     await toggle.click();
 
     const drawer = page.getByRole("dialog", { name: "Daily Planner" });

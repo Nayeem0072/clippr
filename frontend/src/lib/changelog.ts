@@ -73,7 +73,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     kind: "improved",
     title: "Daily Planner in Mux",
     description:
-      "Open today's plan from the Planner button in Mux without leaving your panes: add and tick tasks in a drawer on the right (a sheet on phones). The button shows how many tasks are still open. In the menu, Daily Planner now sits just above Profile.",
+      "Open today's plan from the Daily Planner button in Mux without leaving your panes: add and tick tasks in a drawer on the right (a sheet on phones). The button shows how many tasks are still open. In the menu, Daily Planner now sits just above Profile.",
     link: { to: "/mux", label: "Open Mux" },
   },
   {
