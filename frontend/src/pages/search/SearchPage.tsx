@@ -69,7 +69,7 @@ export default function SearchPage() {
   const [q, setQ] = useState(params.get("q") ?? "");
   const [page, setPage] = useState(1);
   const { user } = useAuth();
-  usePageTip(["search"], !!user);
+  usePageTip(["search-filter"], !!user);
   // Signed out, you only ever find public pastes, so only the kind filter means anything.
   const filters = useListFilters(user ? ["kind", "privacy", "group"] : ["kind"]);
   const filterKey = JSON.stringify(filterParams(filters.filter));

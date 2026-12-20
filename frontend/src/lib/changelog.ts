@@ -21,7 +21,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     kind: "new",
     title: "Tips as you go",
     description:
-      "Clippr now introduces its features a little at a time: a short tip the first time you open a page or do something new, never more than one at once. Turn them off, or see them all again, in Settings → Appearance and editor.",
+      "Clippr now points out things that are easy to miss, right next to them, a little at a time: the paste kinds, Block mode and Preview in Markdown, Full screen, sheet formulas and tabs, the diagram toolbar, History, Board view and more. Only one tip at a time, each shown once. Turn them off, or see them all again, in Settings → Appearance and editor.",
     link: { to: "/settings?section=appearance", label: "Tip settings" },
   },
   {

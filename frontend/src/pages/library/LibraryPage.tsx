@@ -35,7 +35,7 @@ export default function LibraryPage() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const { user } = useAuth();
-  usePageTip(["library", "connect-claude"]);
+  usePageTip(["library-shared", "connect-claude"]);
   const [params, setParams] = useSearchParams();
   const view = parseLibraryView(params.get("view"));
   const setView = (v: LibraryTab) =>
@@ -114,6 +114,7 @@ export default function LibraryPage() {
                 role="tab"
                 aria-selected={view === t.id}
                 className={`pastes-tab${view === t.id ? " active" : ""}`}
+                data-tour={`tab-${t.id}`}
                 onClick={() => setView(t.id)}
               >
                 {t.label}

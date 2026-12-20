@@ -23,36 +23,65 @@ const skipGap = (page: Page) =>
     localStorage.setItem("clippr-tips", JSON.stringify({ ...s, last: 0 }));
   });
 
+const gotIt = (page: Page) => card(page).getByRole("button", { name: "Got it" }).click();
+
+/** The tip card sits right next to `target` (just below or above it). */
+async function expectBeside(page: Page, target: ReturnType<Page["locator"]>) {
+  await expect(target).toHaveClass(/tip-target/);
+  await expect.poll(async () => {
+    const t = (await target.boundingBox())!;
+    const c = (await card(page).boundingBox())!;
+    return Math.min(Math.abs(c.y - (t.y + t.height)), Math.abs(t.y - (c.y + c.height)));
+  }).toBeLessThan(20);
+}
+
 test.describe("Feature tips", () => {
-  test("introduces features one at a time as the user goes", async ({ page, auth, paste }) => {
+  test("point at what's easy to miss, following what the user is doing", async ({ page, auth }) => {
     await newUser(page, auth);
     await page.goto("/new");
-    await expect(card(page)).toContainText("Pick what you're making");
-    await card(page).getByRole("button", { name: "Got it" }).click();
+    await expect(card(page)).toContainText("Not just code");
+    await expectBeside(page, page.getByRole("tablist", { name: "Kind of paste" }));
+    await gotIt(page);
     await expect(card(page)).toBeHidden();
 
-    // Saving a paste is an action: its tip shows straight away and follows the user to the paste.
-    await paste.createViaUI({ title: "Tip paste", content: "hello" });
-    await expect(card(page)).toContainText("Your paste is saved");
-    await card(page).getByRole("button", { name: "Got it" }).click();
-
-    // A page tip so soon after another waits.
-    await page.goto("/library");
+    // A page tip so soon after another waits, even when the context changes.
+    await page.getByRole("tab", { name: "Markdown" }).click();
     await page.waitForTimeout(1500);
     await expect(card(page)).toBeHidden();
 
+    // Switching kind after the gap brings up that kind's tip, next to its control.
     await skipGap(page);
-    await page.goto("/library");
-    await expect(card(page)).toContainText("Everything in one place");
+    await page.getByRole("tab", { name: "Sheet" }).click();
+    await expect(card(page)).toContainText("Formulas work");
+    await expectBeside(page, page.locator(".sheet-bar-input"));
 
-    // Leaving the page hides its tip, and it doesn't come back.
-    await page.getByRole("link", { name: "Collections" }).first().click();
-    await expect(page).toHaveURL(/\/collections/);
+    // When its control goes away (another kind), the tip goes too.
+    await page.getByRole("tab", { name: "Code" }).click();
     await expect(card(page)).toBeHidden();
+    await expect(page.locator(".tip-target")).toHaveCount(0);
+    await page.waitForTimeout(600);
+
+    // That tip is used up; the next sheet visit shows the next sheet tip.
     await skipGap(page);
-    await page.goto("/library");
-    await page.waitForTimeout(1500);
-    await expect(card(page)).toBeHidden();
+    await page.getByRole("tab", { name: "Sheet" }).click();
+    await expect(card(page)).toContainText("Room to work");
+    await expectBeside(page, page.locator(".fullscreen-toggle"));
+  });
+
+  test("on a paste, points at History", async ({ page, auth, paste }) => {
+    const token = await newUser(page, auth);
+    const slug = await paste.createViaApi(token, { title: "Tip paste", content: "hello" });
+    await page.goto(`/docs/${slug}`);
+    await expect(card(page)).toContainText("Nothing is lost");
+    await expectBeside(page, page.getByRole("button", { name: "History" }));
+  });
+
+  test("an action tip shows straight away, even right after a page tip", async ({ page, auth }) => {
+    await newUser(page, auth);
+    await page.goto("/planner");
+    await page.getByRole("textbox", { name: "New task" }).fill("Write the tips");
+    await page.keyboard.press("Enter");
+    await expect(card(page)).toContainText("Nothing gets lost");
   });
 
   test("can be turned off and back on from Settings", async ({ page, auth }) => {
@@ -61,6 +90,7 @@ test.describe("Feature tips", () => {
     await card(page).getByRole("button", { name: "Turn off tips" }).click();
     await expect(card(page)).toBeHidden();
 
+    await skipGap(page);
     await page.goto("/library");
     await page.waitForTimeout(1500);
     await expect(card(page)).toBeHidden();
@@ -72,19 +102,18 @@ test.describe("Feature tips", () => {
     await expect(sw).toHaveAttribute("aria-checked", "true");
 
     await page.goto("/new");
-    await expect(card(page)).toContainText("Pick what you're making");
+    await expect(card(page)).toContainText("Not just code");
   });
 
-  test("fits above the bottom nav on a phone", async ({ page, auth }) => {
+  test("on a phone, stays on screen and under the More menu", async ({ page, auth }) => {
     await page.setViewportSize({ width: 375, height: 760 });
     await newUser(page, auth);
     await page.goto("/new");
     await expect(card(page)).toBeVisible();
+    await expectBeside(page, page.getByRole("tablist", { name: "Kind of paste" }));
     const tip = (await card(page).boundingBox())!;
-    const nav = (await page.locator(".mobile-nav").first().boundingBox())!;
     expect(tip.x).toBeGreaterThanOrEqual(0);
     expect(tip.x + tip.width).toBeLessThanOrEqual(375);
-    expect(tip.y + tip.height).toBeLessThanOrEqual(nav.y);
 
     await page.getByRole("button", { name: "More" }).click();
     await expect(page.getByRole("dialog", { name: "More pages" })).toBeVisible();

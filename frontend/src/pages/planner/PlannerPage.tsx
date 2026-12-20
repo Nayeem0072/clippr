@@ -3,13 +3,11 @@ import { useToday } from "../../hooks/useToday";
 import { formatDay } from "../../lib/planner";
 import PlannerToday from "../../components/planner/PlannerToday";
 import PlannerPastDays from "../../components/planner/PlannerPastDays";
-import { usePageTip } from "../../hooks/useTips";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Daily Planner: today's to-do list, and previous days (`?view=past`, open day in `?day=`, highlighted task in `?task=`). */
 export default function PlannerPage() {
-  usePageTip(["planner"]);
   const today = useToday();
   const [params, setParams] = useSearchParams();
   const past = params.get("view") === "past";

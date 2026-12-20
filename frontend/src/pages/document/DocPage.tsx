@@ -59,7 +59,16 @@ const [sendOpen, setSendOpen] = useState(false);
     queryKey: ["doc", slug],
     queryFn: () => docsApi.get(slug!),
   });
-  usePageTip(["doc", "connect-claude"], !!user && !!data);
+  const tipDoc = data?.doc;
+  usePageTip([
+    ...(tipDoc && isChecklistDoc(tipDoc.language) && tipDoc.can_check ? ["doc-check"] : []),
+    ...(tipDoc && isSheetDoc(tipDoc.language) && tipDoc.can_edit ? ["doc-cells"] : []),
+    "doc-history",
+    ...(tipDoc && tipDoc.owner_id !== user?.id ? ["doc-save"] : []),
+    "doc-pin",
+    "doc-fit",
+    "connect-claude",
+  ], !!user && !!tipDoc);
   // Pick up edits made elsewhere (and see who's editing) without reloading.
   const editors = useLiveDoc(slug, data?.doc.updated_at, { enabled: !!data });
 

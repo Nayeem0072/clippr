@@ -1,15 +1,21 @@
 /**
- * Feature tips: short cards that introduce Clippr a little at a time. A page asks for its tip when
- * it opens (`usePageTip`) and an action asks for one when it succeeds (`requestTip`); `pickTip`
- * decides whether it shows. Each tip shows once, one at a time, and page tips wait `TIP_GAP_MS`
- * after the last tip so a new user isn't shown everything at once.
+ * Feature tips: short cards that point out what a user might miss, a little at a time. A page asks
+ * for the tips that fit what is on screen (`usePageTip`), an action asks for one when it succeeds
+ * (`requestTip`), and `pickTip` decides whether it shows. Each tip shows once, one at a time, and
+ * page tips wait `TIP_GAP_MS` after the last tip. A tip with a `target` sits next to that element
+ * and highlights it; a page tip whose target is not on screen is skipped, not used up.
  */
 export interface Tip {
   id: string;
   title: string;
   body: string;
-  /** "page": asked for when a page opens, hidden when it closes. "action": after the user does something. */
+  /**
+   * "page": asked for while a page shows, hidden when the page or its target goes. "action": after
+   * the user does something, shown until dismissed. While an action tip is up, no page tip shows.
+   */
   kind: "page" | "action";
+  /** CSS selector of the element the tip points at; the first visible match is used. */
+  target?: string;
   link?: { to: string; label: string };
   /** Shown only after these tips have been shown. */
   after?: string[];
@@ -17,40 +23,82 @@ export interface Tip {
 }
 
 export const TIPS: Tip[] = [
-  { id: "new", kind: "page", title: "Pick what you're making",
-    body: "Code, Markdown, Checklist, Sheet or Diagram: choose a kind at the top. Paste code and the language is picked for you." },
-  { id: "first-paste", kind: "action", title: "Your paste is saved",
-    body: "Use Copy link to share it, Send to hand it to someone, or Pin to keep it at the top of Activities." },
-  { id: "doc", kind: "page", after: ["first-paste"], title: "Every change is kept",
-    body: "History shows each version of a paste and can bring an old one back. Comments sit under the paste." },
-  { id: "command-palette", kind: "page", after: ["new", "first-paste"], desktopOnly: true, title: "Jump anywhere",
-    body: "Press Ctrl K (⌘ K on a Mac) to search your pastes and pages from anywhere." },
-  { id: "activities", kind: "page", title: "What you're busy with",
-    body: "Pastes you open, edit or comment on rise to the top and fade when you stop. Pin the ones you want to keep here." },
-  { id: "library", kind: "page", title: "Everything in one place",
-    body: "Your pastes, what others shared or sent you, and pastes you saved. Shared ones stay Unread until you open them." },
-  { id: "search", kind: "page", title: "Search inside pastes",
-    body: "Search looks through the text of every paste you can see. The filter button narrows it by kind or who can see it." },
-  { id: "collections", kind: "page", title: "Folders for pastes",
-    body: "Open a paste and use Add to collection to file it. A group's collections are shared with everyone in it." },
-  { id: "groups", kind: "page", title: "Work with your team",
-    body: "Group pastes can be seen and edited by every member of the group. Invite people from a group's page." },
-  { id: "group-created", kind: "action", title: "Bring people in",
-    body: "Open Invites on this page to make a link your team can join with." },
-  { id: "planner", kind: "page", title: "Plan your day",
-    body: "Add what you want to get done today. Drag tasks to put them in order." },
-  { id: "planner-task", kind: "action", title: "Nothing gets lost",
-    body: "A task you don't finish today moves to tomorrow by itself. Past days are under Previous days." },
-  { id: "mux", kind: "page", title: "Several pastes side by side",
-    body: "Split the window into panes and open a paste in each. You can edit in a pane, and the layout is kept on this device." },
+  // New / edit paste
+  { id: "kinds", kind: "page", target: '[aria-label="Kind of paste"]', title: "Not just code",
+    body: "A paste can also be Markdown notes, a checklist, a sheet or a diagram. Pick one before you start." },
+  { id: "privacy", kind: "page", target: '.paste-settings [aria-label="Who can see it"], [aria-label^="Paste settings:"]',
+    title: "Public unless you say so",
+    body: "New pastes are public. Make one private, or share it with a group, here. Your last choice is kept for next time." },
+  { id: "fullscreen", kind: "page", target: ".fullscreen-toggle", title: "Room to work",
+    body: "Full screen gives the editor the whole window. Press Esc to come back." },
+  { id: "md-preview", kind: "page", target: '[aria-label="Markdown editor"]', title: "See it formatted",
+    body: "Switch to Preview to see your notes as others will, then back to Write." },
+  { id: "md-blocks", kind: "page", target: '[aria-label="Editing mode"]', title: "Edit in blocks",
+    body: "Block mode edits one paragraph, heading or list item at a time. Drag blocks to reorder them, or type / for headings, lists and more." },
+  { id: "md-embed", kind: "page", target: '[aria-label="Embed paste"]', title: "A paste inside your notes",
+    body: "Embed shows another paste, like a checklist or a sheet, right inside these notes, always up to date." },
+  { id: "sheet-import", kind: "page", target: '.sheet-tool[title^="Replace the sheet"]', title: "Start from a file",
+    body: "Import a CSV, or drop one on the grid. Cells copied from Excel or Google Sheets paste straight in." },
+  { id: "sheet-formulas", kind: "page", target: ".sheet-bar-input", title: "Formulas work",
+    body: "Start a cell with = for a formula, like =SUM(A1:A10). Select some cells to see their total and average under the grid." },
+  { id: "sheet-tabs", kind: "page", target: '[aria-label="Add a tab"]', title: "More than one tab",
+    body: "Add tabs to keep several sheets in one paste. Double-click a tab to rename it." },
+  { id: "diagram-tools", kind: "page", target: '[aria-label="Show toolbar"]', title: "Your drawing tools",
+    body: "Shapes, arrows and text are tucked away here. Open the toolbar to start drawing." },
+
+  // Viewing a paste
+  { id: "doc-history", kind: "page", target: '[aria-label="History"]', title: "Nothing is lost",
+    body: "History keeps every version of this paste. Compare any two, or bring an old one back." },
+  { id: "doc-pin", kind: "page", target: '[aria-label$=" to Focus"]', title: "Keep it close",
+    body: "Pin this paste to the top of Activities, for today or until you unpin it." },
+  { id: "doc-save", kind: "page", target: '[aria-label="Save"]', title: "Save it for later",
+    body: "Saving puts someone else's paste in your Library, so you can find it again." },
+  { id: "doc-check", kind: "page", target: ".checklist-view", title: "Tick as you go",
+    body: "Tick items right here, no need to open Edit. Everyone who can edit this paste can tick them too." },
+  { id: "doc-cells", kind: "page", target: ".sheet-bar", title: "Change cells in place",
+    body: "Double-click a cell, or just start typing, to change it without opening Edit. It saves as you go." },
+  { id: "doc-fit", kind: "page", target: ".fullscreen-toggle", title: "Read it bigger",
+    body: "Fit screen spreads this paste across the whole window." },
+
+  // Lists
+  { id: "activities-board", kind: "page", target: '[aria-label="Board view"]', title: "See it as a board",
+    body: "Board view shows your pastes as tiles sized by how busy they are, with a preview of each." },
+  { id: "activities-team", kind: "page", target: '[data-tour="tab-team"]', title: "What your team is up to",
+    body: "Team activity lists pastes your teammates edited or commented on lately." },
+  { id: "library-shared", kind: "page", target: '[data-tour="tab-shared"]', title: "Sent to you",
+    body: "Pastes people send or share with you land here, marked Unread until you open them." },
+  { id: "search-filter", kind: "page", target: ".filter-pop-btn", title: "Narrow it down",
+    body: "Filter by kind of paste, who can see it, or group." },
+  { id: "mux-split", kind: "page", target: ".mux-toolbar .mux-desktop-only button", desktopOnly: true, title: "Side by side",
+    body: "Split the selected pane to open another paste next to it. Drag the line between panes to resize them." },
+  { id: "mux-planner", kind: "page", target: '.mux-toolbar [aria-label^="Daily Planner"]', title: "Your day, alongside",
+    body: "Open today's planner over your panes without leaving Mux." },
+
+  // Anywhere
+  { id: "command-palette", kind: "page", after: ["kinds"], desktopOnly: true, title: "Jump anywhere",
+    body: "Press Ctrl K (⌘ K on a Mac) to find any paste or page from anywhere." },
+  { id: "connect-claude", kind: "page", after: ["doc-history"], title: "Connect Claude",
+    body: "Let Claude save notes, read and write your pastes, and answer @claude comments.",
+    link: { to: "/settings?section=claude", label: "Set it up" } },
+
+  // After an action
   { id: "comment", kind: "action", title: "Ask Claude in a comment",
     body: "Write @claude in a comment to ask your Claude to do something with this paste. It replies next time you connect it." },
-  { id: "connect-claude", kind: "page", after: ["first-paste", "doc"], title: "Connect Claude",
-    body: "Let Claude save notes, read and write your pastes, and handle @claude comments.",
-    link: { to: "/settings?section=claude", label: "Set it up" } },
+  { id: "group-created", kind: "action", target: 'a[href$="/invites"]', title: "Bring people in",
+    body: "Open Invites to make a link your team can join with." },
+  { id: "planner-task", kind: "action", title: "Nothing gets lost",
+    body: "A task you don't finish today moves to tomorrow by itself. Past days are under Previous days." },
 ];
 
-export const TIP_GAP_MS = 3 * 60_000;
+/** The tips for a paste editor of this kind, most useful first. */
+export function editorTips(kind: "code" | "markdown" | "checklist" | "sheet" | "diagram"): string[] {
+  if (kind === "markdown") return ["md-blocks", "md-preview", "fullscreen", "md-embed"];
+  if (kind === "sheet") return ["sheet-formulas", "fullscreen", "sheet-import", "sheet-tabs"];
+  if (kind === "diagram") return ["diagram-tools", "fullscreen"];
+  return [];
+}
+
+export const TIP_GAP_MS = 90_000;
 
 export interface TipState {
   off?: boolean;
@@ -109,7 +157,7 @@ export const currentTip = () => current;
 export function requestTip(id: string, mobile = false, path = location.pathname) {
   const state = loadTipState();
   const tip = pickTip(id, { state, current, now: Date.now(), mobile });
-  if (!tip) return;
+  if (!tip || (tip.kind === "page" && tip.target && !findTarget(tip.target))) return;
   saveTipState({ ...state, seen: [...state.seen, id], last: Date.now() });
   current = tip;
   shownOn = tip.kind === "page" ? path : null;
@@ -133,4 +181,29 @@ export function setTipsOff(off: boolean) {
 
 export function resetTips() {
   saveTipState({ seen: [] });
+}
+
+/** The first visible element matching `selector`, or null. */
+export function findTarget(selector: string): HTMLElement | null {
+  for (const el of document.querySelectorAll<HTMLElement>(selector)) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) return el;
+  }
+  return null;
+}
+
+export interface Rect { top: number; left: number; width: number; height: number }
+
+/**
+ * Where to put a card of `card` size next to `target` in a `view`-sized window: below it if it
+ * fits, else above, lined up with its left edge and kept `margin` inside the window. `arrowX` is
+ * the target's centre relative to the card.
+ */
+export function placeTip(target: Rect, card: { width: number; height: number }, view: { width: number; height: number }, gap = 10, margin = 12) {
+  const below = target.top + target.height + gap;
+  const fitsBelow = below + card.height <= view.height - margin;
+  const top = fitsBelow || target.top - gap - card.height < margin ? below : target.top - gap - card.height;
+  const left = Math.min(Math.max(target.left, margin), Math.max(margin, view.width - margin - card.width));
+  const arrowX = Math.min(Math.max(target.left + target.width / 2 - left, 16), card.width - 16);
+  return { top, left, arrowX, side: top === below ? "below" as const : "above" as const };
 }

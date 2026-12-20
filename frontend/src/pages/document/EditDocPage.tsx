@@ -4,6 +4,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { docsApi } from "../../api/documents";
 import { groupsApi } from "../../api/groups";
 import { useAuth } from "../../hooks/useAuth";
+import { usePageTip } from "../../hooks/useTips";
+import { editorTips } from "../../lib/tips";
 import { DocEditor } from "../../components/document/DocEditor";
 import { StickyEditorHeader } from "../../components/document/StickyEditorHeader";
 import { isDiagramDoc, isDiagramEmpty, type DiagramCanvasHandle } from "../../components/diagram";
@@ -34,6 +36,10 @@ export default function EditDocPage() {
     queryFn: () => docsApi.get(slug!),
   });
 
+  const editLang = data?.doc.language;
+  usePageTip(editLang === undefined ? [] : editorTips(
+    isDiagramDoc(editLang) ? "diagram" : isChecklistDoc(editLang) ? "checklist" : isSheetDoc(editLang) ? "sheet" : isMarkdownDoc(editLang) ? "markdown" : "code",
+  ), !!data);
   const { data: groupsData } = useQuery({
     queryKey: ["my-groups"],
     queryFn: () => groupsApi.list(),

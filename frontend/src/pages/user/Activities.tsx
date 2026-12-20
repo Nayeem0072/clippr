@@ -42,7 +42,7 @@ const BOARD_HINT = "The same pastes, sized by how much they matter right now. Pi
 
 /** Your own Activities page (your profile URL): Focus (default) and Team activity. All your pastes live in the Library. */
 export function Activities({ handle }: { handle: string }) {
-  usePageTip(["activities", "command-palette"]);
+  usePageTip(["activities-board", "activities-team", "command-palette"]);
   const [params, setParams] = useSearchParams();
   const view = parseView(params.get("view"));
   const setView = (v: PastesView) =>
@@ -118,6 +118,7 @@ export function Activities({ handle }: { handle: string }) {
               role="tab"
               aria-selected={view === t.id}
               className={`pastes-tab${view === t.id ? " active" : ""}`}
+              data-tour={`tab-${t.id}`}
               onClick={() => setView(t.id)}
             >
               {t.label}

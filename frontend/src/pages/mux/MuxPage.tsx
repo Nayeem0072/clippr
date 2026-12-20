@@ -126,7 +126,7 @@ function TabLabel({ slug }: { slug: string | null }) {
 }
 
 export default function MuxPage() {
-  usePageTip(["mux"]);
+  usePageTip(["mux-split", "mux-planner"]);
   const { user } = useAuth();
   const isMobile = useIsMobile();
   const { tree, panes, focusedId, focus, split, close, resize, openSlug } = useMuxLayout(user?.id);
