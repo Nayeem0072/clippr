@@ -5,7 +5,7 @@ import { docsApi } from "../../api/documents";
 import { savedApi } from "../../api/saved";
 import { PinButton } from "../../components/focus/PinButton";
 import { useAuth } from "../../hooks/useAuth";
-import { usePageTip } from "../../hooks/useTips";
+import { useConnectClaudeTip, usePageTip } from "../../hooks/useTips";
 import { DocViewer } from "../../components/document/DocViewer";
 import { SendPanel } from "../../components/document/SendPanel";
 import { Badge, PrivacyBadge } from "../../components/ui/Badge";
@@ -59,6 +59,7 @@ const [sendOpen, setSendOpen] = useState(false);
     queryKey: ["doc", slug],
     queryFn: () => docsApi.get(slug!),
   });
+  const claudeTip = useConnectClaudeTip();
   const tipDoc = data?.doc;
   usePageTip([
     ...(tipDoc && isChecklistDoc(tipDoc.language) && tipDoc.can_check ? ["doc-check"] : []),
@@ -67,7 +68,7 @@ const [sendOpen, setSendOpen] = useState(false);
     ...(tipDoc && tipDoc.owner_id !== user?.id ? ["doc-save"] : []),
     "doc-pin",
     "doc-fit",
-    "connect-claude",
+    ...claudeTip,
   ], !!user && !!tipDoc);
   // Pick up edits made elsewhere (and see who's editing) without reloading.
   const editors = useLiveDoc(slug, data?.doc.updated_at, { enabled: !!data });

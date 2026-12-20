@@ -134,6 +134,27 @@ test.describe("Feature tips", () => {
     await expectBeside(page, page.getByLabel("Who can see it"));
   });
 
+  for (const connected of [false, true]) {
+    test(`Connect Claude tip ${connected ? "stays hidden once Claude is connected" : "shows until Claude is connected"}`, async ({ page, auth }) => {
+      const token = await newUser(page, auth);
+      if (connected) {
+        const r = await page.request.post("http://localhost:5173/api/tokens", {
+          headers: { Authorization: `Bearer ${token}` },
+          data: { name: "Claude" },
+        });
+        expect(r.ok()).toBe(true);
+      }
+      await page.evaluate(() => localStorage.setItem("clippr-tips", JSON.stringify({ seen: ["library-shared", "doc-history"] })));
+      await page.goto("/library");
+      if (connected) {
+        await page.waitForTimeout(1500);
+        await expect(card(page)).toBeHidden();
+      } else {
+        await expect(card(page)).toContainText("Connect Claude");
+      }
+    });
+  }
+
   test("can be turned off and back on from Settings", async ({ page, auth }) => {
     await newUser(page, auth);
     await page.goto("/new");
