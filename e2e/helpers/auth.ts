@@ -43,9 +43,13 @@ export class AuthHelper {
     await this.page.waitForURL("**/new", { timeout: 10000 });
   }
 
-  async setToken(token: string): Promise<void> {
+  /** Signs in with `token`. Feature tips are off unless `tips` is true, so they don't cover what a test clicks. */
+  async setToken(token: string, { tips = false } = {}): Promise<void> {
     await this.page.goto("/");
-    await this.page.evaluate((t) => localStorage.setItem("auth_token", t), token);
+    await this.page.evaluate(([t, tipsOn]) => {
+      localStorage.setItem("auth_token", t as string);
+      if (!tipsOn) localStorage.setItem("clippr-tips", JSON.stringify({ off: true, seen: [] }));
+    }, [token, tips] as const);
   }
 
   async createAndLogin(user: TestUser): Promise<string> {

@@ -5,6 +5,7 @@ import { docsApi } from "../../api/documents";
 import { savedApi } from "../../api/saved";
 import { PinButton } from "../../components/focus/PinButton";
 import { useAuth } from "../../hooks/useAuth";
+import { usePageTip } from "../../hooks/useTips";
 import { DocViewer } from "../../components/document/DocViewer";
 import { SendPanel } from "../../components/document/SendPanel";
 import { Badge, PrivacyBadge } from "../../components/ui/Badge";
@@ -58,6 +59,16 @@ const [sendOpen, setSendOpen] = useState(false);
     queryKey: ["doc", slug],
     queryFn: () => docsApi.get(slug!),
   });
+  const tipDoc = data?.doc;
+  usePageTip([
+    ...(tipDoc && isChecklistDoc(tipDoc.language) && tipDoc.can_check ? ["doc-check"] : []),
+    ...(tipDoc && isSheetDoc(tipDoc.language) && tipDoc.can_edit ? ["doc-cells"] : []),
+    "doc-history",
+    ...(tipDoc && tipDoc.owner_id !== user?.id ? ["doc-save"] : []),
+    "doc-pin",
+    "doc-fit",
+    "connect-claude",
+  ], !!user && !!tipDoc);
   // Pick up edits made elsewhere (and see who's editing) without reloading.
   const editors = useLiveDoc(slug, data?.doc.updated_at, { enabled: !!data });
 
@@ -341,7 +352,7 @@ const [sendOpen, setSendOpen] = useState(false);
         )}
       </div>
 
-      <CommentsPanel slug={doc.slug} />
+      <CommentsPanel slug={doc.slug} canEdit={!!doc.can_edit} />
 
       <HistoryModal
         open={historyOpen}

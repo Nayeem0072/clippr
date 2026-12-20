@@ -4,6 +4,7 @@ import { Sidebar, MobileNav, MobileTopBar } from "./Sidebar";
 import { TopNav } from "./TopNav";
 import { ToastProvider } from "../ui/Toast";
 import { CommandPalette } from "../ui/CommandPalette";
+import { TipCard } from "../ui/TipCard";
 import { useAuth } from "../../hooks/useAuth";
 
 function AnimatedOutlet() {
@@ -90,6 +91,7 @@ export function AppShell() {
         </div>
       </div>
       <MobileNav />
+      <TipCard />
     </ToastProvider>
   );
 }

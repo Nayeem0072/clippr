@@ -6,6 +6,7 @@ import { Input } from "../../components/ui/Input";
 import { Select } from "../../components/ui/Select";
 import { Button } from "../../components/ui/Button";
 import { useToast } from "../../components/ui/Toast";
+import { requestTip } from "../../lib/tips";
 
 export default function NewGroupPage() {
   const navigate = useNavigate();
@@ -14,7 +15,7 @@ export default function NewGroupPage() {
 
   const create = useMutation({
     mutationFn: () => groupsApi.create(form),
-    onSuccess: (data) => navigate(`/groups/${data.group.slug}`),
+    onSuccess: (data) => { requestTip("group-created"); navigate(`/groups/${data.group.slug}`); },
     onError: (e: any) => toast(e.message, "error"),
   });
 

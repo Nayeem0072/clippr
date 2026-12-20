@@ -9,6 +9,7 @@ import { Button } from "../ui/Button";
 import { useToast } from "../ui/Toast";
 import { formatDate, formatRelative } from "../../lib/utils";
 import { claudeReplyNote, mentionsClaude } from "../../lib/claudeRequest";
+import { requestTip } from "../../lib/tips";
 
 /** Split a comment into text and @mentions, so mentions can be styled (no HTML is injected). */
 function renderBody(body: string) {
@@ -140,7 +141,7 @@ function Composer({
 }
 
 /** Comment threads under a paste. Mention @claude to leave a request Claude picks up over MCP. */
-export function CommentsPanel({ slug }: { slug: string }) {
+export function CommentsPanel({ slug, canEdit = false }: { slug: string; canEdit?: boolean }) {
   const { user } = useAuth();
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -165,6 +166,7 @@ export function CommentsPanel({ slug }: { slug: string }) {
       setReplyTo(null);
       refresh();
       if (r.comment.mentions_claude) toast(claudeNote, "success");
+      else if (canEdit) requestTip("comment");
     },
     onError,
   });

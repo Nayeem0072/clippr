@@ -10,6 +10,7 @@ import { useToast } from "../../components/ui/Toast";
 import { ConnectClaudeCard } from "../../components/settings/ConnectClaudeCard";
 import { PICKER_THEMES } from "../../lib/themes";
 import { SETTINGS_SECTIONS, parseSection, type SettingsSection } from "../../lib/settingsSections";
+import { loadTipState, resetTips, setTipsOff } from "../../lib/tips";
 
 const VIM_KEY = "clippr-vim-mode";
 
@@ -211,7 +212,42 @@ function AppearanceSection() {
           <span />
         </button>
       </div>
+      <TipsRow />
     </Section>
+  );
+}
+
+function TipsRow() {
+  const [on, setOn] = useState(() => !loadTipState().off);
+  const [reset, setReset] = useState(false);
+  const toggle = () => { setTipsOff(on); setOn(!on); };
+  return (
+    <div className="settings-row">
+      <div>
+        <span className="settings-row-title" id="settings-tips-label">Tips</span>
+        <p className="settings-row-hint">
+          Short tips about Clippr's features, one at a time as you use it.{" "}
+          <button
+            type="button"
+            className="settings-link-btn"
+            disabled={reset}
+            onClick={() => { resetTips(); setOn(true); setReset(true); }}
+          >
+            {reset ? "Tips will show again" : "Show all tips again"}
+          </button>
+        </p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-labelledby="settings-tips-label"
+        className={`settings-switch${on ? " on" : ""}`}
+        onClick={toggle}
+      >
+        <span />
+      </button>
+    </div>
   );
 }
 

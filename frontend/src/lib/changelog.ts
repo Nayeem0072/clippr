@@ -18,6 +18,14 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: "2026-12-20",
+    kind: "new",
+    title: "Tips as you go",
+    description:
+      "Clippr now points out things that are easy to miss, right next to them, a little at a time: the paste kinds, Block mode and Preview in Markdown, Full screen, sheet formulas and tabs, the diagram toolbar, History, Board view and more. Only one tip at a time, each shown once. Turn them off, or see them all again, in Settings → Appearance and editor.",
+    link: { to: "/settings?section=appearance", label: "Tip settings" },
+  },
+  {
+    date: "2026-12-20",
     kind: "improved",
     title: "A tidier sidebar",
     description: "The sidebar now has three groups: Pastes (New Paste, Search, Activities, Library, Collections), Tools (Daily Planner and Mux) and Account.",

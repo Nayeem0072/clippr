@@ -18,6 +18,8 @@ import { FullscreenToggle } from "../../components/ui/FullscreenToggle";
 import { useFullscreen } from "../../hooks/useFullscreen";
 import { useToast } from "../../components/ui/Toast";
 import { useAuth } from "../../hooks/useAuth";
+import { usePageTip } from "../../hooks/useTips";
+import { editorTips } from "../../lib/tips";
 import { getDefaultLanguage, getDefaultPrivacy, getDefaultGroupId } from "../../lib/pasteDefaults";
 
 export default function NewDocPage() {
@@ -46,6 +48,7 @@ export default function NewDocPage() {
 
   // Text, Markdown, checklist, sheet and diagram drafts are kept separately, so switching modes never loses any.
   const [mode, setMode] = useState<EditorMode>(isMarkdownDoc(savedLanguage) ? "markdown" : "code");
+  usePageTip(["kinds", ...editorTips(mode), "privacy", "command-palette"]);
   const [markdown, setMarkdown] = useState("");
   const [diagram, setDiagram] = useState<string | null>(null);
   const diagramRef = useRef<DiagramCanvasHandle>(null);

@@ -4,6 +4,7 @@ import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-q
 import { libraryApi, type LibraryItem } from "../../api/library";
 import { savedApi } from "../../api/saved";
 import { useAuth } from "../../hooks/useAuth";
+import { usePageTip } from "../../hooks/useTips";
 import { useToast } from "../../components/ui/Toast";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
@@ -34,6 +35,7 @@ export default function LibraryPage() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const { user } = useAuth();
+  usePageTip(["library-shared", "connect-claude"]);
   const [params, setParams] = useSearchParams();
   const view = parseLibraryView(params.get("view"));
   const setView = (v: LibraryTab) =>
@@ -112,6 +114,7 @@ export default function LibraryPage() {
                 role="tab"
                 aria-selected={view === t.id}
                 className={`pastes-tab${view === t.id ? " active" : ""}`}
+                data-tour={`tab-${t.id}`}
                 onClick={() => setView(t.id)}
               >
                 {t.label}
