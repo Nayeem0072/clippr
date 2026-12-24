@@ -209,6 +209,26 @@ export function NotificationBell() {
                     </button>
                   );
                 }
+                if (n.type === "link_request") {
+                  return (
+                    <button
+                      key={`link-${n.id}`}
+                      type="button"
+                      className={`bell-item${n.read_at === null ? " unread" : ""}`}
+                      onClick={() => {
+                        navigate(`/docs/${n.doc_slug}?link=1`);
+                        setIsOpen(false);
+                      }}
+                    >
+                      <span className="bell-item-dot" />
+                      <span className="bell-item-text">
+                        <span>{n.sender_handle ? `@${n.sender_handle}` : n.requester_name} asks to see {n.doc_title}</span>
+                        <small>{formatRelative(n.created_at)}</small>
+                        {n.message && <small>{n.message}</small>}
+                      </span>
+                    </button>
+                  );
+                }
                 if (n.type === "document_send") {
                   return (
                     <button

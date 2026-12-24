@@ -51,6 +51,18 @@ export type NotificationItem =
       comment_id: number;
       /** "claude" when Claude posted it (for sender_handle). */
       via: "web" | "claude";
+    }
+  | {
+      id: number;
+      type: "link_request";
+      read_at: number | null;
+      created_at: number;
+      message: string | null;
+      doc_slug: string;
+      doc_title: string;
+      /** Null when the visitor has no account; `requester_name` is set instead. */
+      sender_handle: string | null;
+      requester_name: string | null;
     };
 
 export const sendsApi = {

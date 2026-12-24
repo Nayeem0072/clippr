@@ -1,4 +1,5 @@
 import { SUPPORTED_LANGUAGES } from "./constants";
+import { LINK_PRIVACY } from "./secretLink";
 import type { EditorMode } from "../components/document/DocEditor";
 
 /** The label for a language value ("yaml" → "YAML"); unknown values are shown as they are. */
@@ -6,9 +7,10 @@ export function languageLabel(value: string): string {
   return SUPPORTED_LANGUAGES.find((l) => l.value === value)?.label ?? value;
 }
 
-/** "Public", "Only me", or the group's name ("Group" until one is picked). */
+/** "Public", "Only me", "Secret link", or the group's name ("Group" until one is picked). */
 export function privacyLabel(privacy: string, groupName?: string | null): string {
   if (privacy === "private") return "Only me";
+  if (privacy === LINK_PRIVACY) return "Secret link";
   if (privacy === "group") return groupName || "Group";
   return "Public";
 }

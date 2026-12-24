@@ -12,6 +12,11 @@ describe("scrubAnalyticsUrl", () => {
     expect(scrubAnalyticsUrl("https://clippr.app/join/abc123?x=1")).toBe("https://clippr.app/join/[code]");
   });
 
+  test("hides secret link keys", () => {
+    expect(scrubAnalyticsUrl("https://clippr.app/s/abc123?x=1")).toBe("https://clippr.app/s/[key]");
+    expect(scrubAnalyticsUrl("https://clippr.app/search")).toBe("https://clippr.app/search");
+  });
+
   test("leaves other paths alone", () => {
     expect(scrubAnalyticsUrl("https://clippr.app/docs/AbC123")).toBe("https://clippr.app/docs/AbC123");
     expect(scrubAnalyticsUrl("https://clippr.app/joiner")).toBe("https://clippr.app/joiner");

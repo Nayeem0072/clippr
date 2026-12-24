@@ -10,6 +10,7 @@ import { useAuth } from "../../hooks/useAuth";
 import { EditorKindTabs } from "../document/EditorKindTabs";
 import type { EditorMode } from "../document/DocEditor";
 import { CollectionSelect } from "../collection/CollectionSelect";
+import { LINK_PRIVACY } from "../../lib/secretLink";
 import { PRIVACY_OPTIONS, SUPPORTED_LANGUAGES } from "../../lib/constants";
 import { getDefaultGroupId, getDefaultLanguage, getDefaultPrivacy } from "../../lib/pasteDefaults";
 import { MARKDOWN_LANGUAGE, isMarkdownDoc } from "../../lib/markdown";
@@ -63,7 +64,8 @@ export function NewPasteDialog({ open, onClose, onCreated, blockedReason }: NewP
     setMode(isMarkdownDoc(saved) ? "markdown" : "code");
     setLanguage(isMarkdownDoc(saved) ? "plaintext" : saved);
     setTitle("");
-    setPrivacy(getDefaultPrivacy());
+    const savedPrivacy = getDefaultPrivacy();
+    setPrivacy(savedPrivacy === LINK_PRIVACY ? "private" : savedPrivacy);
     setGroupId(getDefaultGroupId());
     setCollectionId(null);
   }, [open]);

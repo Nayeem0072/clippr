@@ -47,6 +47,8 @@ export const TIPS: Tip[] = [
     body: "Shapes, arrows and text are tucked away here. Open the toolbar to start drawing." },
 
   // Viewing a paste
+  { id: "doc-link", kind: "page", target: '[aria-label="Secret link"]', title: "Show it to anyone",
+    body: "A secret link lets people without an account read this private paste for as many days as you choose." },
   { id: "doc-history", kind: "page", target: '[aria-label="History"]', title: "Nothing is lost",
     body: "History keeps every version of this paste. Compare any two, or bring an old one back." },
   { id: "doc-pin", kind: "page", target: '[aria-label$=" to Focus"]', title: "Keep it close",
