@@ -65,6 +65,7 @@ describe("runMigrations", () => {
       "018_share_read_state.sql",
       "019_profile_pins.sql",
       "020_planner.sql",
+      "021_secret_links.sql",
     ]);
     expect(await runMigrations(db, false)).toEqual([]);
   });

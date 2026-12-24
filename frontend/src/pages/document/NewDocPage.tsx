@@ -20,6 +20,7 @@ import { useToast } from "../../components/ui/Toast";
 import { useAuth } from "../../hooks/useAuth";
 import { usePageTip } from "../../hooks/useTips";
 import { editorTips } from "../../lib/tips";
+import { DEFAULT_LINK_DAYS, LINK_PRIVACY, parseLinkDays } from "../../lib/secretLink";
 import { getDefaultLanguage, getDefaultPrivacy, getDefaultGroupId } from "../../lib/pasteDefaults";
 
 export default function NewDocPage() {
@@ -44,6 +45,9 @@ export default function NewDocPage() {
     privacy: startGroup !== null ? "group" : getDefaultPrivacy(),
     groupId: startGroup ?? getDefaultGroupId(),
   });
+  const [linkDays, setLinkDays] = useState(DEFAULT_LINK_DAYS);
+  const withLink = form.privacy === LINK_PRIVACY;
+  const linkReady = !withLink || parseLinkDays(linkDays) !== null;
   const [collectionId, setCollectionId] = useState<number | null>(startCollection);
 
   // Text, Markdown, checklist, sheet and diagram drafts are kept separately, so switching modes never loses any.
@@ -55,7 +59,7 @@ export default function NewDocPage() {
   const [checklist, setChecklist] = useState("");
   const [sheet, setSheet] = useState(EMPTY_SHEET);
 
-  const canSave =
+  const hasContent =
     mode === "diagram" ? !isDiagramEmpty(diagram) : mode === "checklist"
         ? !isChecklistEmpty(checklist)
         : mode === "sheet"
@@ -63,6 +67,7 @@ export default function NewDocPage() {
         : mode === "markdown"
           ? !!markdown.trim()
           : !!form.content.trim();
+  const canSave = hasContent && linkReady;
 
   const { data: groupsData } = useQuery({
     queryKey: ["my-groups"],
@@ -73,7 +78,8 @@ export default function NewDocPage() {
     mutationFn: async () => {
       const common = {
         title: form.title || undefined,
-        privacy: form.privacy,
+        privacy: withLink ? "private" : form.privacy,
+        link_days: withLink ? parseLinkDays(linkDays) ?? undefined : undefined,
         group_id: form.privacy === "group" ? form.groupId ?? undefined : undefined,
         collection_id: collectionId ?? undefined,
       };
@@ -103,7 +109,7 @@ export default function NewDocPage() {
         qc.invalidateQueries({ queryKey: ["collection", collectionId] });
       }
       qc.invalidateQueries({ queryKey: ["my-docs-recent"] });
-      navigate(`/docs/${data.slug}`);
+      navigate(`/docs/${data.slug}${withLink ? "?link=1" : ""}`);
     },
     onError: (e: any) => toast(e.message, "error"),
   });
@@ -113,13 +119,13 @@ export default function NewDocPage() {
       if ((e.ctrlKey || e.metaKey) && e.key === "s") {
         e.preventDefault();
         // The canvas may hold strokes its debounced onChange hasn't reported yet.
-        const ready = mode === "diagram" ? !(diagramRef.current?.isEmpty() ?? true) : canSave;
+        const ready = mode === "diagram" ? linkReady && !(diagramRef.current?.isEmpty() ?? true) : canSave;
         if (ready && !create.isPending) create.mutate();
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [canSave, mode, create.isPending]);
+  }, [canSave, linkReady, mode, create.isPending]);
 
   const switchMode = (m: EditorMode) => {
     // Keep the latest strokes when leaving the canvas.
@@ -164,6 +170,8 @@ export default function NewDocPage() {
           onMarkdownChange={setMarkdown}
           collectionId={collectionId}
           onCollectionChange={setCollectionId}
+          linkDays={linkDays}
+          onLinkDaysChange={setLinkDays}
           fill={fs.full}
         />
       </div>

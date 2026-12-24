@@ -8,6 +8,7 @@ describe("languageLabel / privacyLabel", () => {
     expect(languageLabel("brainfuck")).toBe("brainfuck");
     expect(privacyLabel("public")).toBe("Public");
     expect(privacyLabel("private")).toBe("Only me");
+    expect(privacyLabel("link")).toBe("Secret link");
     expect(privacyLabel("group", "Core team")).toBe("Core team");
     expect(privacyLabel("group")).toBe("Group");
   });

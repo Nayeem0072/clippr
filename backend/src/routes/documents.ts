@@ -10,6 +10,7 @@ import { NEXT_VERSION, changeSheet, createDocument, publicDoc, updateDocument, w
 import { MAX_SHEET_TABS, SHEET_MAX_COLS, SHEET_MAX_ROWS, applyCellChanges, type CellChange } from "../lib/sheet.js";
 import { diffVersions, ensureBaseline, getRevision, listRevisions, previousRevision, recordRevision } from "../lib/revisions.js";
 import { addComment, commentPermissions, isAnswered, listComments } from "../lib/comments.js";
+import { LINK_DAYS_ERROR, getLink, isLinkDays, listRequests, openLink, removeLink } from "../lib/secretLinks.js";
 import { recordActivity } from "../lib/focus.js";
 import { markLibraryRead } from "../lib/library.js";
 import { pageParams, pagedQuery, slicePage } from "../lib/pagination.js";
@@ -34,8 +35,9 @@ async function docResponse(doc: Document, meId: number | null) {
   if (col && (await canViewCollection(col, meId))) {
     collection = { id: col.id, name: col.name, group_id: col.group_id };
   }
+  const link = doc.owner_id === meId ? await getLink(doc.id) : null;
   const { collection_id: _cid, ...rest } = publicDoc(doc);
-  return { doc: { ...rest, collection_id: collection ? collection.id : null, owner, can_edit, can_check, collection } };
+  return { doc: { ...rest, collection_id: collection ? collection.id : null, owner, can_edit, can_check, collection, link } };
 }
 
 /** A heartbeat older than this (seconds) no longer counts as "editing". */
@@ -473,6 +475,55 @@ app.delete("/:slug/shares/:userId", requireAuth, async (c) => {
   if (doc.owner_id !== me.id) return c.json({ error: "Forbidden" }, 403);
 
   await db.prepare("DELETE FROM document_shares WHERE doc_id = ? AND user_id = ?").run(doc.id, Number(userId));
+  return c.json({ ok: true });
+});
+
+/** The caller's own paste, or the error to answer with. */
+async function ownDoc(slug: string, meId: number) {
+  const doc = await db
+    .query<Pick<Document, "id" | "owner_id">, [string]>("SELECT id, owner_id FROM documents WHERE slug = ?")
+    .get(slug);
+  if (!doc) return { error: "Not found", status: 404 as const };
+  if (doc.owner_id !== meId) return { error: "Forbidden", status: 403 as const };
+  return { doc };
+}
+
+// PUT /api/documents/:slug/link { days } — open the secret link for `days` from now (creates it if there is none).
+app.put("/:slug/link", requireAuth, async (c) => {
+  const own = await ownDoc(c.req.param("slug"), c.var.user!.id);
+  if (!own.doc) return c.json({ error: own.error }, own.status);
+  const days = (await c.req.json().catch(() => null))?.days;
+  if (!isLinkDays(days)) return c.json({ error: LINK_DAYS_ERROR }, 400);
+  const link = await openLink(own.doc.id, days);
+  if (!link) return c.json({ error: "Only a private paste can have a secret link" }, 400);
+  return c.json({ link });
+});
+
+// DELETE /api/documents/:slug/link — turn the secret link off for good.
+app.delete("/:slug/link", requireAuth, async (c) => {
+  const own = await ownDoc(c.req.param("slug"), c.var.user!.id);
+  if (!own.doc) return c.json({ error: own.error }, own.status);
+  await removeLink(own.doc.id);
+  return c.json({ ok: true });
+});
+
+// GET /api/documents/:slug/link/requests — who asked to open the expired link again. Marks them read (the bell).
+app.get("/:slug/link/requests", requireAuth, async (c) => {
+  const own = await ownDoc(c.req.param("slug"), c.var.user!.id);
+  if (!own.doc) return c.json({ error: own.error }, own.status);
+  const { items: requests, meta } = await listRequests(
+    own.doc.id,
+    pageParams((k) => c.req.query(k), { defaultLimit: 20, maxLimit: 50 })
+  );
+  await db.prepare("UPDATE link_requests SET read_at = unixepoch() WHERE doc_id = ? AND read_at IS NULL").run(own.doc.id);
+  return c.json({ requests, ...meta });
+});
+
+// DELETE /api/documents/:slug/link/requests/:id — dismiss a request without opening the link.
+app.delete("/:slug/link/requests/:id", requireAuth, async (c) => {
+  const own = await ownDoc(c.req.param("slug"), c.var.user!.id);
+  if (!own.doc) return c.json({ error: own.error }, own.status);
+  await db.prepare("DELETE FROM link_requests WHERE id = ? AND doc_id = ?").run(c.req.param("id"), own.doc.id);
   return c.json({ ok: true });
 });
 

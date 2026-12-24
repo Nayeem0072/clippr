@@ -1,4 +1,5 @@
 import { apiFetch } from "./client";
+import type { SecretLink } from "./links";
 import { withPage, type PageMeta } from "./paging";
 
 export interface Document {
@@ -20,6 +21,8 @@ export interface Document {
   /** The collection it's filed in, when the viewer can see that collection. */
   collection_id?: number | null;
   collection?: { id: number; name: string; group_id: number | null } | null;
+  /** The paste's secret link. Always null for anyone but the owner. */
+  link?: SecretLink | null;
 }
 
 export interface DocSummary {
@@ -79,6 +82,8 @@ export const docsApi = {
     privacy?: string;
     group_id?: number;
     collection_id?: number;
+    /** Private pastes: also make a secret link, open for this many days. */
+    link_days?: number;
     /** Diagram pastes only: SVG snapshot used for link-preview images. */
     preview_svg?: string;
     /** Create it empty (Mux quick create): the server ignores `content` and stores the kind's blank content. */

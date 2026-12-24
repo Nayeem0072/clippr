@@ -8,6 +8,7 @@ import { isChecklist, parseChecklist, serializeChecklist, validateChecklist, typ
 import { applyCellChanges, checkSheet, isSheet, parseSheet, serializeSheet, validateSheet, workbookOf, type CellChange, type Workbook } from "./sheet.js";
 import { ensureBaseline, recordRevision } from "./revisions.js";
 import { recordActivity } from "./focus.js";
+import { LINK_DAYS_ERROR, isLinkDays, openLink, removeLink } from "./secretLinks.js";
 import type { AuthUser, Document } from "../types/index.js";
 
 /**
@@ -54,6 +55,8 @@ export type CreateInput = {
   preview_svg?: unknown;
   /** Start empty (Mux's quick create): `content` is ignored and the kind's blank content is stored. */
   blank?: boolean;
+  /** Private pastes: also make a secret link that is open for this many days. */
+  link_days?: unknown;
 };
 
 /** What a brand-new, empty paste of this kind holds. Code, Markdown and checklists are "" (no items). */
@@ -72,7 +75,7 @@ export async function createDocument(
   me: AuthUser,
   input: CreateInput
 ): Promise<{ ok: true; doc: Document } | WriteError> {
-  const { title, language = "plaintext", privacy = "public", group_id, preview_svg, collection_id } = input ?? {};
+  const { title, language = "plaintext", privacy = "public", group_id, preview_svg, collection_id, link_days } = input ?? {};
   const blank = input?.blank === true;
   const content = blank ? blankContent(language) : input?.content;
 
@@ -101,6 +104,10 @@ export async function createDocument(
   if (!PRIVACIES.includes(privacy)) {
     return { ok: false, status: 400, error: "privacy must be public, group, or private" };
   }
+  if (link_days !== undefined) {
+    if (privacy !== "private") return { ok: false, status: 400, error: "Only a private paste can have a secret link" };
+    if (!isLinkDays(link_days)) return { ok: false, status: 400, error: `link_${LINK_DAYS_ERROR}` };
+  }
 
   if (privacy === "group") {
     if (!group_id) return { ok: false, status: 400, error: "group_id required for group privacy" };
@@ -124,12 +131,15 @@ export async function createDocument(
   // Diagrams, checklists and sheets render in the browser; there's nothing to syntax-highlight.
   const highlighted_html = pasteKind(language) === "code" ? await highlightCode(storedContent, language) : null;
 
-  await db.prepare(
-    `INSERT INTO documents (slug, title, content, language, highlighted_html, search_text, preview_svg, privacy, group_id, owner_id, collection_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(slug, title ?? "Untitled", storedContent, language, highlighted_html, searchText, previewSvg, privacy, privacy === "group" ? group_id : null, me.id, collectionId);
-
-  const doc = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(slug);
+  const doc = await db.transaction(async () => {
+    await db.prepare(
+      `INSERT INTO documents (slug, title, content, language, highlighted_html, search_text, preview_svg, privacy, group_id, owner_id, collection_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(slug, title ?? "Untitled", storedContent, language, highlighted_html, searchText, previewSvg, privacy, privacy === "group" ? group_id : null, me.id, collectionId);
+    const inserted = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(slug);
+    if (isLinkDays(link_days)) await openLink(inserted!.id, link_days);
+    return inserted;
+  });
   await recordRevision(doc!.id, me.id);
   await recordActivity(me.id, doc!.id, "edit");
   return { ok: true, doc: doc! };
@@ -260,7 +270,10 @@ export async function updateDocument(
 
   const touchesHistory = title !== undefined || content !== undefined;
   if (touchesHistory) await ensureBaseline(doc);
-  await db.prepare(`UPDATE documents SET ${updates.join(", ")} WHERE slug = ?`).run(...values, slug);
+  await db.transaction(async () => {
+    await db.prepare(`UPDATE documents SET ${updates.join(", ")} WHERE slug = ?`).run(...values, slug);
+    if (privacy !== undefined && privacy !== "private") await removeLink(doc.id);
+  });
   if (touchesHistory) await recordRevision(doc.id, me.id, { fold: !opts.separateRevision });
   await recordActivity(me.id, doc.id, "edit");
 

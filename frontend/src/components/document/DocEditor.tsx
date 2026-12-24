@@ -14,6 +14,8 @@ import { LazyDiagramCanvas, type DiagramCanvasHandle } from "../diagram";
 import { ChecklistEditor } from "../checklist/ChecklistEditor";
 import { SheetEditor } from "../sheet/SheetEditor";
 import { MarkdownEditor } from "../markdown/MarkdownEditor";
+import { LINK_PRIVACY } from "../../lib/secretLink";
+import LinkDaysInput from "./LinkDaysInput";
 import { CollectionSelect } from "../collection/CollectionSelect";
 
 export type EditorMode = "code" | "markdown" | "checklist" | "sheet" | "diagram";
@@ -47,6 +49,11 @@ interface DocEditorProps {
   onCollectionChange?: (id: number | null) => void;
   /** False for group members editing someone else's paste: only the owner changes who can see it. */
   canChangePrivacy?: boolean;
+  /** When given (new pastes), "Secret link" can be picked under who can see it, open for this many days (as typed). */
+  linkDays?: string;
+  onLinkDaysChange?: (days: string) => void;
+  /** The paste being edited has a secret link, so "private" is shown as "Secret link". */
+  hasLink?: boolean;
 }
 
 const SettingsIcon = () => (
@@ -74,6 +81,7 @@ export function DocEditor({
   mode = "code", diagram = null, onDiagramChange, diagramRef,
   checklist = "", onChecklistChange, sheet = "", onSheetChange, markdown = "", onMarkdownChange,
   collectionId, onCollectionChange, canChangePrivacy = true, fill = false,
+  linkDays, onLinkDaysChange, hasLink = false,
 }: DocEditorProps) {
   const isDiagram = mode === "diagram";
   const isChecklist = mode === "checklist";
@@ -143,11 +151,19 @@ export function DocEditor({
             "Who can see it",
             <Select
               value={privacy}
-              options={PRIVACY_OPTIONS.map((o) => ({ value: o.value, label: o.value === "private" ? "Only me" : o.label }))}
+              options={[
+                ...PRIVACY_OPTIONS.map((o) => ({ value: o.value, label: o.value === "private" ? (hasLink ? "Secret link" : "Only me") : o.label })),
+                ...(onLinkDaysChange ? [{ value: LINK_PRIVACY, label: "Secret link" }] : []),
+              ]}
               onChange={(e) => onChange("privacy", e.target.value)}
               aria-label="Who can see it"
             />
           )}
+        {hasLink && privacy !== "private" && (
+          <span className="paste-settings-note" role="status">Saving turns off this paste's secret link for good.</span>
+        )}
+        {onLinkDaysChange && privacy === LINK_PRIVACY &&
+          row("Link", <LinkDaysInput value={linkDays ?? ""} onChange={onLinkDaysChange} />)}
         {canChangePrivacy && privacy === "group" &&
           row(
             "Group",
@@ -177,7 +193,7 @@ export function DocEditor({
   };
 
   const summary = settingsSummary({
-    mode, language, privacy, groupName, showPrivacy: canChangePrivacy,
+    mode, language, privacy: hasLink && privacy === "private" ? LINK_PRIVACY : privacy, groupName, showPrivacy: canChangePrivacy,
     collectionName, showCollection: hasCollection,
   });
   const hasSettings = summary !== "";

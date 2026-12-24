@@ -17,6 +17,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-25",
+    kind: "new",
+    title: "Secret links that close by themselves",
+    description:
+      "Pick Secret link under who can see a new paste and set how many days it stays open. Anyone with the link can read the paste, no account needed. After that they see only its title and can send you a request; it shows in your notifications, and you can open the same link again for as many days as you like. Any private paste can get one with the key button above it.",
+    link: { to: "/new", label: "Try it" },
+  },
+  {
     date: "2026-12-20",
     kind: "new",
     title: "Tips as you go",

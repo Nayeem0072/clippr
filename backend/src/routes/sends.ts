@@ -96,7 +96,7 @@ app.get("/notifications", requireAuth, async (c) => {
 
   type NotificationRow = {
     id: number;
-    type: "document_send" | "group_invite" | "comment";
+    type: "document_send" | "group_invite" | "comment" | "link_request";
     read_at: number | null;
     created_at: number;
     message: string | null;
@@ -110,6 +110,8 @@ app.get("/notifications", requireAuth, async (c) => {
     reason?: "comment" | "reply" | "mention";
     comment_id?: number;
     via?: "web" | "claude";
+    /** link_request from a visitor without an account. */
+    requester_name?: string | null;
   };
 
   // Split into two queries to work around bun:sqlite's ? binding limitation across UNION ALL
@@ -184,7 +186,31 @@ app.get("/notifications", requireAuth, async (c) => {
     )
     .all(me.id, me.id, me.id, me.id);
 
-  const all = [...docSends, ...groupInvites, ...commentRows].sort((a, b) => {
+  // People asking you to open an expired secret link again.
+  const linkRequests = await db
+    .query<NotificationRow, [number]>(
+      `SELECT
+         r.id               AS id,
+         'link_request'     AS type,
+         r.read_at,
+         r.created_at,
+         substr(r.message, 1, 140) AS message,
+         d.slug             AS doc_slug,
+         d.title            AS doc_title,
+         d.language         AS doc_language,
+         u.handle           AS sender_handle,
+         NULL               AS group_slug,
+         NULL               AS group_name,
+         NULL               AS inviter_handle,
+         r.name             AS requester_name
+       FROM link_requests r
+       JOIN documents d ON d.id = r.doc_id
+       LEFT JOIN users u ON u.id = r.requester_id
+       WHERE r.owner_id = ?`
+    )
+    .all(me.id);
+
+  const all = [...docSends, ...groupInvites, ...commentRows, ...linkRequests].sort((a, b) => {
     if (a.read_at === null && b.read_at !== null) return -1;
     if (a.read_at !== null && b.read_at === null) return 1;
     return b.created_at - a.created_at || b.id - a.id;
@@ -198,16 +224,18 @@ app.get("/notifications", requireAuth, async (c) => {
 app.get("/unread-count", requireAuth, async (c) => {
   const me = c.var.user;
   const { cnt } = (await db
-    .query<{ cnt: number }, [number, number, number]>(
+    .query<{ cnt: number }, [number, number, number, number]>(
       `SELECT (
          SELECT COUNT(*) FROM document_sends WHERE recipient_id = ? AND read_at IS NULL
        ) + (
          SELECT COUNT(*) FROM group_handle_invites WHERE invitee_id = ? AND status = 'pending' AND read_at IS NULL
        ) + (
          SELECT COUNT(*) FROM comment_notifications WHERE user_id = ? AND read_at IS NULL
+       ) + (
+         SELECT COUNT(*) FROM link_requests WHERE owner_id = ? AND read_at IS NULL
        ) AS cnt`
     )
-    .get(me.id, me.id, me.id))!;
+    .get(me.id, me.id, me.id, me.id))!;
   return c.json({ count: cnt });
 });
 
@@ -221,6 +249,7 @@ app.patch("/read-all", requireAuth, async (c) => {
     "UPDATE group_handle_invites SET read_at = unixepoch() WHERE invitee_id = ? AND status = 'pending' AND read_at IS NULL"
   ).run(me.id);
   await db.prepare("UPDATE comment_notifications SET read_at = unixepoch() WHERE user_id = ? AND read_at IS NULL").run(me.id);
+  await db.prepare("UPDATE link_requests SET read_at = unixepoch() WHERE owner_id = ? AND read_at IS NULL").run(me.id);
   return c.json({ ok: true, updated: result.changes });
 });
 

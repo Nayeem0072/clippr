@@ -27,6 +27,7 @@ import CollectionPage from "./pages/collections/CollectionPage";
 import NotFoundPage from "./pages/errors/NotFoundPage";
 import OAuthConsentPage from "./pages/oauth/OAuthConsentPage";
 import WhatsNewPage from "./pages/whatsnew/WhatsNewPage";
+import SecretLinkPage from "./pages/link/SecretLinkPage";
 import PlannerPage from "./pages/planner/PlannerPage";
 
 function HomeRedirect() {
@@ -53,6 +54,7 @@ export default function App() {
         {/* Trending lives at the bottom of Search now; keep old links working. */}
         <Route path="/trending" element={<Navigate to="/search" replace />} />
         <Route path="/docs/:slug" element={<DocPage />} />
+        <Route path="/s/:key" element={<SecretLinkPage />} />
         <Route path="/join/:code" element={<JoinGroupPage />} />
         <Route path="/whats-new" element={<WhatsNewPage />} />
 

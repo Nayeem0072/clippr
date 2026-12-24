@@ -32,6 +32,7 @@ import { copyText } from "../../lib/clipboard";
 import { useLiveDoc } from "../../hooks/useLiveDoc";
 import { EditorsBadge } from "../../components/document/EditorsBadge";
 import { HistoryModal } from "../../components/document/HistoryModal";
+import SecretLinkPanel from "../../components/document/SecretLinkPanel";
 import { CommentsPanel } from "../../components/document/CommentsPanel";
 
 export default function DocPage() {
@@ -46,7 +47,11 @@ export default function DocPage() {
   const sheetTab = Math.max(0, Number.parseInt(params.get("tab") ?? "0", 10) || 0);
   const setSheetTab = (i: number) =>
     setParams((p) => { const n = new URLSearchParams(p); if (i > 0) n.set("tab", String(i)); else n.delete("tab"); return n; }, { replace: true });
-const [sendOpen, setSendOpen] = useState(false);
+  // ?link=1 opens the secret link panel: after creating a paste with a link, and from the bell.
+  const linkOpen = params.get("link") === "1";
+  const setLinkOpen = (on: boolean) =>
+    setParams((p) => { const n = new URLSearchParams(p); if (on) n.set("link", "1"); else n.delete("link"); return n; }, { replace: true });
+  const [sendOpen, setSendOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -64,6 +69,7 @@ const [sendOpen, setSendOpen] = useState(false);
   usePageTip([
     ...(tipDoc && isChecklistDoc(tipDoc.language) && tipDoc.can_check ? ["doc-check"] : []),
     ...(tipDoc && isSheetDoc(tipDoc.language) && tipDoc.can_edit ? ["doc-cells"] : []),
+    ...(tipDoc && tipDoc.owner_id === user?.id && tipDoc.privacy === "private" ? ["doc-link"] : []),
     "doc-history",
     ...(tipDoc && tipDoc.owner_id !== user?.id ? ["doc-save"] : []),
     "doc-pin",
@@ -140,6 +146,7 @@ const [sendOpen, setSendOpen] = useState(false);
   );
 
   const { doc } = data!;
+  const canLink = isOwner && doc.privacy === "private";
 
   const copyUrl = async () => {
     try {
@@ -278,6 +285,11 @@ const [sendOpen, setSendOpen] = useState(false);
           )}
 
           <DockSep />
+          {canLink && (
+            <DockButton label="Secret link" active={!!doc.link} onClick={() => setLinkOpen(true)}>
+              {icon(<><circle cx="4" cy="8" r="2.3" stroke="currentColor" strokeWidth="1.1"/><path d="M5.7 6.3L10 2M8 4l1.6 1.6" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round"/></>)}
+            </DockButton>
+          )}
           {user && doc.privacy !== "private" && (
             <DockButton label="Send" onClick={() => setSendOpen(true)}>
               {icon(<><path d="M10.5 1.5L1.5 5l3.5 1.5 1.5 3.5 4-8.5z" stroke="currentColor" strokeWidth="1.1" strokeLinejoin="round"/><path d="M5 6.5l2.5-2.5" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round"/></>)}
@@ -363,6 +375,12 @@ const [sendOpen, setSendOpen] = useState(false);
         isDiagram={isDiagram}
         isSheet={isSheet}
       />
+
+      {canLink && (
+        <Modal open={linkOpen} onClose={() => setLinkOpen(false)} title="Secret link">
+          <SecretLinkPanel slug={doc.slug} link={doc.link ?? null} />
+        </Modal>
+      )}
 
       {/* Send modal */}
       <Modal open={sendOpen} onClose={() => setSendOpen(false)} title="Send Paste">

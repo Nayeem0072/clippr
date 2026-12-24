@@ -10,6 +10,11 @@ export function formatDate(unixTs: number): string {
   });
 }
 
+/** "Dec 28, 2026, 5:30 PM", in the viewer's time zone. */
+export function formatDateTime(unixTs: number): string {
+  return new Date(unixTs * 1000).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
+}
+
 export function formatRelative(unixTs: number): string {
   const diff = Date.now() / 1000 - unixTs;
   if (diff < 60) return "just now";

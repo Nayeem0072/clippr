@@ -170,6 +170,7 @@ export default function EditDocPage() {
           diagram={isDiagram ? data.doc.content : null}
           diagramRef={diagramRef}
           canChangePrivacy={isOwner}
+          hasLink={!!data.doc.link}
           fill={fs.full}
         />
       </div>
