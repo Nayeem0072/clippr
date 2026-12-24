@@ -150,7 +150,7 @@ export default function DocPage() {
 
   const copyUrl = async () => {
     try {
-      await copyText(window.location.href.replace(/[?&]link=1\b/, ""));
+      await copyText(window.location.href);
     } catch {
       toast("Couldn't copy to the clipboard", "error");
       return;

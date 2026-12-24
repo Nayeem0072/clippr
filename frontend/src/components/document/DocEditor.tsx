@@ -159,6 +159,9 @@ export function DocEditor({
               aria-label="Who can see it"
             />
           )}
+        {hasLink && privacy !== "private" && (
+          <span className="paste-settings-note" role="status">Saving turns off this paste's secret link for good.</span>
+        )}
         {onLinkDaysChange && privacy === LINK_PRIVACY &&
           row("Link", <LinkDaysInput value={linkDays ?? ""} onChange={onLinkDaysChange} />)}
         {canChangePrivacy && privacy === "group" &&

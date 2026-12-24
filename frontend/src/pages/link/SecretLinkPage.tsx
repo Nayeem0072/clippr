@@ -7,6 +7,7 @@ import { ChecklistView } from "../../components/checklist/ChecklistView";
 import { isDiagramDoc, LazyDiagramCanvas } from "../../components/diagram";
 import { DocViewer } from "../../components/document/DocViewer";
 import LinkRequestForm from "../../components/document/LinkRequestForm";
+import { useAuth } from "../../hooks/useAuth";
 import { SheetView } from "../../components/sheet/SheetView";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -29,6 +30,7 @@ function PasteBody({ doc, tab, onTabChange }: { doc: OpenDoc; tab: number; onTab
 /** /s/:key — a paste opened with its secret link, read-only; once the link has expired, its title and a request form. */
 export default function SecretLinkPage() {
   const { key = "" } = useParams<{ key: string }>();
+  const { user } = useAuth();
   const { toast } = useToast();
   const [tab, setTab] = useState(0);
   const { data, isLoading, error } = useQuery({
@@ -60,8 +62,14 @@ export default function SecretLinkPage() {
     return (
       <div className="link-closed">
         <h1>{data.title || "Untitled"}</h1>
-        <p>This link closed on {formatDateTime(data.expires_at)}. Ask @{data.owner.handle} to open it again.</p>
-        <LinkRequestForm linkKey={key} owner={data.owner.handle} />
+        {user?.handle === data.owner.handle ? (
+          <p>Your link closed on {formatDateTime(data.expires_at)}. To open it again, find this paste in your <Link to="/library">Library</Link> and use its Secret link button.</p>
+        ) : (
+          <>
+            <p>This link closed on {formatDateTime(data.expires_at)}. Ask @{data.owner.handle} to open it again.</p>
+            <LinkRequestForm linkKey={key} owner={data.owner.handle} />
+          </>
+        )}
       </div>
     );
   }

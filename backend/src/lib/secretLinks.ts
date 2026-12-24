@@ -1,7 +1,6 @@
 import { customAlphabet } from "nanoid";
 import { db } from "../db/client.js";
 import { pagedQuery, type PageParams } from "./pagination.js";
-import type { Document } from "../types/index.js";
 
 /**
  * Secret links: a private paste's owner can open it to anyone holding the link for some days. After
@@ -11,6 +10,10 @@ import type { Document } from "../types/index.js";
 export const MAX_LINK_DAYS = 365;
 /** Unanswered requests kept per link. */
 export const MAX_LINK_REQUESTS = 50;
+/** Unanswered requests older than this are deleted when the link is next asked for or its requests are listed. */
+export const REQUEST_KEEP_DAYS = 90;
+/** Requests one person can send for one link in an hour. */
+export const MAX_REQUESTS_PER_HOUR = 5;
 export const MAX_REQUEST_NAME = 60;
 export const MAX_REQUEST_MESSAGE = 500;
 
@@ -26,36 +29,55 @@ export const LINK_DAYS_ERROR = `days must be a whole number from 1 to ${MAX_LINK
 export const getLink = (docId: number) =>
   db.query<SecretLink, [number]>("SELECT key, expires_at FROM document_links WHERE doc_id = ?").get(docId);
 
-/** Opens the paste's link for `days` from now, creating it if needed, and clears the waiting requests. */
-export async function openLink(docId: number, days: number): Promise<SecretLink> {
-  await db.transaction(async () => {
-    await db
+/**
+ * Opens the paste's link for `days` from now, creating it if needed, and clears the waiting
+ * requests. Null, with nothing changed, if the paste isn't private.
+ */
+export function openLink(docId: number, days: number): Promise<SecretLink | null> {
+  return db.transaction(async () => {
+    const { changes } = await db
       .prepare(
-        `INSERT INTO document_links (doc_id, key, expires_at) VALUES (?, ?, unixepoch() + ?)
+        `INSERT INTO document_links (doc_id, key, expires_at)
+         SELECT id, ?, unixepoch() + ? FROM documents WHERE id = ? AND privacy = 'private'
          ON CONFLICT(doc_id) DO UPDATE SET expires_at = excluded.expires_at`
       )
-      .run(docId, newKey(), days * 86_400);
+      .run(newKey(), days * 86_400, docId);
+    if (changes === 0) return null;
     await db.prepare("DELETE FROM link_requests WHERE doc_id = ?").run(docId);
+    return getLink(docId);
   });
-  return (await getLink(docId))!;
 }
 
 /** Turns the link off for good: its key stops working and its requests go. */
 export const removeLink = (docId: number) => db.prepare("DELETE FROM document_links WHERE doc_id = ?").run(docId);
 
+/** What a key leads to. The paste's content fields are null once the link has expired. */
+export type LinkedPaste = {
+  doc_id: number;
+  owner_id: number;
+  owner_handle: string;
+  title: string;
+  expires_at: number;
+  open: number;
+  content: string | null;
+  language: string | null;
+  highlighted_html: string | null;
+};
+
 /** The private paste a key belongs to, and whether the link is open now. */
-export async function findByKey(key: string): Promise<{ doc: Document; expires_at: number; open: boolean } | null> {
-  const link = await db
-    .query<{ doc_id: number; expires_at: number; open: number }, [string]>(
-      "SELECT doc_id, expires_at, expires_at > unixepoch() AS open FROM document_links WHERE key = ?"
+export const findByKey = (key: string) =>
+  db
+    .query<LinkedPaste, [string]>(
+      `SELECT d.id AS doc_id, d.owner_id, u.handle AS owner_handle, d.title, l.expires_at, l.expires_at > unixepoch() AS open,
+         CASE WHEN l.expires_at > unixepoch() THEN d.content END AS content,
+         CASE WHEN l.expires_at > unixepoch() THEN d.language END AS language,
+         CASE WHEN l.expires_at > unixepoch() THEN d.highlighted_html END AS highlighted_html
+       FROM document_links l
+       JOIN documents d ON d.id = l.doc_id AND d.privacy = 'private'
+       JOIN users u ON u.id = d.owner_id
+       WHERE l.key = ?`
     )
     .get(key);
-  if (!link) return null;
-  const doc = await db
-    .query<Document, [number]>("SELECT * FROM documents WHERE id = ? AND privacy = 'private'")
-    .get(link.doc_id);
-  return doc ? { doc, expires_at: link.expires_at, open: !!link.open } : null;
-}
 
 export type LinkRequest = {
   id: number;
@@ -65,29 +87,37 @@ export type LinkRequest = {
   created_at: number;
 };
 
-export const listRequests = (docId: number, p: PageParams) =>
-  pagedQuery<LinkRequest>(
+const dropOldRequests = (docId: number) =>
+  db.prepare("DELETE FROM link_requests WHERE doc_id = ? AND created_at < unixepoch() - ?").run(docId, REQUEST_KEEP_DAYS * 86_400);
+
+export async function listRequests(docId: number, p: PageParams) {
+  await dropOldRequests(docId);
+  return pagedQuery<LinkRequest>(
     `SELECT r.id, u.handle, r.name, r.message, r.created_at
      FROM link_requests r LEFT JOIN users u ON u.id = r.requester_id
      WHERE r.doc_id = ? ORDER BY r.created_at DESC, r.id DESC`,
     [docId],
     p
   );
+}
 
 /** Saves a request. A signed-in user has one per link; asking again replaces it. False when the link has too many. */
 export async function addRequest(
-  doc: Pick<Document, "id" | "owner_id">,
+  link: Pick<LinkedPaste, "doc_id" | "owner_id">,
   from: { userId: number } | { name: string },
   message: string | null
 ): Promise<boolean> {
-  const { n } = (await db.query<{ n: number }, [number]>("SELECT COUNT(*) AS n FROM link_requests WHERE doc_id = ?").get(doc.id))!;
-  if (n >= MAX_LINK_REQUESTS) return false;
-  await db
+  await dropOldRequests(link.doc_id);
+  const userId = "userId" in from ? from.userId : null;
+  const { changes } = await db
     .prepare(
-      `INSERT INTO link_requests (doc_id, owner_id, requester_id, name, message) VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO link_requests (doc_id, owner_id, requester_id, name, message)
+       SELECT ?, ?, ?, ?, ?
+       WHERE (SELECT COUNT(*) FROM link_requests WHERE doc_id = ?) < ?
+          OR EXISTS (SELECT 1 FROM link_requests WHERE doc_id = ? AND requester_id = ?)
        ON CONFLICT(doc_id, requester_id) WHERE requester_id IS NOT NULL
        DO UPDATE SET message = excluded.message, created_at = unixepoch(), read_at = NULL`
     )
-    .run(doc.id, doc.owner_id, "userId" in from ? from.userId : null, "name" in from ? from.name : null, message);
-  return true;
+    .run(link.doc_id, link.owner_id, userId, "name" in from ? from.name : null, message, link.doc_id, MAX_LINK_REQUESTS, link.doc_id, userId);
+  return changes > 0;
 }

@@ -131,13 +131,15 @@ export async function createDocument(
   // Diagrams, checklists and sheets render in the browser; there's nothing to syntax-highlight.
   const highlighted_html = pasteKind(language) === "code" ? await highlightCode(storedContent, language) : null;
 
-  await db.prepare(
-    `INSERT INTO documents (slug, title, content, language, highlighted_html, search_text, preview_svg, privacy, group_id, owner_id, collection_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(slug, title ?? "Untitled", storedContent, language, highlighted_html, searchText, previewSvg, privacy, privacy === "group" ? group_id : null, me.id, collectionId);
-
-  const doc = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(slug);
-  if (isLinkDays(link_days)) await openLink(doc!.id, link_days);
+  const doc = await db.transaction(async () => {
+    await db.prepare(
+      `INSERT INTO documents (slug, title, content, language, highlighted_html, search_text, preview_svg, privacy, group_id, owner_id, collection_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(slug, title ?? "Untitled", storedContent, language, highlighted_html, searchText, previewSvg, privacy, privacy === "group" ? group_id : null, me.id, collectionId);
+    const inserted = await db.query<Document, [string]>("SELECT * FROM documents WHERE slug = ?").get(slug);
+    if (isLinkDays(link_days)) await openLink(inserted!.id, link_days);
+    return inserted;
+  });
   await recordRevision(doc!.id, me.id);
   await recordActivity(me.id, doc!.id, "edit");
   return { ok: true, doc: doc! };
@@ -268,8 +270,10 @@ export async function updateDocument(
 
   const touchesHistory = title !== undefined || content !== undefined;
   if (touchesHistory) await ensureBaseline(doc);
-  await db.prepare(`UPDATE documents SET ${updates.join(", ")} WHERE slug = ?`).run(...values, slug);
-  if (privacy !== undefined && privacy !== "private") await removeLink(doc.id);
+  await db.transaction(async () => {
+    await db.prepare(`UPDATE documents SET ${updates.join(", ")} WHERE slug = ?`).run(...values, slug);
+    if (privacy !== undefined && privacy !== "private") await removeLink(doc.id);
+  });
   if (touchesHistory) await recordRevision(doc.id, me.id, { fold: !opts.separateRevision });
   await recordActivity(me.id, doc.id, "edit");
 

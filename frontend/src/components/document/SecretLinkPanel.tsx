@@ -89,7 +89,7 @@ export default function SecretLinkPanel({ slug, link }: SecretLinkPanelProps) {
         {!link
           ? "Anyone with the link can read this paste, without an account, until it closes. After that they see only the title and can ask you to open it again."
           : open
-            ? `Open until ${formatDateTime(link.expires_at)}. Anyone with the link can read this paste.`
+            ? `Open until ${formatDateTime(link.expires_at)}. Anyone with the link can read this paste, including later edits.`
             : `Closed since ${formatDateTime(link.expires_at)}. Visitors see only the title.`}
       </p>
 

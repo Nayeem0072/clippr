@@ -45,9 +45,11 @@ test.describe("Secret links", () => {
     await guest.getByRole("button", { name: "Send request" }).click();
     await expect(guest.getByRole("status")).toContainText("Request sent");
 
+    await page.goto(new URL(url).pathname);
+    await expect(page.getByText("Your link closed on")).toBeVisible();
     await page.goto("/new");
     await page.getByTitle("Notifications").filter({ visible: true }).click();
-    await page.getByRole("button", { name: /Sam asks to see Deploy log/ }).click();
+    await page.getByRole("button", { name: /Sam \(no account\) asks to see Deploy log/ }).click();
     await expect(panel).toContainText("Closed since");
     await expect(panel.getByRole("region", { name: "Requests to open the link" })).toContainText("Need it for the audit");
     await panel.getByLabel("Days the link stays open").fill("1");
@@ -57,6 +59,12 @@ test.describe("Secret links", () => {
 
     await guest.goto(url);
     await expect(guest.getByText("the hidden line")).toBeVisible();
+
+    await page.goto(`/docs/${slug}/edit`);
+    await expect(page.getByText("Saving turns off")).toHaveCount(0);
+    await page.getByLabel("Who can see it").selectOption("public");
+    await expect(page.getByText("Saving turns off this paste's secret link for good.")).toBeVisible();
+    await page.goto(`/docs/${slug}?link=1`);
 
     await panel.getByRole("button", { name: "Turn off this link" }).click();
     await expect(panel.getByRole("button", { name: "Create link" })).toBeVisible();

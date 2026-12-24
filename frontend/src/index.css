@@ -2866,6 +2866,7 @@ button.planner-from { border: none; font-family: inherit; cursor: pointer; }
 /* Secret links: the owner's panel (SecretLinkPanel), the visitor's page (SecretLinkPage) and the bell's rows. */
 .link-days { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--color-ink-2); }
 .link-days .pp-input { width: 72px; }
+.paste-settings-note { font-size: 12px; color: var(--color-ink-2); }
 .link-panel { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
 .link-panel > * { max-width: 100%; }
 .link-panel section, .link-panel-row { width: 100%; }

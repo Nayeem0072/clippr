@@ -222,7 +222,7 @@ export function NotificationBell() {
                     >
                       <span className="bell-item-dot" />
                       <span className="bell-item-text">
-                        <span>{n.sender_handle ? `@${n.sender_handle}` : n.requester_name} asks to see {n.doc_title}</span>
+                        <span>{n.sender_handle ? `@${n.sender_handle}` : `${n.requester_name} (no account)`} asks to see {n.doc_title}</span>
                         <small>{formatRelative(n.created_at)}</small>
                         {n.message && <small>{n.message}</small>}
                       </span>

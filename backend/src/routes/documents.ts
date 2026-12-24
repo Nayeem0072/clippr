@@ -35,7 +35,6 @@ async function docResponse(doc: Document, meId: number | null) {
   if (col && (await canViewCollection(col, meId))) {
     collection = { id: col.id, name: col.name, group_id: col.group_id };
   }
-  // The secret link is the owner's: nobody else is told the paste has one.
   const link = doc.owner_id === meId ? await getLink(doc.id) : null;
   const { collection_id: _cid, ...rest } = publicDoc(doc);
   return { doc: { ...rest, collection_id: collection ? collection.id : null, owner, can_edit, can_check, collection, link } };
@@ -482,7 +481,7 @@ app.delete("/:slug/shares/:userId", requireAuth, async (c) => {
 /** The caller's own paste, or the error to answer with. */
 async function ownDoc(slug: string, meId: number) {
   const doc = await db
-    .query<Pick<Document, "id" | "owner_id" | "privacy">, [string]>("SELECT id, owner_id, privacy FROM documents WHERE slug = ?")
+    .query<Pick<Document, "id" | "owner_id">, [string]>("SELECT id, owner_id FROM documents WHERE slug = ?")
     .get(slug);
   if (!doc) return { error: "Not found", status: 404 as const };
   if (doc.owner_id !== meId) return { error: "Forbidden", status: 403 as const };
@@ -495,8 +494,9 @@ app.put("/:slug/link", requireAuth, async (c) => {
   if (!own.doc) return c.json({ error: own.error }, own.status);
   const days = (await c.req.json().catch(() => null))?.days;
   if (!isLinkDays(days)) return c.json({ error: LINK_DAYS_ERROR }, 400);
-  if (own.doc.privacy !== "private") return c.json({ error: "Only a private paste can have a secret link" }, 400);
-  return c.json({ link: await openLink(own.doc.id, days) });
+  const link = await openLink(own.doc.id, days);
+  if (!link) return c.json({ error: "Only a private paste can have a secret link" }, 400);
+  return c.json({ link });
 });
 
 // DELETE /api/documents/:slug/link — turn the secret link off for good.
@@ -523,7 +523,7 @@ app.get("/:slug/link/requests", requireAuth, async (c) => {
 app.delete("/:slug/link/requests/:id", requireAuth, async (c) => {
   const own = await ownDoc(c.req.param("slug"), c.var.user!.id);
   if (!own.doc) return c.json({ error: own.error }, own.status);
-  await db.prepare("DELETE FROM link_requests WHERE id = ? AND doc_id = ?").run(Number(c.req.param("id")), own.doc.id);
+  await db.prepare("DELETE FROM link_requests WHERE id = ? AND doc_id = ?").run(c.req.param("id"), own.doc.id);
   return c.json({ ok: true });
 });
 

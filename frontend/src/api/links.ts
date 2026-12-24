@@ -9,11 +9,11 @@ export interface SecretLink {
 /** What a visitor gets: the paste while the link is open, only its title and owner once it has expired. */
 export type LinkView = {
   title: string;
-  owner: { handle: string; display_name: string | null };
+  owner: { handle: string };
   expires_at: number;
 } & (
   | { open: false }
-  | { open: true; doc: { content: string; language: string; highlighted_html: string | null; updated_at: number } }
+  | { open: true; doc: { content: string; language: string; highlighted_html: string | null } }
 );
 
 /** Someone asking to open an expired link again; `name` is set for visitors without an account. */

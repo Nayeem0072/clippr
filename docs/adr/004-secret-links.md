@@ -35,6 +35,13 @@ to open it again.
   until the link is turned off.
 - A name given without an account isn't verified.
 - Visitors aren't told when the link opens again; they check the same link.
-- A link takes at most 50 waiting requests (`MAX_LINK_REQUESTS`), which limits spam. Someone holding
-  the link could fill them; the owner can dismiss requests or open or turn off the link.
+- A link takes at most 50 waiting requests (`MAX_LINK_REQUESTS`), and one user, or one IP address
+  without an account, can send 5 an hour for it. Someone using many addresses could still fill the
+  50; the owner can dismiss requests or open or turn off the link.
+- Requests nobody answers are deleted after 90 days, the next time someone asks or the owner looks.
+- Requests must be `application/json`, so another website can't send one with a visitor's cookie.
+- `/s/<key>` pages are sent with `X-Robots-Tag: noindex` on Vercel; a self-hosted proxy has to add it.
+- Assumed load (no figure was given): a team-sized site, with a few hundred links and tens of visits a minute. A visit is one
+  lookup by unique key, and nothing runs in the background. Not load-tested. The bell still builds its
+  list in memory, to which each closed link adds at most 50 rows.
 - `/s/<key>` is removed from page addresses sent to Vercel Analytics (`scrubAnalyticsUrl`).

@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from "bun:test";
 import { db } from "../db/client.js";
-import { MAX_LINK_REQUESTS } from "../lib/secretLinks.js";
+import { MAX_LINK_REQUESTS, MAX_REQUESTS_PER_HOUR, REQUEST_KEEP_DAYS, openLink } from "../lib/secretLinks.js";
 import { call, signup, type Json } from "../test/helpers.js";
 
 type User = Awaited<ReturnType<typeof signup>>;
@@ -18,7 +18,10 @@ async function linked(owner: User, days = 3) {
 }
 const expire = (id: number) => db.prepare("UPDATE document_links SET expires_at = unixepoch() WHERE doc_id = ?").run(id);
 const visit = (key: string, token?: string) => call("GET", `/api/links/${key}`, undefined, token);
-const ask = (key: string, body: unknown, token?: string) => call("POST", `/api/links/${key}/requests`, body, token);
+let visitors = 0;
+/** Asks as a new visitor (its own IP) unless `ip` is given. */
+const ask = (key: string, body: unknown, token?: string, ip = `10.0.0.${++visitors}`) =>
+  call("POST", `/api/links/${key}/requests`, body, token, { "x-forwarded-for": ip });
 const requests = (slug: string, u: User, q = "") => call("GET", `/api/documents/${slug}/link/requests${q}`, undefined, u.token);
 const bell = async (u: User) => ({
   count: (await call("GET", "/api/sends/unread-count", undefined, u.token)).data.count as number,
@@ -35,7 +38,7 @@ describe("secret links: making one", () => {
     expect(r.status).toBe(200);
     expect(r.res.headers.get("cache-control")).toBe("no-store");
     expect(r.data).toMatchObject({ open: true, title: "Server log", owner: { handle: owner.user.handle }, doc: { content: "top secret line", language: "plaintext" } });
-    expect(r.data.doc.id).toBeUndefined();
+    expect(Object.keys(r.data.doc).sort()).toEqual(["content", "highlighted_html", "language"]);
   });
 
   it("rejects bad days and pastes that aren't private, and creates nothing", async () => {
@@ -51,6 +54,15 @@ describe("secret links: making one", () => {
     const priv = (await call("POST", "/api/documents", { content: "x", privacy: "private" }, u.token)).data.slug;
     expect((await call("PUT", `/api/documents/${priv}/link`, {}, u.token)).status).toBe(400);
     expect((await call("PUT", `/api/documents/${priv}/link`, { days: 365 }, u.token)).status).toBe(200);
+  });
+
+  it("can't be opened on a paste that has stopped being private", async () => {
+    const u = await signup("slw");
+    const p = await linked(u);
+    await call("PATCH", `/api/documents/${p.slug}`, { privacy: "public" }, u.token);
+    expect(await openLink(p.id, 3)).toBeNull();
+    await call("PATCH", `/api/documents/${p.slug}`, { privacy: "private" }, u.token);
+    expect((await call("GET", `/api/documents/${p.slug}`, undefined, u.token)).data.doc.link).toBeNull();
   });
 
   it("gives no other access, and tells only the owner about the link", async () => {
@@ -128,7 +140,7 @@ describe("secret links: after they expire", () => {
     expect(b.count).toBe(1);
     expect(b.items[0]).toMatchObject({ requester_name: "Sam", sender_handle: null, doc_slug: p.slug, doc_title: "Server log", message: "Need it for the audit", read_at: null });
 
-    const list = await requests(p.slug, owner);
+    const list = await requests(p.slug, owner, "?limit=50");
     expect(list.data).toMatchObject({ total: 1, has_more: false, requests: [{ name: "Sam", handle: null, message: "Need it for the audit" }] });
     expect((await bell(owner)).count).toBe(0);
 
@@ -176,9 +188,68 @@ describe("secret links: after they expire", () => {
     expect(last.data).toMatchObject({ page: 3, total: MAX_LINK_REQUESTS, has_more: false });
     expect(last.data.requests).toHaveLength(10);
     const id = last.data.requests[0].id;
+    expect((await call("DELETE", `/api/documents/${p.slug}/link/requests/abc`, undefined, owner.token)).status).toBe(200);
     await call("DELETE", `/api/documents/${q.slug}/link/requests/${id}`, undefined, owner.token);
     expect((await requests(p.slug, owner)).data.total).toBe(MAX_LINK_REQUESTS);
     await call("DELETE", `/api/documents/${p.slug}/link/requests/${id}`, undefined, owner.token);
     expect((await requests(p.slug, owner)).data.total).toBe(MAX_LINK_REQUESTS - 1);
+  });
+
+  it("never goes over the limit when requests arrive together, and still lets someone who asked ask again", async () => {
+    const [owner, other] = [await signup("slo"), await signup("slp")];
+    const p = await linked(owner);
+    await expire(p.id);
+    expect((await ask(p.link.key, { message: "first" }, other.token)).status).toBe(201);
+    const burst = await Promise.all(Array.from({ length: 80 }, (_, i) => ask(p.link.key, { name: `B${i}` })));
+    expect(burst.filter((r) => r.status === 201)).toHaveLength(MAX_LINK_REQUESTS - 1);
+    expect((await requests(p.slug, owner)).data.total).toBe(MAX_LINK_REQUESTS);
+
+    expect((await ask(p.link.key, { message: "again" }, other.token)).status).toBe(201);
+    const list = await requests(p.slug, owner, "?limit=50");
+    expect(list.data.total).toBe(MAX_LINK_REQUESTS);
+    expect(list.data.requests.find((r: Json) => r.handle === other.user.handle).message).toBe("again");
+  });
+
+  it("limits how often one visitor or user can ask", async () => {
+    const [owner, other] = [await signup("slq"), await signup("slr")];
+    const p = await linked(owner);
+    await expire(p.id);
+    for (let i = 0; i < MAX_REQUESTS_PER_HOUR; i++) {
+      expect((await ask(p.link.key, { name: "Sam" }, undefined, "10.9.9.9")).status).toBe(201);
+      expect((await ask(p.link.key, {}, other.token)).status).toBe(201);
+    }
+    expect((await ask(p.link.key, { name: "Sam" }, undefined, "10.9.9.9")).status).toBe(429);
+    expect((await ask(p.link.key, {}, other.token)).status).toBe(429);
+    expect((await ask(p.link.key, { name: "Kim" })).status).toBe(201);
+  });
+
+  it("refuses a form posted by another site with the visitor's cookie", async () => {
+    const [owner, other] = [await signup("sls"), await signup("slt")];
+    const p = await linked(owner);
+    await expire(p.id);
+    for (const type of ["text/plain", "application/x-www-form-urlencoded", "multipart/form-data"]) {
+      const r = await call("POST", `/api/links/${p.link.key}/requests`, "{}", undefined, { "content-type": type, cookie: `token=${other.token}` });
+      expect(r.status).toBe(415);
+    }
+    expect((await requests(p.slug, owner)).data.total).toBe(0);
+  });
+
+  it("cleans names that would pass for a handle", async () => {
+    const owner = await signup("slu");
+    const p = await linked(owner);
+    await expire(p.id);
+    expect((await ask(p.link.key, { name: " @@boss\u202E " })).status).toBe(201);
+    expect((await ask(p.link.key, { name: "@" })).status).toBe(400);
+    expect((await requests(p.slug, owner)).data.requests).toMatchObject([{ name: "boss" }]);
+  });
+
+  it("drops requests nobody answered for a long time", async () => {
+    const owner = await signup("slv");
+    const p = await linked(owner);
+    await expire(p.id);
+    await ask(p.link.key, { name: "Old" });
+    await db.prepare("UPDATE link_requests SET created_at = unixepoch() - ? WHERE doc_id = ?").run((REQUEST_KEEP_DAYS + 1) * DAY, p.id);
+    await ask(p.link.key, { name: "New" });
+    expect((await requests(p.slug, owner)).data.requests).toMatchObject([{ name: "New" }]);
   });
 });

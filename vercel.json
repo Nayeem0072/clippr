@@ -10,6 +10,15 @@
       "maxDuration": 30
     }
   },
+  "headers": [
+    {
+      "source": "/s/:key",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex" },
+        { "key": "Referrer-Policy", "value": "no-referrer" }
+      ]
+    }
+  ],
   "rewrites": [
     {
       "source": "/docs/:slug",
